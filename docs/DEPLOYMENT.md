@@ -196,7 +196,10 @@ scripts/library/publish.sh
 ```
 
 It assembles `library-build/stage`, syncs it into the persistent clone `library-build/lizard-library`, commits only
-what changed, pushes, and waits until the live `index.json` matches. `DRY_RUN=1` stops before the push. While the
+what changed, pushes, and waits until the live `index.json` matches. `DRY_RUN=1` stops before the push. The clone keeps
+`.github` as GitHub has it (Pages deploys through its `pages.yml`), and before each push the script fetches and puts its
+commits on top of any GitHub commit that touches only `.github`; one that touches library files stops the publish for
+you to reconcile by hand (never force-push: that would drop the other side). While the
 builds run, launch it through the CPU slot helper:
 
 ```bash
