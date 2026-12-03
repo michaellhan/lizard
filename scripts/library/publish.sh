@@ -81,7 +81,12 @@ if [ ! -d "$CLONE/.git" ]; then
 fi
 G=(git -C "$CLONE" -c core.compression=0 -c pack.threads=1 -c pack.compression=0)
 
+# What the release repo holds that the stage never does, so the sync below leaves it as GitHub has it: .github, where
+# pages.yml deploys Pages in one billed job instead of the built-in build's three (pushed from another Mac 2026-11-27;
+# the repo's Pages source is that workflow, so losing it would stop every deploy).
+KEEP=(.github)
 excl=(--exclude .git --exclude .lizard-stage)
+for k in "${KEEP[@]}"; do excl+=(--exclude "/$k/"); done
 for s in ${r2_sets[@]+"${r2_sets[@]}"}; do excl+=(--exclude "/$s/"); done
 rsync -a --delete ${excl[@]+"${excl[@]}"} "$STAGE/" "$CLONE/"
 # (an R2 set that Pages served before: gone from the clone, as rsync leaves excluded paths alone)
@@ -117,6 +122,29 @@ fi
 if [ "${DRY_RUN:-0}" = "1" ]; then
   echo "DRY_RUN: committed locally in $CLONE; not pushed"
   exit 0
+fi
+# Commits on GitHub that the clone lacks: this one's go on top of them, so the push stays a fast-forward. Before this,
+# the publish never fetched, and the pages.yml commit of 2026-11-27 had every push rejected for a week. Only changes
+# under KEEP come in this way: a GitHub commit that touches the library itself stops the publish for a person to
+# reconcile, rather than be overwritten here or dropped by a force-push.
+if ! nice -n 10 "${G[@]}" fetch --quiet origin main; then
+  echo "lizard-library: couldn't fetch origin/main; pushing without it" >&2
+elif ! "${G[@]}" merge-base --is-ancestor origin/main HEAD; then
+  keep_spec=()
+  for k in "${KEEP[@]}"; do keep_spec+=(":(exclude)$k"); done
+  theirs=$("${G[@]}" diff --name-only HEAD...origin/main -- . "${keep_spec[@]}")
+  if [ -n "$theirs" ]; then
+    echo "lizard-library: origin/main has commits that change library files; reconcile them by hand in $CLONE:" >&2
+    printf '%s\n' "$theirs" | head -20 >&2
+    exit 1
+  fi
+  n=$("${G[@]}" rev-list --count HEAD..origin/main)
+  if ! nice -n 10 "${G[@]}" rebase --quiet origin/main; then
+    "${G[@]}" rebase --abort || true
+    echo "lizard-library: couldn't put this clone's commits on top of origin/main; reconcile them by hand in $CLONE" >&2
+    exit 1
+  fi
+  echo "lizard-library: took in $n commit(s) from origin/main (${KEEP[*]} only), with this publish's commits on top"
 fi
 nice -n 10 "${G[@]}" push --quiet origin main
 
