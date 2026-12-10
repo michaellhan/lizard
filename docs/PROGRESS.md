@@ -6,13 +6,13 @@ commits, and whether the two heads-up precompute builds were left alone. Read th
 
 ## How to resume
 
-1. `git status` and `git log --oneline` in `/Users/mhan/projects/lizard` (this repo). Never run git in
-   `/Users/mhan/projects/gtosolver`, and never touch `gto-wt/*`.
+1. `git status` and `git log --oneline` in `/Users/mhan/projects/poker/lizard` (this repo). Never run git in
+   `/Users/mhan/projects/poker/gtosolver`, and never touch `gto-wt/*`.
 2. Check the builds only with read-only commands, for example
    `ps -axo pid,etime,rss,command | grep build_flop_library`. Do not signal, renice or restart them.
 3. `npm install`, `npm run check`, then pick the next item in `docs/ROADMAP.md`.
 4. Newly finished heads-up flops publish themselves every 6 hours by launchd (`docs/DEPLOYMENT.md` §4). To publish sooner:
-   `/Users/mhan/projects/gtosolver/.work/bin/slot.sh scripts/library/publish.sh`.
+   `/Users/mhan/projects/poker/gtosolver/.work/bin/slot.sh scripts/library/publish.sh`.
 
 ## 2026-11-03 — Phase 1: audit, repo, first deploy
 
@@ -34,7 +34,7 @@ The synthesized documents are `EXISTING_SOLVER_AUDIT.md`, `ACCURACY.md`, `FEATUR
 
 ### Repository
 
-- New, separate directory `/Users/mhan/projects/lizard`. The existing gto-solver checkout was neither moved
+- New, separate directory `/Users/mhan/projects/poker/lizard`. The existing gto-solver checkout was neither moved
   nor modified.
 - `solver/` is a snapshot of gto-solver at `9b907bd61a95758c48b1141cfadd854ba2c0eeaa`. Provenance and local patches
   are recorded in `solver/UPSTREAM.json`.
