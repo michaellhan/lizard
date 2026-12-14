@@ -1,5 +1,5 @@
 // Analyze's sample hands, graded preflop before and after a game no stored solve answers is solved on demand (W17,
-// docs/ACCURACY.md section 41.3): the same path as the page's grade (prepare, gradeHands, GradingPanel's PfDemand on the
+// docs/ACCURACY.md section 41.4): the same path as the page's grade (prepare, gradeHands, GradingPanel's PfDemand on the
 // solver client), on the native advisor (advserver.py, the worker's routing) instead of the browser's worker. "Before" is
 // the grade with no demand (the stored games and the charts, as before W17); "after" solves each game the hands are
 // played in, once, with no time budget, and says what a browser run of the default 15-minute budget would have solved,
@@ -90,7 +90,7 @@ export async function pfAnalyze(o: { out: string; log: (s: string) => void; only
 
 /** The games a browser run of `budgetS` would have solved, in the order the hands meet them, by the estimates scaled
  * to Pyodide (PfDemand.run: a game is started only while its estimate fits what's left; the run's spend is taken as
- * the estimate, Pyodide's measured time being near it: docs/ACCURACY.md section 41.3). */
+ * the estimate, Pyodide's measured time being near it: docs/ACCURACY.md section 41.6). */
 export function solvedWithin(games: readonly PfDemandStatus[], budgetS: number): Set<string> {
   const ok = new Set<string>();
   let used = 0;

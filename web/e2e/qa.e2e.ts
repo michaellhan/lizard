@@ -1050,6 +1050,39 @@ test("10e. Two hands of a game no stored solve is of: the game solved once in th
   await clean(page, problems);
 });
 
+test("10f. A site's 3bet near the solve's size is read at it, by EV, and the label says so", async ({ page, problems }) => {
+  // (the big blind's 3bet to 11bb over a 2.5bb open, where the stored game's is 10bb: 10% off, read at 10bb; nothing
+  // solved here)
+  await page.goto("/lizard/analyze/");
+  await page.getByLabel("Paste hand histories").fill(hh("stars_3bet_pot.txt"));
+  await page.getByRole("button", { name: "Import pasted hands" }).click();
+  await expect(page.getByRole("status", { name: "Import result" })).toContainText(/1/);
+  await page.getByRole("tab", { name: "Grades & leaks" }).click();
+  await page.locator("select").filter({ has: page.locator('option[value="preflop"]') }).selectOption("preflop");
+  await noPreflopSolves(page);
+  await page.getByRole("button", { name: /^Grade \d/ }).click();
+  await expect(page.getByRole("status").filter({ hasText: /^Done: / })).toBeVisible({ timeout: 180_000 });
+  const ds = await page.evaluate(
+    () =>
+      new Promise<{ street: string; source: string; byEv?: boolean; label: string; evLossBb: number | null; action: string }[]>((res, rej) => {
+        const q = indexedDB.open("lizard");
+        q.onsuccess = () => {
+          const all = q.result.transaction("decisions").objectStore("decisions").getAll();
+          all.onsuccess = () => res(all.result);
+          all.onerror = () => rej(all.error);
+        };
+        q.onerror = () => rej(q.error);
+      }),
+  );
+  const three = ds.find((d) => d.street === "preflop" && /raise/.test(d.action));
+  expect(three, JSON.stringify(ds.map((d) => [d.street, d.action, d.source]))).toBeDefined();
+  expect(three!.source).toBe("preflop-solve");
+  expect(three!.byEv).toBe(true);
+  expect(three!.evLossBb).not.toBeNull();
+  expect(three!.label).toContain("read at the solve's raise sizes: your raise to 11bb as 10bb");
+  await clean(page, problems);
+});
+
 test("10d. A decision missed in Analyze goes to Review by a press, comes back graded with nothing solved, and can be deleted", async ({ page, problems }) => {
   await page.goto("/lizard/analyze/");
   await page.getByLabel("Paste hand histories").fill(hh("stars_6max_srp.txt"));
