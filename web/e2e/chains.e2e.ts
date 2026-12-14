@@ -68,7 +68,9 @@ test("Phase 6: a session imported, a measured leak opened in Study, drilled, sav
   await expect(page.getByRole("region", { name: "Report" })).toBeVisible({ timeout: 240_000 });
   await expect(page.getByRole("status", { name: "Grading progress" })).toBeHidden({ timeout: 240_000 });
 
-  // every preflop decision marked out of the charts, in the store: a leak the rule can read
+  // every preflop decision marked out of the charts, in the store: a leak the rule can read; and each decision after the
+  // flop the library left without an answer given one that plays what you played, so the spot table has rows to split
+  // and no leak of its own
   await page.evaluate(
     () =>
       new Promise<void>((done, fail) => {
@@ -78,7 +80,14 @@ test("Phase 6: a session imported, a measured leak opened in Study, drilled, sav
           const store = open.result.transaction("decisions", "readwrite").objectStore("decisions");
           const all = store.getAll();
           all.onsuccess = () => {
-            for (const d of all.result) if (d.street === "preflop") store.put({ ...d, verdict: "Mistake", freq: 0 });
+            for (const d of all.result) {
+              if (d.street === "preflop") store.put({ ...d, verdict: "Mistake", freq: 0 });
+              else if (!(Array.isArray(d.mix) && d.mix.length)) {
+                const x = { ...d, verdict: "Correct", mix: [[d.action, 1, null]], matched: d.action, freq: 1, source: "library", label: "Precomputed solution · e2e" };
+                delete x.why;
+                store.put(x);
+              }
+            }
             store.transaction.oncomplete = () => (open.result.close(), done());
           };
         };
@@ -90,8 +99,7 @@ test("Phase 6: a session imported, a measured leak opened in Study, drilled, sav
   await expect(leaks.getByRole("listitem").first()).toContainText(/\d+ decisions?|\d+%/);
   await expect(page.getByRole("group", { name: "How leaks are read" })).toContainText(/each held to \|z\| ≥ \d\.\d\d/);
 
-  // your play at each node: the preflop grid by seat (this sample's flops aren't graded by EV, so no spot table), a cell
-  // opening its decisions
+  // your play at each node: the preflop grid by seat, a cell opening its decisions
   await page.getByText("Your play at each node, by seat and by spot").click();
   const nodes = page.getByRole("group", { name: "Your play at each node" });
   const grid = nodes.getByRole("table", { name: /^Preflop by seat, against the (charts|preflop solve)/ }).first();
@@ -100,6 +108,20 @@ test("Phase 6: a session imported, a measured leak opened in Study, drilled, sav
   const cellName = ((await cell.getAttribute("aria-label")) ?? "").split(",")[0]!;
   await cell.click();
   await expect(nodes.getByRole("list", { name: new RegExp(`^${cellName.replace(/[()+]/g, "\\$&")}`) }).getByRole("listitem").first()).toBeVisible();
+
+  // the spot table split by board: by the flop's suits (Qs8d3c: rainbow), the flop spot's own row and a row under it opening
+  // its decisions (grading at the library's scope keeps no turn or river decision here, so the turn and river splits have
+  // nothing to split)
+  await expect(nodes.getByRole("table", { name: "After the flop, each spot" })).toBeVisible();
+  await nodes.getByRole("combobox", { name: "Split by board" }).selectOption("flop");
+  await nodes.getByRole("combobox", { name: "Flop texture by" }).selectOption("suits");
+  const bySuits = nodes.getByRole("table", { name: "After the flop, each spot by the flop's suits" });
+  const rainbow = bySuits.getByRole("row", { name: /^Flop · .+ · Rainbow$/ }).first();
+  await expect(rainbow).toBeVisible();
+  await expect(bySuits.getByRole("row", { name: /^Flop · .+ · (Two-tone|Monotone)$/ })).toHaveCount(0);
+  await expect(nodes.getByRole("note", { name: "What the split reads" })).toContainText("Rainbow: three suits");
+  await rainbow.getByRole("button", { name: /Rainbow, bet or raise: you 100%, the answer \d+% for the same hands, 36 decisions/ }).click();
+  await expect(nodes.getByRole("list", { name: /^Flop · .+ · Rainbow \(flop texture\)$/ }).getByRole("listitem").first()).toBeVisible();
   await page.getByText("Your play at each node, by seat and by spot").click();
 
   // the hands behind it, one opened in Study at that decision
