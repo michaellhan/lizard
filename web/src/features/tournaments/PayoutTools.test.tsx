@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { PayoutTools } from "./PayoutTools";
@@ -27,5 +29,17 @@ describe("PayoutTools: a room's posted schedule by entrants", () => {
     fireEvent.change(screen.getByLabelText("Entrants (room table)"), { target: { value: "360" } });
     fireEvent.click(screen.getByRole("button", { name: "Use posted" }));
     expect(screen.getByText(/It adds up to 100\.10%, as posted/)).toBeTruthy();
+  });
+
+  it("sets the table up from an imported tournament hand history, and reads no prizes from it", async () => {
+    const onPayouts = vi.fn();
+    const onTable = vi.fn();
+    render(<PayoutTools playersLeft={9} onPayouts={onPayouts} onTable={onTable} />);
+    const text = readFileSync(join(process.cwd(), "..", "solver", "tests", "data", "hh", "stars_bounty_allin.txt"), "utf8");
+    fireEvent.change(screen.getByLabelText("Import a payout table"), { target: { files: [new File([text], "hh.txt", { type: "text/plain" })] } });
+    await waitFor(() => expect(onTable).toHaveBeenCalledTimes(1));
+    expect(onTable.mock.calls[0]![0]).toMatchObject({ players: 5, bb: 100, hand: 1 });
+    expect(onPayouts).not.toHaveBeenCalled();
+    expect(screen.getByText(/^hh\.txt: a tournament hand history, so the table is set up from its hand 1/)).toBeTruthy();
   });
 });

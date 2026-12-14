@@ -14,6 +14,7 @@ import { describeLine, freshHand, fromSearch, toSearch, type StudyHand } from "@
 import { BubbleTable } from "@/features/tournaments/BubbleTable";
 import { FinalTableSet, storedSpotBounty, storedSpotLink } from "@/features/tournaments/FinalTableSet";
 import { PayoutTools } from "@/features/tournaments/PayoutTools";
+import { fileTableWords, readTableFile, type FileTable } from "@/features/tournaments/tournamentFile";
 import { pfIcmStage, presetGame } from "@/features/practice/pfIcmStored";
 import { bubbleTableOf } from "@/features/tournaments/icm";
 import { BOUNTY_FORMATS, BOUNTY_NAME, csvPayouts, paidCurve, parsePayouts, pastedPayouts, PAYOUT_PRESETS, anteWords, FORMAT_PRESETS, presetAnte, satellitePayouts, STAGE_PRESETS, tournamentFileFacts, type BountyFormat, type StagePreset, type TournamentSetup } from "@/features/tournaments/tournament";
@@ -277,6 +278,31 @@ export function SolvePage({ kind = "cash" }: { kind?: "cash" | "tournament" }) {
     setFromStart(true);
     setStage(st);
   };
+  // a tournament hand history's table (tournamentFile.ts): its last hand's seats, ante and seat bounties, and the other
+  // tables' players as its busts bound the players left (at most); the payouts and the other tables' average stay as they
+  // are, as no hand history has them
+  const setUpFile = (t: FileTable) => {
+    const order = seatsOf(t.players);
+    const top = Math.max(...order.map((p) => t.stacks[p] ?? 0));
+    setPlayers(t.players);
+    setStack(String(top));
+    setStacks(Object.fromEntries(order.flatMap((p) => (t.stacks[p] !== undefined && t.stacks[p] !== top ? [[p, String(t.stacks[p])]] : []))));
+    setAnte(t.ante ? String(t.ante) : "");
+    setRanges({});
+    setStage(null);
+    if (t.left?.atMost !== undefined) setFieldN(String(Math.max(0, t.left.atMost - t.players)));
+    let format = "";
+    if (t.bounties) {
+      const each = Math.max(...Object.values(t.bounties));
+      const f: BountyFormat = t.pko || bFormat !== "ko" ? "pko" : "ko";
+      format = t.pko ? "" : ` Bounties set as ${BOUNTY_NAME[f]}: change it under Bounties if the tournament's are the other kind.`;
+      setBFormat(f);
+      setBEach(String(each));
+      setBSeats(Object.fromEntries(Object.entries(t.bounties).flatMap(([p, v]) => (v !== each ? [[p, String(v)]] : []))));
+    }
+    setFromStart(true);
+    setPasteFacts(`${fileTableWords(t)}.${t.left?.atMost !== undefined ? ` Other tables set to ${Math.max(0, t.left.atMost - t.players)} players, the most there can be: type fewer if you know.` : ""}${format}`.replace(/\.$/, ""));
+  };
   const seatBounties = tour && (bFormat === "ko" || bFormat === "pko");
   // a field and the line in the list below that's about it
   const flag = (...about: string[]) => {
@@ -381,9 +407,11 @@ export function SolvePage({ kind = "cash" }: { kind?: "cash" | "tournament" }) {
                     const raw = e.clipboardData.getData("text");
                     const facts = tournamentFileFacts(raw);
                     setPasteFacts(facts);
-                    // (a hand history's numbers are chips, not prizes: said, and the box left as it was)
+                    // (a hand history's numbers are chips, not prizes: the table is set up from it, the box left as it was)
                     if (facts?.startsWith("A tournament hand history")) {
                       e.preventDefault();
+                      const t = readTableFile(raw);
+                      if (t) setUpFile(t);
                       return;
                     }
                     const t = csvPayouts(raw) ?? pastedPayouts(raw);
@@ -421,7 +449,7 @@ export function SolvePage({ kind = "cash" }: { kind?: "cash" | "tournament" }) {
                   </button>
                 )}
               </div>
-              <PayoutTools playersLeft={players + (Number.isInteger(fN) && fN > 0 ? fN : 0)} onPayouts={setPayouts} />
+              <PayoutTools playersLeft={players + (Number.isInteger(fN) && fN > 0 ? fN : 0)} onPayouts={setPayouts} onTable={setUpFile} />
             </div>
             <div className="flex flex-wrap items-center gap-2 text-sm">
               <span>Other tables</span>

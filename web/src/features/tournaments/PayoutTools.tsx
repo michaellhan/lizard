@@ -1,12 +1,14 @@
 // The Tournaments page's ways to fill the payouts beyond typing them: a room-style structure of Lizard's own (an MTT's by
 // its entrants, trimmed to the players left), a payout table imported from a CSV or text file (checked, and said what it
 // read), a room's own posted table (roomPayouts.ts: each with its public source and the date it was read), or the payouts
-// of a saved spot (a spot saved from Study keeps its tournament: that's how a table is kept).
+// of a saved spot (a spot saved from Study keeps its tournament: that's how a table is kept). A tournament hand history
+// imported here sets the table up instead (its seats, ante, bounties and players left: tournamentFile.ts).
 import { useEffect, useState } from "react";
 import type { SavedSpot } from "@/data/db";
 import { listSpots } from "@/data/saved";
 import { postedBy, ROOM_PAYOUTS, ROOM_SCHEDULES, roomSchedule, scheduleWords, type RoomPayout } from "./roomPayouts";
 import { PAYOUT_STRUCTURES, prizesLeft, readPayoutTable } from "./tournament";
+import { readTableFile, type FileTable } from "./tournamentFile";
 
 /** The room tables offered: each sit & go's own, and each schedule by entrants (the table for the entrants typed). */
 export const ROOM_CHOICES: readonly { key: string; label: string; mtt?: { room: string; schedule: string } }[] = [
@@ -23,7 +25,8 @@ export const spotPayouts = (s: Pick<SavedSpot, "state">): number[] | null => {
 const BTN = "rounded border border-border px-2 py-0.5 text-xs hover:bg-surface-2";
 const SEL = "rounded-md border border-border bg-surface-2 px-2 py-1 text-xs";
 
-export function PayoutTools({ playersLeft, onPayouts }: { playersLeft: number; onPayouts: (text: string) => void }) {
+/** `onTable`: a tournament hand history imported sets the table up from it (tournamentFile.ts) rather than its prizes. */
+export function PayoutTools({ playersLeft, onPayouts, onTable }: { playersLeft: number; onPayouts: (text: string) => void; onTable?: (t: FileTable) => void }) {
   const [which, setWhich] = useState("");
   const [entrants, setEntrants] = useState("1000");
   const [said, setSaid] = useState<{ note: string; problems: string[]; source?: RoomPayout["source"] } | null>(null);
@@ -76,7 +79,14 @@ export function PayoutTools({ playersLeft, onPayouts }: { playersLeft: number; o
       setSaid({ note: `${f.name}: not read`, problems: ["a payout table is a few KB: this file is too big to be one"] });
       return;
     }
-    const r = readPayoutTable(await f.text());
+    const text = await f.text();
+    const table = onTable ? readTableFile(text) : null;
+    if (table) {
+      onTable!(table);
+      setSaid({ note: `${f.name}: a tournament hand history, so the table is set up from its hand ${table.hand} (what was read and what wasn't is said by the payouts); no prizes are in it`, problems: [] });
+      return;
+    }
+    const r = readPayoutTable(text);
     if (r.payouts.length) onPayouts(r.text);
     setSaid({ note: `${f.name}: ${r.note}${r.facts ? `. ${r.facts}.` : ""}`, problems: r.problems });
   };

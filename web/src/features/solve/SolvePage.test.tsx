@@ -360,6 +360,32 @@ describe("SolvePage", () => {
     expect(screen.getByText(/^Sit & go, 9 players: 3 places paid; all of them still to pay/)).toBeInTheDocument();
   });
 
+  it("sets the table up from a pasted tournament hand history: its last hand's seats and bounties, and the players left its busts allow", () => {
+    open("p=6&s=40", "/tournaments");
+    type("Payouts", "50 30 20");
+    const head = (n: number) => `PokerStars Hand #25200000000${n}: Tournament #3800000000, $4.40+$4.40+$1.20 USD Hold'em No Limit - Level IV (50/100) - 2024/10/02 12:0${n}:00 ET\nTable '3800000000 3' 6-max Seat #1 is the button`;
+    const hh = [
+      head(1),
+      "Seat 1: alpha (2500 in chips, $4.40 bounty)\nSeat 2: beta (3000 in chips, $4.40 bounty)\nSeat 3: Hero (5000 in chips, $4.40 bounty)\nSeat 4: gone (500 in chips, $4.40 bounty)",
+      "beta: posts small blind 50\nHero: posts big blind 100\n*** HOLE CARDS ***\nDealt to Hero [Ah Kh]\ngone: raises 400 to 500 and is all-in\nalpha: calls 500\nbeta: folds\nHero: folds",
+      "alpha collected 1150 from pot\nalpha wins $2.20 for eliminating gone and their own bounty increases by $2.20 to $6.60\ngone finished the tournament in 45th place\n*** SUMMARY ***\n\n\n",
+      head(2),
+      "Seat 1: alpha (3150 in chips, $6.60 bounty)\nSeat 2: beta (2950 in chips, $4.40 bounty)\nSeat 3: Hero (4900 in chips, $4.40 bounty)",
+      "beta: posts small blind 50\nHero: posts big blind 100\n*** HOLE CARDS ***\nDealt to Hero [7h 2c]\nalpha: folds\nbeta: folds\nHero collected 100 from pot\n*** SUMMARY ***",
+    ].join("\n");
+    fireEvent.paste(screen.getByRole("textbox", { name: "Payouts" }), { clipboardData: { getData: () => hh } });
+    expect(screen.getByRole("textbox", { name: "Payouts" })).toHaveValue("50 30 20");
+    expect(screen.getByRole("combobox", { name: "Players" })).toHaveValue("3");
+    expect(screen.getByRole("spinbutton", { name: "Table stack" })).toHaveValue(49);
+    expect(screen.getByRole("spinbutton", { name: "BTN stack" })).toHaveValue(31.5);
+    expect(screen.getByRole("spinbutton", { name: "SB stack" })).toHaveValue(29.5);
+    expect(screen.getByRole("combobox", { name: "Bounties" })).toHaveValue("pko");
+    expect(screen.getByRole("spinbutton", { name: "Each seat's bounty" })).toHaveValue(6.6);
+    expect(screen.getByRole("spinbutton", { name: "SB bounty" })).toHaveValue(4.4);
+    expect(screen.getByRole("spinbutton", { name: "Players at other tables" })).toHaveValue(41);
+    expect(screen.getByText(/^Read hand 2 of 2 .*players left: at most 44 \(gone finished 45th in hand 1.*Not in the file: the exact players left, the other tables' stacks, the payouts\. Other tables set to 41 players, the most there can be: type fewer if you know\.$/)).toBeInTheDocument();
+  });
+
   it("opens a Study spot's tournament as it was set, mystery bounties too", () => {
     open("p=6&s=30&pay=100&bty=mystery&bty.pool=500&bty.left=40", "/tournaments");
     expect(screen.getByRole("textbox", { name: "Payouts" })).toHaveValue("100");
