@@ -752,6 +752,65 @@ test("7l. A game no stored solve is of, its box ticked: solved in this browser b
   await clean(page, problems);
 });
 
+test("7m. A tournament spot no stored solve is of, its box ticked: solved in prize equity in this browser, then the preflop played and graded on that solve (W18)", async ({ page, problems }) => {
+  test.slow();
+  const fetched: string[] = [];
+  page.on("request", (r) => {
+    if (/\/solver\/pf\/icm/.test(r.url())) fetched.push(r.url());
+  });
+  // (3 players at 21bb, the button short at 13bb, 50/30/20: no stored spot, and a tree the browser solves in seconds)
+  await session(page, "tournament", async () => {
+    await page.getByLabel("Players", { exact: true }).selectOption("3");
+    await page.getByLabel("Stack in big blinds").fill("21");
+    await page.getByLabel("Stack at BTN").fill("13");
+    const box = page.getByLabel("Grade preflop by the preflop solve");
+    await expect(box).not.toBeChecked();
+    await expect(page.getByText(/No stored solve is of this spot\. Ticked, Practice solves its preflop in this browser beside the table, in prize equity/)).toBeVisible();
+    await box.check();
+    await expect(page.getByText(/the preflop is solved for this spot in prize equity in this browser/)).toBeVisible();
+  });
+  const status = page.getByRole("status", { name: "Preflop solve" });
+  await expect(status).toBeVisible({ timeout: 120_000 });
+  const next = page.getByRole("button", { name: "Next hand" });
+  const last = page.getByRole("region", { name: "Last decision" });
+  const solve = page.getByRole("button", { name: /Preflop solve \(class-level model\)/ }).first();
+  let bySolve = 0;
+  let byChart = 0;
+  for (let i = 0; i < 80 && !bySolve; i += 1) {
+    await expect(options(page).first().or(next)).toBeVisible({ timeout: 120_000 });
+    if (await next.isVisible()) {
+      await next.click();
+      continue;
+    }
+    await options(page).first().click();
+    await expect(next.or(options(page).first())).toBeVisible({ timeout: 120_000 });
+    if (await solve.isVisible()) bySolve += 1;
+    else if (await last.getByText(/Preflop charts/).first().isVisible()) byChart += 1;
+  }
+  expect(bySolve, `graded by the solve run here (${byChart} by the charts while it ran)`).toBeGreaterThan(0);
+  await expect(status).toContainText("This game’s preflop is solved in this browser (");
+  await expect(status).toContainText("prize equity (ICM, Malmuth-Harville)");
+  // (named for what it is: the class-level model paid in prize equity, run in this browser, not a stored file)
+  await expect(last.getByTitle(/run in this browser/).first()).toBeVisible();
+  await expect(last.getByTitle(/prize equity/).first()).toBeVisible();
+  expect(fetched, "no stored tournament file is of this spot").toEqual([]);
+  // (kept in this browser's own store for next time, under the solver's build and the spot)
+  const kept = await page.evaluate(
+    () =>
+      new Promise<string[]>((res) => {
+        const q = indexedDB.open("lizard-pf");
+        q.onsuccess = () => {
+          const k = q.result.transaction("solves").objectStore("solves").getAllKeys();
+          k.onsuccess = () => res(k.result.map(String));
+          k.onerror = () => res([]);
+        };
+        q.onerror = () => res([]);
+      }),
+  );
+  expect(kept.some((k) => /icm3_[0-9a-f]{16}$/.test(k)), kept.join(", ")).toBe(true);
+  await clean(page, problems);
+});
+
 test("7i. A link that lands on a hand under way asks first, with keeping it the focused answer", async ({ page, problems }) => {
   await session(page, "preflop", async () => {});
   await options(page).first().or(page.getByRole("button", { name: "Next hand" })).waitFor({ timeout: 90_000 });

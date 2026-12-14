@@ -156,6 +156,7 @@ export function TournamentFields({
   onStage,
   playOut = false,
   solvedPreflop = false,
+  solveHere = false,
 }: {
   draft: TournamentDraft;
   onDraft: (d: TournamentDraft) => void;
@@ -171,6 +172,8 @@ export function TournamentFields({
   playOut?: boolean;
   /** the preflop is graded by, and played on, a stored preset's solve (practice.ts `pfOptions`) */
   solvedPreflop?: boolean;
+  /** the preflop is solved in this browser first, then graded by and played on that solve (practice.ts `pfSolvable`) */
+  solveHere?: boolean;
 }) {
   const icm = draft.model === "icm";
   const set = (o: Partial<TournamentDraft>) => onDraft({ ...draft, ...o });
@@ -370,8 +373,12 @@ export function TournamentFields({
         {icm
           ? solvedPreflop
             ? "ICM (Malmuth-Harville); the preflop is played on this spot's stored prize-equity solve, its options yours and its mix the opponents'."
-            : "ICM (Malmuth-Harville); non-jam preflop spots are heuristic charts."
-          : "Chip EV: cash-game answers in bb."}
+            : solveHere
+              ? "ICM (Malmuth-Harville); the preflop is solved for this spot in prize equity in this browser, then played on that solve, its options yours and its mix the opponents'. Until it's done, non-jam preflop spots are heuristic charts."
+              : "ICM (Malmuth-Harville); non-jam preflop spots are heuristic charts."
+          : solveHere
+            ? "Chip EV: answers in bb; the preflop is solved for these stacks in this browser, then played on that solve."
+            : "Chip EV: cash-game answers in bb."}
       </p>
     </fieldset>
   );

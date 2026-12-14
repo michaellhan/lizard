@@ -131,11 +131,10 @@ function readNode(asked: PfAsked | undefined, seat: string, hole: string, tol = 
   if (node.error) return chart(`The solve's tree doesn't hold this line: ${node.error}`);
   if (node.study === "pf_none" && typeof node.reason === "string") return chart(`The preflop solve can't take this game: ${node.reason}.`);
   if (node.study !== "node" || provenance.source !== "preflop-solve") return chart("The preflop solve has no decision here.");
-  // (a game solved in this browser reads as a stored one once finished: grading/pfDemand.ts; a tournament's only where
-  // its preset is stored, as Practice sends it)
+  // (a game solved in this browser reads as a stored one once finished: grading/pfDemand.ts; a tournament's too, solved
+  // in prize equity by engine/pf_icm_study.py, since W18)
   const st = node.pf_solve as { stored?: unknown; done?: unknown } | undefined;
   if (st?.done !== true) return chart(st?.stored === true ? "The answer wasn't the stored preflop solve." : "The preflop solve of this game hasn't finished, so its numbers can still move.");
-  if (st.stored !== true && provenance.tournament) return chart("The answer wasn't the stored preflop solve.");
   if (node.actor !== seat) return chart("The solve's tree has another seat to act here.");
   const notes = (node.notes ?? []).filter((n) => n.includes("played as the solve's size"));
   const moved = notes.map((n): Moved | null => {

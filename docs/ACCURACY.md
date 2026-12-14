@@ -319,7 +319,7 @@ approximate (section 3). Preflop rake is one re-pricing rule fitted to one publi
 | Heads-up postflop | Solved in prize equity (`HUPayoffs`, `advisor.py:8136-8150`) [V] | Every tournament flop is a live solve: the libraries are skipped under ICM (`advisor.py:4742, 4826-4827`) [V]. A split pays the mean of a win and a loss: 0.25% of the pot given up on a river built to chop (section 14.6) |
 | 3- and 4-way postflop | Solved with `MWPayoffs` [V] | Who wins when a player busts is averaged: 0.002-0.33% of the pot given up against the exact prize game on a 3-way river (`scripts/bench_mw_icm.py`) [M]. A chip-EV solve on a bubble gives up 3.3-5.5% [M] |
 | 5+ way pots | Flops and turns: betting rules, in chips [M]. Rivers: the N-player solve in prize equity, up to 5-way at Fast and 6-way at Accurate in the browser (section 44.4) [V] | The rules aren't ICM-aware, and say so. A session on a preflop solve's tree never reaches a 4+ way flop (section 44.4) |
-| Preflop | Push/fold solved in prize equity. Other spots: chip charts re-priced by a risk premium with `ICM_COMMIT = 1.0` (`advisor.py:226`), "judgment fit to the published shape" (`README.md:4599`) [V/M]. Lizard's Study (2026-11-11): a class-level preflop solve in prize equity on request, and six stored presets that Practice grades by, section 20 [M]. Since 2026-12-14, 3,595 stored spots (section 44.2) | The charts' risk premium is heuristic. Upstream's preflop solver refuses tournaments (`pf_study.py:187-188`); Lizard's `engine/pf_icm_study.py` takes them in Study, and in Practice and Analyze for the six stored presets (section 20.5) [V] |
+| Preflop | Push/fold solved in prize equity. Other spots: chip charts re-priced by a risk premium with `ICM_COMMIT = 1.0` (`advisor.py:226`), "judgment fit to the published shape" (`README.md:4599`) [V/M]. Lizard's Study (2026-11-11): a class-level preflop solve in prize equity on request, and six stored presets that Practice grades by, section 20 [M]. Since 2026-12-14, 3,595 stored spots (section 44.2) | The charts' risk premium is heuristic. Upstream's preflop solver refuses tournaments (`pf_study.py:187-188`); Lizard's `engine/pf_icm_study.py` takes them in Study, and in Practice and Analyze for the stored spots (section 20.5); since 2026-12-14 also for any other spot of 2 to 9 players restarting from its stacks, solved on demand in the browser where its box is ticked (section 44.5) [V]. A tournament played out, or a session with the box unticked, still plays the charts' risk premium away from the stored spots |
 | Bounties (KO, PKO, mystery) | Proportional model (`icm.py:13-17, 201`) [V] | A convention, not a derivation. Mystery bounties use the average envelope, with no variance [V] |
 
 ---
@@ -5285,24 +5285,69 @@ solved it with the 3-player CFR, 141 iterations, 0.15% of the pot from equilibri
 in prize equity (ICM)"; Fast 219 iterations, 0.10%. The ICM row's older note, that a quick 3-way flop is played by
 rules in chips, is out of date. **[M]**
 
-**How often 4+ see a flop** in Practice's tournament sessions, natively, 2,000 hands at each stage preset (every seat's
-move drawn as Practice draws the opponents': the charts' in a chart-played session, the solve's on the stored tree with
-`pf_play`): [filled in from the run]. On the solve's tree at most 3 see a flop (2 from 7-handed:
-`test_pf_icm.py` `test_no_showdown_over_three_with_unequal_stacks`), so sessions played on a solve, stored or on demand
-(44.5), never reach a 4+ way flop.
+**How often 4+ see a flop** in Practice's tournament sessions, natively, 2,000 hands at each of the 10 stage presets
+(every seat's move drawn as Practice draws the opponents': the charts' in a chart-played session, the solve's on the
+stored tree with `pf_play`). A flop "with betting after it" has two or more players with chips behind; an all-in before
+the flop is run out, so its rules never play.
+
+| Stage | Charts: 4+ way flops with betting after (of 2,000) | Solve: 4+ way flops | 3-way flops with betting after, charts / solve |
+|---|---|---|---|
+| Final-table bubble | 3 (all 4-way) | 0 | 21 / 115 |
+| Three left, Heads-up | 0 | 0 | 55 / 61, 0 / 0 |
+| Sit & go bubble, 6 players, Double or nothing | 0 | 0 | 11 / 25, 39 / 135, 24 / 95 |
+| Early | 17 (all 4-way) | 0 | 194 / 0 |
+| Bubble | 46 (4-way 19, 5-way 11, 6-way 15, 7-way 1) | 0 | 122 / 1 |
+| Final table | 16 (4-way 13, 5-way 3) | 0 | 59 / 3 |
+| Sit & go, 9 players | 3 (all 4-way) | 0 | 62 / 0 |
+| All 20,000 hands | 85 (0.43%); 5+ way 30 (0.15%) | 0 | 587 / 435 |
+
+On the solve's tree at most 3 see a flop (2 from 7-handed: `test_pf_icm.py`
+`test_no_showdown_over_three_with_unequal_stacks`), so a session played on a solve, stored or solved on demand (44.5),
+never reaches a 4+ way flop. A 5+ way flop or turn, the one place the rules play in chips, came in 0.15% of
+chart-played hands (1.35% at the Bubble preset, 8 players at 20bb). **[M]** (script: the scratch `flops2.py` run of
+2026-12-14, Practice's own `newHand` and opponents' draws, natively)
 
 **What closing the rest would take.** A 5-way flop or turn solved in prize equity is a solver change (the 4-player
 bucketed solve is the biggest that runs before the river, and a 5-way flop is past the browser's time and memory). That
 is not feasible in W18 without patching `solver/`. It is left as an edge case. It arises only in chart-played sessions
-and Analyze imports, and it is labelled as rules on its badge.
+(a tournament played out, whose stacks move from hand to hand, or a session whose solve box is unticked) and Analyze
+imports, and it is labelled as rules on its badge.
 
-### 44.5 A tournament spot's preflop solved on demand: how long
+### 44.5 A tournament spot's preflop solved on demand in Practice and Analyze
 
-Practice's tournament preflop away from the stored spots plays and grades by the chart plus a risk premium. The fix is
-to solve the actual spot in the browser, as Study's Solver source already does (`engine/pf_icm_study.py` in the
-worker). `web/src/features/tournaments/pfIcmOnDemand.ts` holds it: refusals in words before asking, then the spot's
-solve held by the worker (stored, kept in this browser, or run to its end). Estimates from `pf_icm_study.estimate_seconds`
-(browser base 0.21 s per 1,000 node-seats an iteration; equal stacks, an ante of a big blind's share, ICM prizes):
+Before W18, Practice's tournament preflop away from the stored spots played and graded by the chart plus a heuristic
+risk premium. Now the actual spot is solved in the browser, on W17's on-demand path (section 41: `grading/pfDemand.ts`,
+the `lizard-pf` store, the `pf:<key>:solved` stamp). The worker sends a tournament's request to `engine/pf_icm_study.py`,
+which answers the same requests as the cash solver ("pf_unsolved", then "preflop_solve" `run` chunks, `export`, `load`)
+and solves the spot in prize equity: every outcome paid by Malmuth-Harville ICM, with the field and the bounties.
+
+- **Practice** (`practice.ts`). A tournament session whose hands restart from its stacks, set to a spot no stored solve
+  is of, offers the box "Grade preflop by the preflop solve (solved in this browser first)", unticked by default as the
+  cash one is. Ticked, the room starts the solve beside the table. Until it finishes, the charts (with the risk premium)
+  play and grade the preflop, and the status line says how far it is. Once it's done, your preflop decisions are graded
+  by the solve's EVs, your options are the solve's own (`pfOptions`), and the opponents' preflop moves are drawn from it
+  (`pf_play`). A chip EV session at stacks the cash grid doesn't store is solved on the tournament tree for chips (one
+  prize, winner takes all: `chipTree`), as the stored chip EV set is. Not offered: a tournament played out (its stacks
+  move from hand to hand, so every hand would be its own solve), your own postflop sizes, and a spot the solve can't take
+  (`tournaments/pfIcmOnDemand.ts` `icmDemandRefusal`: 2 to 9 players, no straddle, every stack 1.5 to 250bb, said before
+  anything's asked). A tree past the browser's cap is refused by the worker in its own words.
+- **Analyze** (`grading.ts` `pfSolvable`). A Practice hand that kept its prizes, at a spot no stored solve is of, is
+  solved within the run's budget as Practice solves it (the same game key, so a solve Practice kept in this browser is
+  handed back, not run again). A site's tournament hand keeps no prizes, so it stays with the chart. So does a chip EV
+  Practice hand, which keeps nothing of its game.
+- **The grade** (`pfGrade.ts` `readNode`). A finished solve run in this browser grades a tournament decision as a stored
+  one does. Before, a tournament's grade took only a stored preset's node. Its badge says "run in this browser" and
+  "every outcome paid in prize equity".
+
+Tests: `pfGrade.test.ts` ("solves a tournament's spot no stored solve is of in this browser, played on its tree", the
+words and refusals in "is said in words…", and a finished tournament solve grading), `grading.test.ts` ("is solved in
+prize equity in this browser where no stored solve is of it, as Practice solves it"), `pfIcmOnDemand.test.ts`, and the
+e2e `qa.e2e.ts` 7m (3 players at 21bb, the button at 13bb, 50/30/20: solved in the browser, decisions graded by it with
+"run in this browser" and "prize equity" on the badge, no stored file fetched, the solve kept in `lizard-pf` under its
+`icm3_…` key). **[V]**
+
+**How long.** Estimates from `pf_icm_study.estimate_seconds` (browser base 0.21 s per 1,000 node-seats an iteration;
+equal stacks, an ante of a big blind's share, ICM prizes):
 
 | Players | 10bb | 15bb | 20bb | 30bb | 50bb |
 |---|---|---|---|---|---|
@@ -5315,9 +5360,12 @@ solve held by the worker (stored, kept in this browser, or run to its end). Esti
 | 8 | 22 s | 22 s | 23 s | 25 s | 39 s |
 | 9 | 37 s | 37 s | 39 s | 44 s | 66 s |
 
-None is over the worker's `BROWSER_WORK` cap. From 7 players the tree is the 7-to-9-handed one (nobody cold 4-bets or
-cold-calls a 3-bet), which is why 7 can be quicker than 6. The stored builds' native times run 2-3 times the estimate,
-since they go to 1,500 iterations. **[M]**
+At 100bb with no ante: 2 players under 1 s, 3 players 3 s, 4 players 21 s, 5 players 45 s, 6 players 180 s, 9 players
+122 s (6 players at 100bb is 11,024 nodes a seat, just under the cap of 11,666). None is over the worker's
+`BROWSER_WORK` cap, and none past Practice's 20 minutes (`room.ts` `PRACTICE_PF_MAX_S`). From 7 players the tree is the
+7-to-9-handed one (nobody cold 4-bets or cold-calls a 3-bet), which is why 7 can be quicker than 6. The stored builds'
+native times run 2-3 times the estimate, since they go to 1,500 iterations. The e2e's 3-player spot solved, played and
+graded within its 7 s. **[M]**
 
 `pf_icm_study.play` (the opponents' moves under `pf_play`) now draws from a finished solve run in this browser, as well
 as from a stored one. While a solve is still running it plays the chart's move. Test:

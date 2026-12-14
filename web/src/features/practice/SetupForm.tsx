@@ -416,6 +416,7 @@ export function SetupForm({
           problems={tournament?.problems ?? []}
           playOut={carry && canCarry}
           solvedPreflop={!!game && !pfNo && pfSolve && game.tournament?.model === "icm"}
+          solveHere={pfRun && pfRunTicked}
           onStage={(st) => {
             const d = stageDraft(st);
             setP(d.players);
@@ -671,8 +672,10 @@ export function SetupForm({
           </label>
           {pfRun && (
             <p className="basis-full text-xs text-muted">
-              No stored solve is of this game. Ticked, Practice solves its preflop in this browser beside the table (minutes
-              at 6-max, kept for next time), and the charts grade your preflop until it&rsquo;s done.
+              {game?.tournament
+                ? // (a tournament's, engine/pf_icm_study.py: docs/ACCURACY.md 44.5 for how long)
+                  `No stored solve is of this spot. Ticked, Practice solves its preflop in this browser beside the table, ${game.tournament.model === "icm" ? "in prize equity" : "for chips"} (seconds at 2 to 4 players, about a minute at 5 to 9 players and 10 to 40bb, 2 to 3 minutes at 100bb; kept for next time), and the charts${game.tournament.model === "icm" ? " with a risk premium" : ""} play and grade your preflop until it’s done.`
+                : "No stored solve is of this game. Ticked, Practice solves its preflop in this browser beside the table (minutes at 6-max, kept for next time), and the charts grade your preflop until it’s done."}
             </p>
           )}
           {/* (the rest said once a box is changed: the form is above the table, and your move should stay on the first screen) */}

@@ -435,8 +435,8 @@ def play(adv, st: dict, seat: str, hole, seed: Optional[int] = None) -> Optional
     practice.ts stateFor sends only there): drawn from the solve's mix for its hand class at the node, so the hand stays on
     the tree the player's own decisions are graded on (with the charts' moves, whose sizes and options aren't the tree's,
     few were: scripts/pf_icm/coverage.py). The solve is a stored preset's, or (W18, 2026-12-14) one the worker has run to
-    its end in this session for a spot no preset holds (Practice's on-demand solve, web/src/features/tournaments/
-    pfIcmOnDemand.ts); a solve still running isn't played from. In Advisor.play's format, with `pf_icm`. None where the
+    its end in this session for a spot no preset holds (Practice's on-demand solve, web/src/grading/pfDemand.ts from
+    web/src/features/practice/room.ts); a solve still running isn't played from. In Advisor.play's format, with `pf_icm`. None where the
     node isn't this spot (no finished solve of this game, a line off the tree or the line's size not the tree's, past the
     preflop, a class the line has left without weight): the chart's move, as upstream."""
     if not st.get("pf_play") or not _tourney(st):

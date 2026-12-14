@@ -142,7 +142,8 @@ export function practiceRecord(h: PracticeHand, session: { id: string; startedAt
     // which Analyze reads a spot by)
     // (and a prize-equity hand's prizes, which the history can't say: Analyze asks its answers in prize equity too, and
     // grades its preflop by a stored solve where its game is one)
-    ...(h.sizes || h.rake || h.pfSizes || h.pfOptions || prizesOf(h)
+    // (and a chip EV hand's being one, as its stacks are then the game: Analyze grades its preflop as Practice does)
+    ...(h.sizes || h.rake || h.pfSizes || h.pfOptions || prizesOf(h) || h.tournament?.model === "chips"
       ? {
           setup: {
             ...(h.sizes ? { sizes: h.sizes } : {}),
@@ -150,6 +151,7 @@ export function practiceRecord(h: PracticeHand, session: { id: string; startedAt
             ...(h.pfSizes ? { pfSizes: true as const } : {}),
             ...(h.pfOptions ? { pfOptions: true as const } : {}),
             ...(prizesOf(h) ? { tournament: prizesOf(h) } : {}),
+            ...(h.tournament?.model === "chips" ? { chipEv: true as const } : {}),
           },
         }
       : {}),

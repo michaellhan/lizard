@@ -12,6 +12,8 @@ import { practiceRecord } from "@/features/practice/history";
 import { gradedOn, PF_MODEL, PF_SIZES_READ, type PfAsked } from "@/features/practice/pfGrade";
 import { decide, finish, newHand, setupOf, withVillain, type PracticeHand, type TournamentOptions } from "@/features/practice/practice";
 import { ALL_PRESETS, readDraft, stageDraft } from "@/features/practice/TournamentFields";
+import { PF_ICM_STORED } from "@/features/practice/pfIcmStored";
+import { CHIP_SET } from "@/features/tournaments/tournament";
 // (every stored tournament spot taken as built: pfIcmBuilt.test.ts holds the real list to the files)
 vi.mock("@/features/practice/pfIcmBuilt.json", () => ({ default: { model: "test", built: Array.from({ length: 5000 }, (_, i) => i) } }));
 import { seatsOf } from "@/poker/seats";
@@ -23,6 +25,7 @@ import type { DecisionRecord, HandRecord } from "@/data/db";
 import {
   adviceStateAt,
   answeredIds,
+  chipTreeOf,
   decisionsIn,
   deepened,
   earlierAt,
@@ -699,7 +702,7 @@ describe("preflop by the stored solve", () => {
       const stop: PfOnDemand = { node: async () => Promise.reject(new SolverError("cancelled", "cancelled")) };
       await expect(gradeDecision({ id: "x", site: "PokerStars" }, site(line, "BTN", short), "preflop", 3, pair(CHART_OPENED, NODES.opened).ask, 0, "library", stop)).rejects.toThrow();
     });
-    it("never solves a tournament's, and changes nothing where no demand is given", async () => {
+    it("never solves a site's tournament hand (it keeps no prizes), and changes nothing where no demand is given", async () => {
       const s = solving(answer(RUN));
       const t = await gradeDecision({ id: "h1", tournament: "x" } as never, site(line, "BTN", short), "preflop", 3, pair(CHART_OPENED, NODES.opened).ask, 0, "library", s.demand);
       expect(s.asked).toHaveLength(0);
@@ -791,6 +794,58 @@ describe("a Practice hand of a stored tournament spot", () => {
     const setup = { ...old.rec.setup! };
     delete setup.tournament;
     expect(pfOut({ ...old.rec, setup }, old.replayed)).toMatch(/aren't kept with this hand/);
+  });
+
+  it("is solved in prize equity in this browser where no stored solve is of it, as Practice solves it (W18)", async () => {
+    const ko = keptHand("Sit & go bubble", { format: "ko", seats: { CO: 10, BTN: 10, SB: 10, BB: 10 }, field: 10 });
+    expect(pfSolvable(ko.rec, ko.replayed)).toBe(true);
+    const asked: AdvisorState[] = [];
+    const demand: PfOnDemand = { node: async (s) => (asked.push(s), { unsolved: "This game's preflop is being solved in this browser." }) };
+    const ask: Ask = async (s) => answer(s.preflop_solve ? { study: "pf_unsolved", street: "preflop", key: "icm4_x" } : CHART);
+    const i = ko.replayed.lines.preflop.findIndex((m) => m.pos === ko.replayed.hand.hero);
+    const g = await gradeDecision(ko.rec, ko.replayed, "preflop", i, ask, 0, "library", demand);
+    expect(asked[0]).toMatchObject({ preflop_solve: true, payouts: ko.rec.setup!.tournament!.payouts, bounties: { format: "ko" } });
+    expect(g).toMatchObject({ source: "charts", pfSolve: "tried", pfWhy: "This game's preflop is being solved in this browser." });
+    // (one kept before its prizes were, or a site's, can't be: no prizes to solve it in)
+    const setup = { ...ko.rec.setup! };
+    delete setup.tournament;
+    expect(pfSolvable({ ...ko.rec, setup }, ko.replayed)).toBe(false);
+    expect(pfSolvable({ ...ko.rec, site: "PokerStars" }, ko.replayed)).toBe(false);
+  });
+
+  it("in chip EV is graded as Practice grades it: a stored chip EV spot or one solved on demand on the tournament tree for chips, the grid's at equal stacks (W18)", async () => {
+    /** a chip EV hand at these stacks, everyone folding to the big blind, kept */
+    const chipHand = (players: number, stack: number, ante: number, stacks: Record<string, number>) => {
+      let h = newHand(players, stack, 0, 7, { ante, tournament: { model: "chips", stacks }, pfSolve: true });
+      for (const p of seatsOf(players).slice(0, -1)) h = withVillain(h, { pos: p, action: "fold" });
+      const rec = practiceRecord({ ...h, result: finish(h) }, { id: "s", startedAt: 1 }, new Date(2));
+      return { rec, replayed: importHand(rec.text) };
+    };
+    const ask = (asked: AdvisorState[]): Ask => async (s) => (asked.push(s), answer(s.preflop_solve ? { study: "pf_unsolved", street: "preflop", key: "x" } : CHART));
+    // (a stored chip EV spot: the tournament tree, asked with one prize)
+    const st = CHIP_SET.find((p) => PF_ICM_STORED.includes(p))!;
+    const { players, stack, ante, draft } = stageDraft(st);
+    const stored = chipHand(players, stack, ante, readDraft({ ...draft, model: "chips" }, players, stack, 250).value!.stacks);
+    expect(stored.rec.setup?.chipEv).toBe(true);
+    expect(pfOut(stored.rec, stored.replayed)).toBeNull();
+    expect(chipTreeOf(stored.rec, stored.replayed)).toBe(true);
+    const a1: AdvisorState[] = [];
+    await gradeDecision(stored.rec, stored.replayed, "preflop", stored.replayed.lines.preflop.findIndex((m) => m.pos === stored.replayed.hand.hero), ask(a1));
+    expect(a1.find((x) => x.preflop_solve)).toMatchObject({ payouts: [1] });
+    // (stacks no stored solve has: solved on demand, on the tournament tree for chips)
+    const odd = chipHand(6, 100, 0, { UTG: 60 });
+    expect(pfOut(odd.rec, odd.replayed)).toMatch(/^The preflop solve is stored for equal stacks only in chip EV/);
+    expect([pfSolvable(odd.rec, odd.replayed), chipTreeOf(odd.rec, odd.replayed)]).toEqual([true, true]);
+    const a2: AdvisorState[] = [];
+    const demand: PfOnDemand = { node: async (s) => (a2.push(s), { unsolved: "being solved" }) };
+    await gradeDecision(odd.rec, odd.replayed, "preflop", odd.replayed.lines.preflop.findIndex((m) => m.pos === odd.replayed.hand.hero), ask([]), 0, "library", demand);
+    expect(a2[0]).toMatchObject({ payouts: [1], stacks: { UTG: 60 } });
+    // (equal stacks the cash grid stores: the cash game's solve, with no prize)
+    const grid = chipHand(6, 100, 0, {});
+    expect([pfOut(grid.rec, grid.replayed), chipTreeOf(grid.rec, grid.replayed)]).toEqual([null, false]);
+    const a3: AdvisorState[] = [];
+    await gradeDecision(grid.rec, grid.replayed, "preflop", grid.replayed.lines.preflop.findIndex((m) => m.pos === grid.replayed.hand.hero), ask(a3));
+    expect(a3.find((x) => x.preflop_solve)).not.toHaveProperty("payouts");
   });
 });
 
