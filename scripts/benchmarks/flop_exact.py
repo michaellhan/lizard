@@ -11,6 +11,7 @@ once the average strategies are this exploitable, in % of the pot), min_iters, c
 Writes OUTDIR/<flop>.json per flop (a flop already there is skipped, so a stopped run resumes): iterations, the
 exploitability at each check, each player's value and best response, per combo its pot share at the flop root and deal
 weight, the average strategies of the flop's first two decisions per combo, time, CPU and peak memory per process.
+`history` holds [iterations, exploitability % of the pot, seconds, oop's range share, ip's range share] per check.
 """
 from __future__ import annotations
 
@@ -69,8 +70,11 @@ def solve_one(job: dict, flop: str, workers: int, log) -> dict:
     g.iterate(lo)
     while True:
         gg = g.gains()
-        hist.append([g.t, round(gg["expl_pct"], 5), round(time.time() - t0, 1)])
-        log(f"  {flop} it {g.t} expl {gg['expl_pct']:.4f}% pot ({time.time() - t0:.0f}s)")
+        sh = g.shares(gg["cf"])
+        rs = [float(sh[p]["deal"] @ sh[p]["share"] / max(sh[p]["deal"].sum(), 1e-300)) for p in (0, 1)]
+        hist.append([g.t, round(gg["expl_pct"], 5), round(time.time() - t0, 1), round(rs[0], 6), round(rs[1], 6)])
+        log(f"  {flop} it {g.t} expl {gg['expl_pct']:.4f}% pot, range shares {rs[0]:.4f} / {rs[1]:.4f} "
+            f"({time.time() - t0:.0f}s)")
         if gg["expl_pct"] <= target or g.t >= hi:
             break
         g.iterate(min(every, hi - g.t))

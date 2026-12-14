@@ -59,6 +59,13 @@ def cmd_prep(a):
     rr = [{combo_str(cb): w / 10000.0 for cb, w in zip(ALL_COMBOS, ranges["w"][p]) if w > 0} for p in (0, 1)]
     flops = [fl.cards_str(f) for f in fl.representative_flops(a.flops)]
     have = set(sp["flops"])
+    if any(f not in have for f in flops):
+        # a spot on a smaller set (552 or 184): every k-th of its own set in texture order, each flop as much
+        for big in (1755, 552, 184):
+            rep = [fl.cards_str(f) for f in fl.representative_flops(big)]
+            if all(f in have for f in rep):
+                break
+        flops = [rep[int((j + 0.5) * len(rep) / a.flops)] for j in range(a.flops)]
     missing = [f for f in flops if f not in have]
     if missing:
         raise SystemExit(f"not in the library: {missing[:5]}")
@@ -212,6 +219,11 @@ def cmd_compare(a):
         dl = diff_total(N["library"], N["exact"], p)
         r["library_minus_exact"] = dl
         r["exact_all"] = (L_all - dl[0], dl[1])
+        old = np.array([f in set(job.get("old", [])) for f in flops])
+        if 0 < old.sum() < m:
+            r["library_minus_exact_by_tree"] = {
+                t: ratio_se(N["library"][p][sel].sum(1) - N["exact"][p][sel].sum(1), Dl[p][sel].sum(1)) + (int(sel.sum()),)
+                for t, sel in (("river dealt", ~old), ("river blind", old))}
         if "rich" in runs:
             r["rich_sample"] = ratio_se(*total(N["rich"], p))
             dm = diff_total(N["rich"], N["exact"], p)
@@ -266,6 +278,9 @@ def cmd_compare(a):
         print(f"      on the {m} flops: library {r['library_sample'][0]:.4f}, exact {r['exact_sample'][0]:.4f}; library "
               f"minus exact {dl[0]:+.4f} +- {dl[1]:.4f}" + (f"; rich minus library menu {r['rich_minus_exact'][0]:+.4f} "
                                                             f"+- {r['rich_minus_exact'][1]:.4f}" if "rich" in runs else ""))
+        if "library_minus_exact_by_tree" in r:
+            print("      library minus exact by the library's tree: " + "; ".join(
+                f"{t} ({x[2]} flops) {x[0]:+.4f} +- {x[1]:.4f}" for t, x in r["library_minus_exact_by_tree"].items()))
         cm, cs = r["class_mae"], r["class_signed"]
         print(f"      per class, mean |error|: library vs lz4 {cm['library_vs_lz4']:.4f} (signed "
               f"{cs['library_vs_lz4']:+.4f}); exact vs lz4 {cm['exact_vs_lz4'][0]:.4f} +- {cm['exact_vs_lz4'][1]:.4f} "
