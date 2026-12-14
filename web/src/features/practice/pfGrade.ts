@@ -30,13 +30,16 @@ import type { GradeCell } from "@/features/history/history";
 import { shareText } from "@/features/history/progress";
 import { optionsOf, setupOf, simOf, type Decision, type PracticeHand } from "./practice";
 
-/** What the worker answered at the node, or why it didn't. */
-export type PfAsked = SolveResult | { failed: string };
+/** What the worker answered at the node, or why it didn't: `failed`, the request failed; `unsolved`, the game has no
+ * finished solve to read (grading/pfDemand.ts: not solved yet, past the time budget, too big for a browser), in words. */
+export type PfAsked = SolveResult | { failed: string } | { unsolved: string };
 /** The chart's answer at your spot, and the solve's where the hand is graded by it. */
 export type HeldAnswer = SolveResult & { pf?: PfAsked };
 
 /** What every grade from the solve is labelled with: it's no full solve, and it's said at the table and at a retry alike. */
 export const PF_MODEL = "equilibrium of a simplified class-level preflop game, not a full solve";
+/** ...and a grade of a class the solve's range doesn't hold at the node (engine/offrange.py `off_range`), besides. */
+export const PF_OFF_PATH = "off the solve's path: it folds your hand's class before here, so these are that class's own EVs against the solve's play, its best response after (docs/ACCURACY.md section 40)";
 
 /** the size the engine calls one (pf_study.Solve.walk), and a chip's width in the pot */
 const SIZE_EPS = 0.051;
@@ -53,7 +56,12 @@ export function plainReason(text: string): string {
   return (m ? m[1]! : last).replace(/[.\s]+$/, "");
 }
 
-type NodeRead = { node: AdvisorResponse; provenance: Provenance; f: number[]; ev: number[] } | { why: string };
+type NodeRead = { node: AdvisorResponse; provenance: Provenance; f: number[]; ev: number[]; offPath?: true } | { why: string };
+
+/** A class's EVs where the solve's range doesn't hold it (engine/offrange.py): the class, one per move in the node's
+ * order, its best response as its frequencies; or why there are none. */
+type OffRange = { cls?: unknown; f?: unknown; ev?: unknown; none?: unknown };
+const numbers = (x: unknown, n: number): x is number[] => Array.isArray(x) && x.length === n && x.every((v) => typeof v === "number" && Number.isFinite(v));
 
 /** A move the solve's range all but never makes at a node it plays (under this share of the range)... */
 export const UNTRAINED_SHARE = 0.005;
@@ -99,19 +107,33 @@ function untrainedWhy(moves: ReturnType<typeof untrainedMoves>): string {
 function readNode(asked: PfAsked | undefined, seat: string, hole: string): NodeRead {
   if (!asked) return chart("The preflop solve wasn't asked here.");
   if ("failed" in asked) return chart(`The preflop solve couldn't be read: ${plainReason(asked.failed)}.`);
+  if ("unsolved" in asked) return chart(asked.unsolved);
   const { data: node, provenance } = asked;
   if (node.error) return chart(`The solve's tree doesn't hold this line: ${node.error}`);
+  if (node.study === "pf_none" && typeof node.reason === "string") return chart(`The preflop solve can't take this game: ${node.reason}.`);
   if (node.study !== "node" || provenance.source !== "preflop-solve") return chart("The preflop solve has no decision here.");
+  // (a game solved in this browser reads as a stored one once finished: grading/pfDemand.ts; a tournament's only where
+  // its preset is stored, as Practice sends it)
   const st = node.pf_solve as { stored?: unknown; done?: unknown } | undefined;
-  if (st?.stored !== true || st.done !== true) return chart("The answer wasn't the stored preflop solve.");
+  if (st?.done !== true) return chart(st?.stored === true ? "The answer wasn't the stored preflop solve." : "The preflop solve of this game hasn't finished, so its numbers can still move.");
+  if (st.stored !== true && provenance.tournament) return chart("The answer wasn't the stored preflop solve.");
   if (node.actor !== seat) return chart("The solve's tree has another seat to act here.");
   const moved = node.notes?.find((n) => n.includes("played as the solve's size"));
   if (moved) return chart(`The line has left the solve's sizes: ${moved}.`);
   if (node.rough) return chart("This is a line the solve rarely plays, so its EVs here are rough.");
   const untrained = untrainedMoves(node);
   if (untrained.length) return chart(untrainedWhy(untrained));
-  const cell = node.grid?.cells[classOf(hole)];
-  if (!cell) return chart(`The solve has folded ${classOf(hole)} from this seat by here, so it holds no EV for it.`);
+  const cls = classOf(hole);
+  const cell = node.grid?.cells[cls];
+  if (!cell) {
+    // (the class's own EVs off the solve's path, where the worker could work them out: engine/offrange.py)
+    const off = (node.off_range ?? null) as OffRange | null;
+    const n = node.grid?.actions?.length ?? -1;
+    if (off && off.cls === cls && off.none === undefined && numbers(off.f, n) && numbers(off.ev, n))
+      return { node, provenance: { ...provenance, approximate: true, approximateLabel: `${PF_MODEL}; ${PF_OFF_PATH}` }, f: off.f, ev: off.ev, offPath: true };
+    const why = off && off.cls === cls && typeof off.none === "string" ? `, and its EVs for it here can't be read: ${off.none}` : ", so it holds no EV for it";
+    return chart(`The solve has folded ${cls} from this seat by here${why}.`);
+  }
   const { f, ev } = cell;
   if (!ev || ev.some((x) => typeof x !== "number")) return chart("The solve holds no EV for your hand's class here.");
   return { node, provenance: { ...provenance, approximate: true, approximateLabel: PF_MODEL }, f, ev };

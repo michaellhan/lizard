@@ -99,6 +99,23 @@ describe("provenance", () => {
     expect(live).not.toContain("with ante/straddle");
   });
 
+  it("names the game a preflop solve's node read, for the grade's version, and says one this page ran as run here", () => {
+    const node: AdvisorResponse = { study: "node", street: "preflop", pf_solve: { key: "lz4_6max_90bb_ch", done: true, stored: false, mbb: 1.3 }, pf_model: "calibrated class-level model" };
+    const p = provenanceOf(node, ctx);
+    expect(p.pfGame).toBe("lz4_6max_90bb_ch:solved");
+    const said = describeProvenance(p);
+    expect(said).toContain("still approximate, run in this browser");
+    expect(said).not.toMatch(/\bsolved\b(?! game)/i);
+    expect(provenanceOf({ ...node, pf_solve: { key: "lz4_6max_100bb_ch", done: true, stored: true, mbb: 1 } }, ctx).pfGame).toBe("lz4_6max_100bb_ch:stored");
+    // (kept from an earlier run: said as such, not run here now)
+    const kept = describeProvenance(provenanceOf({ ...node, pf_solve: { key: "lz4_6max_90bb_ch", done: true, stored: false, cached: true, mbb: 1.3 } }, ctx));
+    expect(kept).toContain("solved earlier in this browser");
+    expect(kept).not.toContain("run in this browser");
+    // (unfinished: not said as run; a key that couldn't sit in a stamp isn't kept)
+    expect(describeProvenance(provenanceOf({ ...node, pf_solve: { key: "lz4_6max_90bb_ch", done: false, stored: false, mbb: 9 } }, ctx))).not.toContain("run in this browser");
+    expect(provenanceOf({ ...node, pf_solve: { key: "a+b:c", done: true, stored: false } }, ctx).pfGame).toBeUndefined();
+  });
+
   it("labels stored turns, answers at once and 5+-way heuristics as what they are (advisor.py's shapes)", () => {
     const storedTurn: AdvisorResponse = {
       street: "turn",

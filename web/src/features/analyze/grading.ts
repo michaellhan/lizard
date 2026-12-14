@@ -16,7 +16,7 @@ import type { DecisionRecord, HandRecord } from "@/data/db";
 import { PRACTICE_SITE } from "@/data/hands";
 import { pfPlayed, pfReadAt, type PfAsked, type PfSpot } from "@/features/practice/pfGrade";
 import { PF_ICM_WORDS, pfIcmStage } from "@/features/practice/pfIcmStored";
-import { pfBlocked } from "@/features/practice/practice";
+import { pfBlocked, PF_SOLVE_FIRST } from "@/features/practice/practice";
 import { tournamentRequest } from "@/features/tournaments/tournament";
 import { depthsWords, nearestOf, PF_ANTE_TOL, PF_DEPTHS, PF_DEPTHS_WORDS, pfForcedOf, pfGradeDepths, pfGradeSizes, pfStoredAnte, type PfForced } from "@/solver/pfStored";
 import { gradeAnswer, type AnswerBasis, type Grade, type Verdict } from "@/grading/grade";
@@ -246,11 +246,14 @@ export function pfOut(hand: Pick<HandRecord, "tournament" | "setup"> & Partial<P
   // ante as the table size's stored one where within PF_ANTE_TOL: pfSiteGame)
   if (hand.site !== PRACTICE_SITE) {
     const g = pfSiteGame(h.players, h.ante, !!h.straddle);
-    return pfBlocked(h.players, nearestOf(g.depths.length ? g.depths : PF_DEPTHS, h.stack), { ante: g.ante, straddle: !!h.straddle, sizes, rake, rakeCap });
+    return storedOnly(pfBlocked(h.players, nearestOf(g.depths.length ? g.depths : PF_DEPTHS, h.stack), { ante: g.ante, straddle: !!h.straddle, sizes, rake, rakeCap }));
   }
   if (Object.values(r.setup.stacks).some((v) => Math.abs(v - h.stack) > EPS)) return "The preflop solve is stored for equal stacks only.";
-  return pfBlocked(h.players, h.stack, { ante: h.ante, straddle: !!h.straddle, sizes, rake, rakeCap });
+  return storedOnly(pfBlocked(h.players, h.stack, { ante: h.ante, straddle: !!h.straddle, sizes, rake, rakeCap }));
 }
+
+/** Practice's words for why a game isn't stored, without what Practice does about it (PF_SOLVE_FIRST): Analyze says its own. */
+const storedOnly = (why: string | null) => why && why.replace(` ${PF_SOLVE_FIRST}`, "");
 
 /** A site's hand's game as the stored games have it: its forced bets, its ante (the table size's stored ante where the
  * averaged ante is within PF_ANTE_TOL of it, as a 1bb big-blind ante always is; else its own), and the depths stored for
@@ -266,6 +269,38 @@ export const pfAnteNote = (stored: number, own: number) =>
 
 /** What a site's hand graded by the solve says with it. */
 export const PF_NO_RAKE = "this history doesn't say its rake or cap, so it's read against the stored game with no rake";
+/** ...and graded by a game solved in this browser (grading/pfDemand.ts). */
+export const PF_NO_RAKE_SOLVED = "this history doesn't say its rake or cap, so it's read against the game with no rake";
+
+/** Whether a hand's preflop can be solved on demand (grading/pfDemand.ts) where no stored game answers it: a cash game of
+ * no-limit hold'em at 2 to 9 players. Not a tournament's (prize equity: its stored presets alone), nor a Practice hand
+ * played with its own postflop sizes, which the solve doesn't price its flops by. */
+export function pfSolvable(hand: Pick<HandRecord, "tournament" | "setup">, r: Pick<ReplayedHand, "hand" | "setup">): boolean {
+  if (hand.tournament !== undefined || r.setup.limit === "pot" || r.hand.hole.length !== 2) return false;
+  if (r.hand.players < 2 || r.hand.players > 9) return false;
+  return !(hand.setup?.sizes && Object.keys(hand.setup.sizes).length);
+}
+
+/** The depths a site's hand's game is solved at, where no stored game is near: steps of about a tenth, so a session's
+ * hands share a few games (engine/pf_solve.py STACK_RANGE: 5 to 250bb a seat). */
+export const PF_SOLVE_DEPTHS: readonly number[] = [10, 12.5, 15, 17.5, 20, 22.5, 25, 27.5, 30, 35, 40, 45, 50, 55, 60, 65, 70, 80, 90, 100, 110, 120, 135, 150, 165, 180, 200, 225, 250];
+
+/** Each seat's own stack as a game solved for one hand takes it: capped at the deepest other (chips no one can win
+ * don't change the game) and rounded to the half big blind. */
+export function pfOwnStacks(stacks: Readonly<Record<string, number>>): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const [q, v] of Object.entries(stacks)) {
+    const others = Object.entries(stacks).filter(([x]) => x !== q).map(([, w]) => w);
+    out[q] = Math.round(Math.min(v, others.length ? Math.max(...others) : v) * 2) / 2;
+  }
+  return out;
+}
+
+/** What a site's decision read against a game solved in this browser says with it. */
+export const pfSolvedNote = (d: { depth: number; eff: number; dev: number } | null) =>
+  d
+    ? `read against the ${d.depth}bb game solved in this browser, the nearest your stacks: you have ${d.eff}bb effective, and every seat still in is within ${Math.max(1, Math.round(d.dev * 100))}% of ${d.depth}bb (the grade takes ${Math.round(PF_DEPTH_TOL * 100)}% or less)`
+    : "read against this hand's own stacks in a game solved in this browser (each capped at the deepest other, to the half big blind)";
 
 /** How far a seat's effective stack may be from the stored game's depth for a site's decision to be read against that game
  * (a share of the depth). Measured by scripts/pf_depth_tolerance.py (docs/ACCURACY.md section 18.12): within it the stored
@@ -308,6 +343,24 @@ async function askPf({ triage: _t, library_only: _l, ...state }: AdvisorState, a
   try {
     const a = await ask({ ...state, study: true, preflop_solve: true, ...pfGradeSizes(state) });
     if (a.data.cancelled) throw new SolverError("cancelled", "cancelled");
+    return a;
+  } catch (e) {
+    if (e instanceof SolverError && e.kind === "cancelled") throw e;
+    return { failed: e instanceof Error ? e.message : String(e) };
+  }
+}
+
+/** A run's preflop solves on demand (grading/pfDemand.ts PfDemand, loaded only once a run has one to solve): the node at a
+ * decision, its game solved first where it must be and the run's budget allows; `later` where the budget stopped it. */
+export interface PfOnDemand {
+  node(state: AdvisorState): Promise<PfAsked & { later?: true }>;
+}
+
+/** The node of the game a decision is solved in (`PfOnDemand`), asked at the charts' raise sizes, as the stored games are. */
+async function askSolved({ triage: _t, library_only: _l, ...state }: AdvisorState, demand: PfOnDemand): Promise<PfAsked & { later?: true }> {
+  try {
+    const a = await demand.node({ ...state, study: true, preflop_solve: true, pf_tree: { sizing: "chart" } });
+    if ("data" in a && a.data.cancelled) throw new SolverError("cancelled", "cancelled");
     return a;
   } catch (e) {
     if (e instanceof SolverError && e.kind === "cancelled") throw e;
@@ -381,6 +434,7 @@ export async function gradeDecision(
   ask: Ask,
   now = Date.now(),
   scope: GradeScope = "library",
+  demand?: PfOnDemand | null,
 ): Promise<DecisionRecord> {
   const played = r.lines[street][i]!;
   const m = gradedMove(r, street, i);
@@ -424,8 +478,11 @@ export async function gradeDecision(
     if (!again.data.error && !again.data.skipped && Array.isArray(again.data.actions)) ans = again;
   }
   const tri = read(ans.data);
-  let pf: { pfWhy?: string; noRake?: boolean; depth?: { depth: number; eff: number; dev: number }; ante?: [number, number] } = {};
-  if (street === "preflop" && !pfOut(hand, r)) {
+  let pf: { pfWhy?: string; noRake?: boolean; depth?: { depth: number; eff: number; dev: number }; ante?: [number, number]; solved?: string; solve?: "later" | "tried" } = {};
+  // (why no stored game answers the decision, where one doesn't; a game the run may solve: pfSolvable, `demand`)
+  const out = street === "preflop" ? pfOut(hand, r) : null;
+  let unstored: string | null = out;
+  if (street === "preflop" && !out) {
     const practice = hand.site === PRACTICE_SITE;
     // (a site's hand: the stored game nearest its stacks, asked as that game, equal stacks at its depth and the stored
     // ante; the chips in are still checked against the hand's own stacks and bets, so a line past an all-in at other
@@ -436,8 +493,10 @@ export async function gradeDecision(
     const asTable = game && anteOff ? { ...r.setup, ante: game.ante } : r.setup;
     const spot: PfSpot = { hero: r.hand.hero, hole: r.hand.hole.join(""), sim: simulate(asTable, linesBefore(r, street, i), 0), table: asTable, ownSizes: !!hand.setup?.pfSizes, ownOptions: !!hand.setup?.pfOptions };
     const at = game ? pfDepthAt(r.setup.stacks, [...spot.sim.active], r.hand.hero, game.depths) : null;
-    if (at && "why" in at) pf = { pfWhy: at.why };
-    else {
+    if (at && "why" in at) {
+      pf = { pfWhy: at.why };
+      unstored = at.why;
+    } else {
       const equal: AdvisorState = { ...state, stack: at?.depth ?? state.stack, ...(game?.ante ? { ante: game.ante } : {}) };
       delete equal.stacks;
       const asked = await askPf(at && (!at.exact || anteOff) ? equal : state, ask);
@@ -449,6 +508,35 @@ export async function gradeDecision(
       }
     }
   }
+  // (no stored game answers: the hand's own game, solved in this browser within the run's budget)
+  if (street === "preflop" && unstored !== null && demand && pfSolvable(hand, r)) {
+    const practice = hand.site === PRACTICE_SITE;
+    const spot: PfSpot = { hero: r.hand.hero, hole: r.hand.hole.join(""), sim: simulate(r.setup, linesBefore(r, street, i), 0), table: r.setup, ownSizes: !!hand.setup?.pfSizes, ownOptions: !!hand.setup?.pfOptions };
+    // (a Practice hand as Practice asks it, its own game; a site's at the nearest solve depth where every seat still in
+    // is near it, as the stored games are met, else at its own stacks)
+    const at = practice ? null : pfDepthAt(r.setup.stacks, [...spot.sim.active], r.hand.hero, PF_SOLVE_DEPTHS);
+    const req: AdvisorState = { ...state };
+    if (at && !("why" in at)) {
+      req.stack = at.depth;
+      delete req.stacks;
+    } else if (at) {
+      const own = pfOwnStacks(r.setup.stacks);
+      req.stacks = own;
+      req.stack = own[r.hand.hero] ?? state.stack;
+    }
+    const asked = await askSolved(req, demand);
+    const by = practice ? pfReadAt(spot, ans.data, asked) : pfPlayed(spot, m, asked, ans.data);
+    if ("why" in by) pf = { pfWhy: by.why, solve: "later" in asked && asked.later ? "later" : "tried" };
+    else {
+      ans = by;
+      const near = at && !("why" in at) ? at : null;
+      // (the note: none for a Practice hand or a table at the depth, else how far the stacks are, or that they're its own)
+      pf = { noRake: !practice, solved: !at || near?.exact ? "" : pfSolvedNote(near), ...(near && !near.exact ? { depth: near } : {}) };
+    }
+  } else if (street === "preflop" && unstored !== null && demand === null && pfSolvable(hand, r)) {
+    // (a run that solves nothing: its time budget is off, so a run that solves asks it again)
+    pf = { pfWhy: `${unstored} This run solves no preflop game (its time budget is off).`, solve: "later" };
+  }
   const source = ans.provenance.source;
   const label = describeProvenance(ans.provenance);
   // (a fallback's rules or an equity guess is never graded against)
@@ -458,7 +546,7 @@ export async function gradeDecision(
   const flopPot = source === "library" && street === "flop" ? potBefore(r, "flop", 0) : undefined;
   const g = gradeAgainst(ans.data, m, basisOf(ans.provenance, { res: ans.data, ...(flopPot ? { flopPot } : {}) }));
   // (the site's words beside any the grade has)
-  const note = [g?.note, pf.depth ? pfDepthNote(pf.depth) : "", pf.ante ? pfAnteNote(...pf.ante) : "", pf.noRake ? PF_NO_RAKE : ""].filter(Boolean).join("; ");
+  const note = [g?.note, pf.solved !== undefined ? pf.solved : pf.depth ? pfDepthNote(pf.depth) : "", pf.ante ? pfAnteNote(...pf.ante) : "", pf.noRake ? (pf.solved !== undefined ? PF_NO_RAKE_SOLVED : PF_NO_RAKE) : ""].filter(Boolean).join("; ");
   if (!g) return ungraded(matchMove(ans.data, m) ? "the answer gave no pot to measure the EV lost against" : `your ${moveLabel(m)} isn't among the answer's actions`, source, label, tri);
   // (the grade's best: by EV, of the actions within the answer's noise of the top the most played; by frequency the most
   // played, yours where you tie it)
@@ -487,6 +575,7 @@ export async function gradeDecision(
     mix: g.mix,
     ...(note ? { note } : {}),
     ...(pf.pfWhy ? { pfWhy: pf.pfWhy } : {}),
+    ...(pf.solve ? { pfSolve: pf.solve } : {}),
     ...(pf.depth ? { pfDepth: pf.depth.depth } : {}),
     ...(g.roughEv ? { roughEv: true } : {}),
     ...(g.roughEvs ? { roughEvs: g.roughEvs } : {}),
@@ -518,19 +607,40 @@ function pfStored(h: HandRecord): boolean {
   return yes;
 }
 
+const open = new WeakMap<HandRecord, boolean>();
+/** Whether a hand's preflop can be solved on demand, once for each hand. */
+function pfOpen(h: HandRecord): boolean {
+  let yes = open.get(h);
+  if (yes === undefined) {
+    try {
+      yes = pfSolvable(h, importHand(h.text));
+    } catch {
+      yes = false;
+    }
+    open.set(h, yes);
+  }
+  return yes;
+}
+
 /** What a new run doesn't ask again: each decision an answer was kept for. One nothing answered, a flop the library
  * didn't hold or the solver's failure, is asked again: by a wider scope, or by the library once it holds that flop. So is
  * a chart's preflop grade from before Analyze asked the preflop solve, in `hands` of a stored game: it's graded again, and
- * either the solve takes it or it says why not, so it isn't asked a third time. */
-export function answeredIds(ds: readonly DecisionRecord[], hands: readonly HandRecord[] = []): Set<string> {
+ * either the solve takes it or it says why not, so it isn't asked a third time. A run that `solving` (preflop games
+ * solved on demand) asks again, besides, a chart's grade of a game no stored solve answers: one its last run's budget
+ * stopped (`pfSolve` "later"), and one from before runs solved games (none). */
+export function answeredIds(ds: readonly DecisionRecord[], hands: readonly HandRecord[] = [], solving = false): Set<string> {
   const stored = new Map(hands.map((h) => [h.id, h]));
   return new Set(
     ds
       .filter((d) => {
         if (d.verdict === "Not graded" && !d.source) return false;
-        if (!pfUnasked(d)) return true;
+        // (a chart's grade where the last run's solve budget ran out or was off: a run that solves asks it again)
+        if (d.pfSolve === "later" && solving) return false;
         const h = stored.get(d.handId);
-        return !h || !pfStored(h);
+        // (a chart's grade of a game no stored solve answers, from before runs solved them: a run that solves asks it again)
+        if (solving && h && d.street === "preflop" && d.source === "charts" && d.pfWhy !== undefined && d.pfSolve === undefined && !pfStored(h) && pfOpen(h)) return false;
+        if (!pfUnasked(d)) return true;
+        return !h || !(pfStored(h) || (solving && pfOpen(h)));
       })
       .map((d) => d.id),
   );
@@ -567,6 +677,8 @@ export async function gradeHands(
     now?: () => number;
     pause?: () => Promise<void>;
     deepen?: ReadonlyMap<string, DecisionRecord>;
+    /** preflop games no stored solve answers, solved within the run's budget; null: the budget is off */
+    demand?: PfOnDemand | null;
   } = {},
 ): Promise<GradeRun> {
   const pause = opts.pause ?? (() => new Promise<void>((res) => setTimeout(res, 0)));
@@ -585,7 +697,7 @@ export async function gradeHands(
       const prev = opts.deepen?.get(id);
       if (opts.deepen ? !prev : done.has(id)) continue;
       try {
-        const d = await gradeDecision(h, r, street, i, ask, opts.now?.(), scope);
+        const d = await gradeDecision(h, r, street, i, ask, opts.now?.(), scope, opts.demand);
         ds.push(prev ? deepened(prev, d) : d);
       } catch (e) {
         if (opts.signal?.aborted) {

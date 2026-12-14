@@ -6,8 +6,8 @@ import nodes from "@/test/fixtures/pf_nodes.json";
 import untrained from "@/test/fixtures/pf_untrained.json";
 import { keptHand } from "./keep";
 import { adviceKey, needOf, pfKey } from "./flow";
-import { chartFreqs, gradedOn, optionsAt, pfAgain, PF_MODEL, pfNodeRead, pfPlayed, pfRead, pfWords, plainReason, UNTRAINED_LOSS, UNTRAINED_SHARE, untrainedMoves, type HeldAnswer, type PfAsked } from "./pfGrade";
-import { dealNext, decide, following, gradeMix, newHand, optionsOf, pfBlocked, pfState, rangeAt, setupOf, simOf, stateFor, studyOf, withVillain, type PracticeHand } from "./practice";
+import { chartFreqs, gradedOn, optionsAt, pfAgain, PF_MODEL, PF_OFF_PATH, pfNodeRead, pfPlayed, pfRead, pfWords, plainReason, UNTRAINED_LOSS, UNTRAINED_SHARE, untrainedMoves, type HeldAnswer, type PfAsked } from "./pfGrade";
+import { dealNext, decide, following, gradeMix, newHand, optionsOf, pfBlocked, pfRunsHere, PF_SOLVE_FIRST, pfSolvable, pfState, rangeAt, setupOf, simOf, stateFor, studyOf, withVillain, type PracticeHand } from "./practice";
 import { reviewed } from "./review";
 import { afterDecision, freshSession, toRecord } from "./session";
 import { retrySpot } from "./SessionRetry";
@@ -105,14 +105,25 @@ describe("where it can be set", () => {
           expect(pfBlocked(n, d, o) === null, `${n} ${d} ${raked}`).toBe(built);
         }
   });
-  it("is said in words that send you to Study, not into a solve", () => {
+  it("is said in words that offer a solve in this browser, or send you to Study where Practice can't run one", () => {
     // (the full-ring games are built at every depth of the grid, so 7 to 9 players are said as the grid is)
-    expect(pfBlocked(7, 90, plain)).toMatch(/^The preflop solve is stored for stacks of 20, 25, .* or 200bb only; the nearest is 80bb\. This game would need a solve first, and Practice doesn't start one: Study can\.$/);
-    expect(pfBlocked(10, 100, plain)).toMatch(/^The preflop solve is stored for 2 to 6 players without an ante or a straddle(, and at 10 players with .*)?\. This game would need/);
+    expect(pfBlocked(7, 90, plain)).toMatch(/^The preflop solve is stored for stacks of 20, 25, .* or 200bb only; the nearest is 80bb\. This game needs a solve first: ticked, Practice runs it in this browser beside the table, and the charts grade until it's done\.$/);
+    expect(pfBlocked(7, 90, plain)!.endsWith(PF_SOLVE_FIRST)).toBe(true);
+    expect(pfBlocked(10, 100, plain)).toMatch(/^The preflop solve is stored for 2 to 6 players without an ante or a straddle(, and at 10 players with .*)?\. This game needs a solve first/);
+    // (a tournament's, carried chips and your own sizes aren't solved beside the table)
+    expect(pfBlocked(6, 100, { ...plain, tournament: { model: "chips", stacks: { UTG: 60 } } })).toMatch(/Practice doesn't start one with a tournament: Study can\.$/);
+    expect(pfBlocked(6, 90, { ...plain, carry: true })).toMatch(/Practice doesn't start one with carried chips: Study can\.$/);
+    expect(pfBlocked(6, 90, { ...plain, sizes: { flop: [50] } })).toMatch(/Practice doesn't start one with your own bet sizes: Study can\.$/);
+    expect(pfSolvable(6, 90, plain)).toBe(true);
+    expect(pfSolvable(9, 90, { ...plain, ante: 0.3, straddle: true })).toBe(true);
+    expect(pfSolvable(6, 100, plain)).toBe(false); // (stored)
+    expect(pfSolvable(10, 100, plain)).toBe(false);
+    expect(pfSolvable(6, 90, { ...plain, carry: true })).toBe(false);
+    expect(pfSolvable(6, 90, { ...plain, pot: "srp" })).toBe(false);
     expect(pfBlocked(6, 100, { ...plain, ante: 0.1 })).toMatch(/^The preflop solve is stored for no ante, or a 0\.17bb ante a seat \(a 1bb big-blind ante's share at 6 players\)\. This game/);
     expect(pfBlocked(6, 100, { ...plain, ante: 0.17, straddle: true })).toMatch(/^The preflop solve is stored for an ante or a straddle, not both\./);
     expect(pfBlocked(6, 120, { ...plain, straddle: true })).toMatch(/^The preflop solve is stored for a straddle at 6 players (at stacks of .* only; the nearest is \d+bb|at no depth yet)\. This game/);
-    expect(pfBlocked(6, 65, plain)).toMatch(/^The preflop solve is stored for stacks of 20, 25, 30, 40, 50, 60, 80, 100, 125, 150 or 200bb only; the nearest is 60bb\. This game would need/);
+    expect(pfBlocked(6, 65, plain)).toMatch(/^The preflop solve is stored for stacks of 20, 25, 30, 40, 50, 60, 80, 100, 125, 150 or 200bb only; the nearest is 60bb\. This game needs a solve first/);
   });
   it("marks a hand only where the session can have it", () => {
     expect(newHand(6, 100, 0, 7, { pfSolve: true }).pfSolve).toBe(true);
@@ -120,8 +131,17 @@ describe("where it can be set", () => {
     expect(newHand(6, 100, 0, 7, { pfSolve: true, pot: "srp" }).pfSolve).toBeUndefined();
     expect(newHand(3, 100, 0, 7, { pfSolve: true }).pfSolve).toBe(true);
     expect(newHand(7, 100, 0, 7, { pfSolve: true }).pfSolve).toBe(true); // (a full-ring game)
-    expect(newHand(9, 90, 0, 7, { pfSolve: true }).pfSolve).toBeUndefined();
-    expect(newHand(6, 90, 0, 7, { pfSolve: true }).pfSolve).toBeUndefined();
+    // (a game no stored solve is of, solved in this browser beside the table: practice.ts pfSolvable)
+    expect(newHand(9, 90, 0, 7, { pfSolve: true }).pfSolve).toBe(true);
+    expect(newHand(6, 90, 0, 7, { pfSolve: true }).pfSolve).toBe(true);
+    expect(newHand(6, 90, 0, 7, { pfSolve: true, carry: true }).pfSolve).toBeUndefined();
+    // (and the table knows to solve it: flow.ts needOf's pfRun, room.ts askPf)
+    expect(pfRunsHere(newHand(6, 90, 0, 7, { pfSolve: true }))).toBe(true);
+    expect(pfRunsHere(newHand(6, 100, 0, 7, { pfSolve: true }))).toBe(false);
+    expect(pfRunsHere(newHand(6, 90, 0, 7, {}))).toBe(false);
+    const ninety = { ...newHand(6, 90, 0, 7, { pfSolve: true }), hero: "UTG" };
+    expect(needOf(ninety, "quick")).toMatchObject({ kind: "you", pfRun: true });
+    expect(needOf({ ...newHand(6, 100, 0, 7, { pfSolve: true }), hero: "UTG" }, "quick")).not.toHaveProperty("pfRun");
   });
 });
 
@@ -264,16 +284,60 @@ describe("a node it can't", () => {
     expect(why(btn(), CHART_OPENED, asked({ error: "UTG can't fold here" }))).toMatch(/tree doesn't hold this line: UTG can't fold here/);
     expect(why(btn(), CHART_OPENED, with_({ actor: "CO" }))).toMatch(/another seat/);
   });
-  it("won't call anything but the stored solve the stored solve", () => {
+  it("takes a finished solve of the game, stored or run in this browser, and nothing short of one", () => {
     const st = NODES.opened.pf_solve as object;
-    expect(why(btn(), CHART_OPENED, with_({ pf_solve: { ...st, stored: false, cached: true } }))).toMatch(/wasn't the stored/);
+    // (a solve run in this browser and kept, finished: its numbers are the game's as a stored one's are)
+    const kept = with_({ pf_solve: { ...st, stored: false, cached: true } });
+    const read = pfRead(btn(), CHART_OPENED, kept);
+    expect(read).toHaveProperty("data");
     expect(why(btn(), CHART_OPENED, with_({ pf_solve: { ...st, done: false } }))).toMatch(/wasn't the stored/);
+    expect(why(btn(), CHART_OPENED, with_({ pf_solve: { ...st, stored: false, done: false } }))).toMatch(/hasn't finished/);
+    // (a tournament's is the stored preset's alone)
+    expect(why(btn(), CHART_OPENED, { ...kept, provenance: { ...kept.provenance, tournament: "chip EV" } })).toMatch(/wasn't the stored/);
   });
   it("is the chart's answer as ever without the option, and from the flop on", () => {
     const h = { ...btn() };
     delete h.pfSolve;
     const held: HeldAnswer = { data: CHART_OPENED, provenance: CHART_P };
     expect(gradedOn(h, held)).toBe(held);
+  });
+});
+
+describe("a hand the solve's range never brings here", () => {
+  // the BTN with AKo over an open, at a node whose range has folded AKo (cut from the stored node's cells), and the
+  // worker's EVs of that class at the node (engine/offrange.py: its counterfactual values, the solve's best response after)
+  const cut = (off?: object): AdvisorResponse => {
+    const cells = { ...NODES.opened.grid!.cells };
+    delete cells.AKo;
+    return { ...NODES.opened, grid: { ...NODES.opened.grid!, cells }, ...(off ? { off_range: off } : {}) };
+  };
+  const OFF = { cls: "AKo", f: [0, 1, 0], ev: [2.9, 3.2, 0], w: 0, trained: true }; // (in the node's order: raise, call, fold)
+
+  it("grades it by the class's own EVs, labelled off the solve's path", () => {
+    const h = btn();
+    const r = pfRead(h, CHART_OPENED, asked(cut(OFF)));
+    if (!("data" in r)) throw new Error(r.why);
+    expect(r.provenance.source).toBe("preflop-solve");
+    expect(r.provenance.approximateLabel).toBe(`${PF_MODEL}; ${PF_OFF_PATH}`);
+    expect(words(r.provenance)).toContain(PF_OFF_PATH);
+    const on = gradedOn(h, { data: CHART_OPENED, provenance: CHART_P, pf: asked(cut(OFF)) });
+    const fold = decide(h, on.data, on.data.actions!.findIndex((a) => a.action === "fold"), on.provenance, undefined, on.pfWhy);
+    if ("error" in fold) throw new Error(fold.error);
+    expect(fold.decision.grade!.byEv).toBe(true);
+    expect(fold.decision.grade!.loss).toBeCloseTo(3.2, 6);
+    expect(fold.decision.pfWhy).toBeUndefined();
+  });
+  it("leaves it to the chart, saying why, where the worker has no EVs for it or they don't fit the node", () => {
+    const why = (node: AdvisorResponse) => {
+      const r = pfRead(btn(), CHART_OPENED, asked(node));
+      if (!("why" in r)) throw new Error("it answered");
+      return r.why;
+    };
+    expect(why(cut())).toBe("The solve has folded AKo from this seat by here, so it holds no EV for it.");
+    expect(why(cut({ cls: "AKo", none: "a seat still in is never brought here" }))).toBe("The solve has folded AKo from this seat by here, and its EVs for it here can't be read: a seat still in is never brought here.");
+    expect(why(cut({ ...OFF, cls: "AQo" }))).toMatch(/so it holds no EV for it/);
+    expect(why(cut({ ...OFF, ev: [0, 1] }))).toMatch(/so it holds no EV for it/);
+    expect(why(cut({ ...OFF, ev: [0, null, 1] }))).toMatch(/so it holds no EV for it/);
   });
 });
 
@@ -721,8 +785,10 @@ describe("kept apart", () => {
     expect(s.opts.pfSolve).toBe(true);
     expect(scenarioWords(s)).toContain("preflop graded by the preflop solve");
     expect(readSetup({ players: 6, stack: 100, opts: {} })!.opts).not.toHaveProperty("pfSolve");
-    expect(readSetup({ players: 7, stack: 90, opts })).toBeNull();
-    expect(readSetup({ players: 6, stack: 90, opts })).toBeNull();
+    // (a game no stored solve is of: solved in this browser beside the table, so it keeps the box)
+    expect(readSetup({ players: 7, stack: 90, opts })!.opts.pfSolve).toBe(true);
+    expect(readSetup({ players: 6, stack: 90, opts })!.opts.pfSolve).toBe(true);
+    expect(readSetup({ players: 6, stack: 90, opts: { pfSolve: true, carry: true } })).toBeNull();
     expect(readSetup({ players: 6, stack: 100, opts: { pfSolve: true, pot: "srp" } })).toBeNull();
     expect(readSetup({ players: 6, stack: 100, opts: { pfSolve: 1 } })).toBeNull();
   });

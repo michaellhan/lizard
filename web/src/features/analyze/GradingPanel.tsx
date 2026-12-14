@@ -20,7 +20,8 @@ import { STREETS } from "./analyze";
 import { BoardsPanel } from "./BoardsPanel";
 import { Breakdowns } from "./BreakdownPanel";
 import { DecisionList, GroupTable, RangeCell } from "./DecisionTables";
-import { answeredIds, gradeHands, SCOPES, type Ask, type GradeScope } from "./grading";
+import { answeredIds, gradeHands, SCOPES, type Ask, type GradeScope, type PfOnDemand } from "./grading";
+import type { PfDemand, PfDemandStatus } from "@/grading/pfDemand";
 import { leakParam, withParams } from "./leakDrill";
 import { isEquilibriumHand } from "./sessions";
 import { cellDecisions } from "./nodes";
@@ -36,6 +37,26 @@ const modeOf = (sc: GradeScope) => (sc === "accurate" ? "accurate" : "fast");
 
 const nDecisions = (n: number) => `${n.toLocaleString()} ${n === 1 ? "decision" : "decisions"}`;
 
+/** How long a run may spend solving preflop games no stored solve answers (grading/pfDemand.ts), kept in this browser. */
+const PF_BUDGETS = { "0": "none", "300": "up to 5 min", "900": "up to 15 min", "3600": "up to 1 hour" } as const;
+type PfBudget = keyof typeof PF_BUDGETS;
+const PF_BUDGET_DEFAULT: PfBudget = "900";
+
+/** What a run's preflop solves came to, in a sentence; null with none. */
+function pfSolvesWords(games: Iterable<PfDemandStatus>): string | null {
+  const gs = [...games];
+  if (!gs.length) return null;
+  const solved = gs.filter((g) => g.state === "ready" && g.how === "solved").map((g) => g.label);
+  const late = gs.filter((g) => g.later).length;
+  const other = gs.filter((g) => !g.later && (g.state === "skipped" || g.state === "failed")).map((g) => `${g.label} (${g.why ?? g.state})`);
+  const parts = [
+    solved.length ? `solved ${solved.join("; ")} in this browser` : "",
+    late ? `${late} ${late === 1 ? "game" : "games"} left for a run with more time` : "",
+    other.length ? `couldn't solve ${other.join("; ")}` : "",
+  ].filter(Boolean);
+  return parts.length ? ` Preflop: ${parts.join(", ")}.` : null;
+}
+
 export function GradePanel({ hands, decisions, onGraded }: { hands: HandRecord[]; decisions: DecisionRecord[]; onGraded: (ds: DecisionRecord[] | null) => void }) {
   const getSolver = useSolver();
   const status = useRuntime((s) => s.status);
@@ -45,6 +66,10 @@ export function GradePanel({ hands, decisions, onGraded }: { hands: HandRecord[]
   const [kept, keep] = useKept("gradeScope", (s): s is GradeScope => s in SCOPES);
   const scope: GradeScope = kept ?? "triage";
   const setScope = keep;
+  const [pfKept, keepPf] = useKept("pfSolveBudget", (s): s is PfBudget => s in PF_BUDGETS);
+  const pfBudget: PfBudget = pfKept ?? PF_BUDGET_DEFAULT;
+  const solving = pfBudget !== "0";
+  const [pfStat, setPfStat] = useState<PfDemandStatus | null>(null);
   const [prog, setProg] = useState<{ k: number; n: number; graded: number; eta: number | null; checking: boolean } | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -60,11 +85,11 @@ export function GradePanel({ hands, decisions, onGraded }: { hands: HandRecord[]
   useEffect(() => {
     if (running) return;
     const ctl = new AbortController();
-    void toAsk(hands, scope, answeredIds(decisions, hands), { signal: ctl.signal }).then((left) => {
+    void toAsk(hands, scope, answeredIds(decisions, hands, solving), { signal: ctl.signal }).then((left) => {
       if (left) setPlanned({ of: hands, scope, left });
     });
     return () => ctl.abort();
-  }, [hands, decisions, scope, running]);
+  }, [hands, decisions, scope, running, solving]);
   // (not while a run adds to the decisions hand by hand)
   const toCheck = useMemo(() => (running ? null : { flagged: deepenPlan(hands, decisions), every: deepenPlan(hands, decisions, true) }), [hands, decisions, running]);
 
@@ -82,8 +107,24 @@ export function GradePanel({ hands, decisions, onGraded }: { hands: HandRecord[]
     let unkept = 0;
     const timing: Timing = {};
     const togo = left ?? (await toAsk(list, sc, done, { signal: ctl.signal }));
+    // (set inside the demand's first ask)
+    const pf: { made: Promise<PfDemand> | null } = { made: null };
+    setPfStat(null);
     try {
       const client = await getSolver();
+      // (a game no stored solve answers is solved in this browser, once a run, within its budget: loaded only once a run
+      // meets one; a check at Fast asks no preflop)
+      const demand: PfOnDemand | null =
+        solving && !deepen
+          ? {
+              node: async (state) => {
+                pf.made ??= import("@/grading/pfDemand").then(
+                  ({ PfDemand }) => new PfDemand((st) => client.solve({ state: st, mode: modeOf(sc), signal: ctl.signal, untimed: true }), { budgetS: Number(pfBudget), signal: ctl.signal, onStatus: setPfStat }),
+                );
+                return (await pf.made).node(state);
+              },
+            }
+          : null;
       const ask: Ask = async (state) => {
         // (the solver's boot isn't the street's time, and it starts inside the first ask: only a ready solver is timed)
         // (the stored solve's file is a fetch, not a street's time, and its read goes with the chart's for one decision)
@@ -101,7 +142,7 @@ export function GradePanel({ hands, decisions, onGraded }: { hands: HandRecord[]
       };
       const r = await gradeHands(list, sc, done, ask, {
         signal: ctl.signal,
-        ...(deepen ? { deepen } : {}),
+        ...(deepen ? { deepen } : { demand }),
         onHand: async (k, n, ds) => {
           graded += ds.length;
           for (const d of ds) {
@@ -119,15 +160,16 @@ export function GradePanel({ hands, decisions, onGraded }: { hands: HandRecord[]
       const said = deepen
         ? `${(graded - unchecked).toLocaleString()} checked at Fast${unchecked ? `; ${unchecked.toLocaleString()} it couldn't grade, whose reads stand` : ""}`
         : `${nDecisions(graded - unanswered)} graded in this run${unanswered ? `, ${unanswered.toLocaleString()} without a grade` : ""}`;
-      setMsg(`${r.stopped ? "Stopped" : "Done"}: ${said}${r.stopped ? "; the rest are graded when you ask again" : ""}.${unkept ? " These grades aren't saved: this browser isn't keeping Lizard's data right now." : ""}`);
+      setMsg(`${r.stopped ? "Stopped" : "Done"}: ${said}${r.stopped ? "; the rest are graded when you ask again" : ""}.${(pf.made ? pfSolvesWords((await pf.made).games.values()) : null) ?? ""}${unkept ? " These grades aren't saved: this browser isn't keeping Lizard's data right now." : ""}`);
     } catch (e) {
       setError(`Grading stopped: ${e instanceof Error ? e.message : String(e)}. What was graded is kept.`);
     } finally {
       setProg(null);
+      setPfStat(null);
       ac.current = null;
     }
   };
-  const start = () => void run(scope, hands, answeredIds(decisions, hands), null);
+  const start = () => void run(scope, hands, answeredIds(decisions, hands, solving), null);
   const deepen = (every: boolean) => {
     const p = deepenPlan(hands, decisions, every);
     void run("all", p.hands, new Set(), p.left, p.reads);
@@ -145,6 +187,16 @@ export function GradePanel({ hands, decisions, onGraded }: { hands: HandRecord[]
             {(Object.keys(SCOPES) as GradeScope[]).map((s) => (
               <option key={s} value={s}>
                 {SCOPES[s]}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="flex items-center gap-1" title="A preflop game with no stored solve is solved in this browser, once, and kept for next time; the charts grade it until then">
+          <span>Solve preflop games</span>
+          <select aria-label="Solve preflop games" value={pfBudget} disabled={running} onChange={(e) => keepPf(e.target.value as PfBudget)} className="rounded border border-border bg-bg px-1 py-0.5">
+            {(Object.keys(PF_BUDGETS) as PfBudget[]).map((b) => (
+              <option key={b} value={b}>
+                {PF_BUDGETS[b]}
               </option>
             ))}
           </select>
@@ -193,6 +245,12 @@ export function GradePanel({ hands, decisions, onGraded }: { hands: HandRecord[]
         <p role="status" aria-label="Grading progress">
           {status.phase === "booting" ? `Starting the solver in this browser${status.message ? `: ${status.message}` : ""}. ` : ""}
           Hand {prog.k.toLocaleString()} of {prog.n.toLocaleString()}: {nDecisions(prog.graded)} {prog.checking ? "checked" : "graded"}{prog.eta != null && prog.eta > 0 ? `, about ${fmtDur(prog.eta)} left` : ""}.
+        </p>
+      )}
+      {running && pfStat?.state === "solving" && (
+        <p role="status" aria-label="Preflop solve progress">
+          Solving this game&rsquo;s preflop in this browser ({pfStat.label}): {Math.round(pfStat.fraction * 100)}%, {fmtDur(pfStat.secs)} in
+          {pfStat.estimate > 0 ? ` of about ${fmtDur(pfStat.estimate)}` : ""}. It&rsquo;s kept for next time; the class-level model, not a full solve.
         </p>
       )}
       {toCheck && toCheck.every.reads.size > 0 && (

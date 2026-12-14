@@ -22,6 +22,10 @@ the table's half big blind). Anywhere else your raise stays the chart's, and tha
                            grade asks, at 2 to 6 players since 2026-11-17; at 6-max the 4x blind 3bet alone from 11-13)
         [--upstream]      (pf_study's stored grid, what ACCURACY sections 18 to 18.3 measured)
         [--upstream-flat] (a short-stack jam's flat alternative as upstream's, raises and all: before ACCURACY 18.11's fix)
+        [--off-range]     (a class the solve's range has folded by the node graded by its own EVs where engine/offrange.py
+                           gives them, as the worker answers since 2026-12-14: counted "off-path"; else "class-gone")
+        [--fresh]         (the game solved here to its target, as Practice solves a game no stored solve is of in the
+                           browser since 2026-12-14 (grading/pfDemand.ts), in place of the stored one; any depth)
 """
 import argparse
 import collections
@@ -40,12 +44,14 @@ from gto.preflop import SEATS as TABLES  # noqa: E402
 import engine.pf_stored                  # noqa: E402,F401  (Lizard's stored games, as the worker has them)
 import engine.pf_charts                  # noqa: E402,F401  (the charts as the worker serves them: repaired, 13-19bb moved)
 from engine import pf_solve as LZ        # noqa: E402  (the solver every chip-game preflop request goes to since 11-11)
+from engine import offrange as OR        # noqa: E402  (a class's EVs off the solve's path, since 2026-12-14)
 
 SEATS = ["UTG", "HJ", "CO", "BTN", "SB", "BB"]
 RANKS = "23456789TJQKA"
 DECK = [r + s for r in RANKS for s in "shdc"]
 STACK = 100.0
 FLOP3 = False                            # --flop3: the full-ring game with 3-way flops (pf_solve.RING3)
+OFF_RANGE = False                        # --off-range: engine/offrange.py's EVs for a class the range has folded
 SIZE_EPS = 0.051                         # pf_study.Solve.walk's, and pfGrade.ts SIZE_EPS
 CHIP_EPS = 0.011                         # pfGrade.ts CHIP_EPS
 TOL, MIX, INACCURACY_PCT, MISTAKE_PCT = 0.011, 0.1, 2.0, 8.0     # web/src/grading/grade.ts
@@ -174,7 +180,14 @@ def read(solve, t, hero, hole, opts, own_sizes):
     if u:
         return "untrained", "the solve never plays " + ", ".join(u), r
     cell = r["grid"]["cells"].get(class_of(hole))
-    if cell is None:
+    gone = cell is None
+    if gone and OFF_RANGE:
+        node, _n, bets = solve.walk([dict(m) for m in t.line])
+        off = OR.off_cell(solve, node, bets, class_of(hole), bool(r["rough"])) if node is not None and node.kind == "dec" else {"none": "no node"}
+        if "none" in off:
+            return "class-gone", str(off["none"])[:80], r
+        r = dict(r, off_range=off)
+    elif gone:
         return "class-gone", "", r
     sol = [(a["action"], a["amount_bb"]) for a in r["actions"]]
     table = []
@@ -186,11 +199,12 @@ def read(solve, t, hero, hole, opts, own_sizes):
         return a[0] == b[0] and (a[0] != "raise" or abs(a[1] - b[1]) <= SIZE_EPS)
     def kinds(xs):
         return sorted(x[0] for x in xs)
+    ok = "off-path" if gone else "answered"
     if own_sizes and kinds(table) == kinds(sol):
-        return "answered", "", r
+        return ok, "", r
     if len(table) != len(sol) or not all(any(same(a, b) for b in sol) for a in table):
         return ("own-size" if kinds(table) == kinds(sol) else "options"), f"{table} vs {sol}", r
-    return "answered", "", r
+    return ok, "", r
 
 
 def noise(pot):
@@ -217,6 +231,19 @@ def verdict(evs, freqs, a, pot, capped=True, chart=None):
     return v, raw
 
 
+def fresh_solve(rake, sizes=()):
+    """The game solved here to its target, as the browser solves one no stored solve is of (grading/pfDemand.ts)."""
+    r = (0.05, 3.0) if rake else None
+    spec = LZ.Spec(len(SEATS), (STACK,), rake=r)
+    spec = LZ.chart_sized(spec) if sizes == "chart" else spec
+    s = LZ.Solve(spec)
+    t0 = time.time()
+    while not s.done:
+        s.run(30.0)
+    print(f"  (solved {spec.key} here: {s.iters} iterations, {s.mbb} mbb/hand, {time.time() - t0:.0f}s)", flush=True)
+    return s
+
+
 def held_solve(rake, upstream, sizes=()):
     """The stored solve Practice's grade reads: Lizard's (engine/pf_solve.py, the worker's since 2026-11-11) or, with
     --upstream, pf_study's (what sections 18 to 18.3 measured). `sizes`: a Spec's sizes, for a stored game at other
@@ -231,13 +258,20 @@ def held_solve(rake, upstream, sizes=()):
     return LZ.held(LZ.Spec(len(SEATS), (STACK,), rake=r, sizes=tuple(sizes)))
 
 
-def run(policy, hands, seed, rake, own_sizes, upstream=False, sizes=()):
+_FRESH = {}
+
+
+def run(policy, hands, seed, rake, own_sizes, upstream=False, sizes=(), fresh=False):
     rnd = random.Random(seed)
     adv = Advisor()
     extra = {"rake": 0.05, "rake_cap": 3} if rake else {}
-    solve = held_solve(rake, upstream, sizes)
-    if solve is None or not solve.stored:
-        raise SystemExit("no stored solve")
+    if fresh:
+        k = (len(SEATS), STACK, rake, sizes)
+        solve = _FRESH.get(k) or _FRESH.setdefault(k, fresh_solve(rake, sizes))
+    else:
+        solve = held_solve(rake, upstream, sizes)
+        if solve is None or not solve.stored:
+            raise SystemExit("no stored solve")
     seen, why, by = collections.Counter(), collections.Counter(), collections.defaultdict(collections.Counter)
     verdicts, uncapped, handsseen, loss, seats = collections.Counter(), collections.Counter(), collections.Counter(), [0.0, 0], collections.defaultdict(collections.Counter)
     nochart, follow, worst = collections.Counter(), collections.Counter(), collections.Counter()
@@ -263,11 +297,11 @@ def run(policy, hands, seed, rake, own_sizes, upstream=False, sizes=()):
             by[pot][kind] += 1
             seats[hero][kind] += 1
             kinds_here.add(kind)
-            if kind != "answered":
+            if kind not in ("answered", "off-path"):
                 why[(kind, detail[:110])] += 1
             freqs = [max(0.0, o["freq"]) for o in opts]
             pick = None
-            cell = r["grid"]["cells"].get(class_of(holes[hero])) if r and kind == "answered" else None
+            cell = (r["grid"]["cells"].get(class_of(holes[hero])) if kind == "answered" else r["off_range"]) if r and kind in ("answered", "off-path") else None
             if policy == "uniform":
                 pick = rnd.choice(opts)
             elif policy == "solve" and cell:
@@ -295,7 +329,7 @@ def run(policy, hands, seed, rake, own_sizes, upstream=False, sizes=()):
                 loss[1] += 1
             name = pick["action"].split()[0]
             size = pick.get("amount_bb")
-            own = own_sizes and kind == "answered" and name == "raise"
+            own = own_sizes and kind in ("answered", "off-path") and name == "raise"
             if own:
                 size = next(a["amount_bb"] for a in r["actions"] if a["action"] == "raise")
             m = t.record(p, name, size)
@@ -307,7 +341,7 @@ def run(policy, hands, seed, rake, own_sizes, upstream=False, sizes=()):
         handsseen["hands"] += 1
         if kinds_here:
             handsseen["with a decision"] += 1
-            if kinds_here != {"answered"}:
+            if kinds_here - {"answered", "off-path"}:
                 handsseen["a decision the solve can't grade"] += 1
     return dict(policy=policy, hands=hands, seen=seen, why=why, by=by, verdicts=verdicts, nochart=nochart, uncapped=uncapped, follow=follow, worst=worst, loss=loss, handsseen=handsseen, seats=seats)
 
@@ -328,19 +362,21 @@ def main():
                     "(engine/pf_charts.py _upstream_flat): the charts before ACCURACY 18.11's fix")
     ap.add_argument("--flop3", action="store_true", help="with --chart-sizes at 7 to 9 players: the game with 3-way flops "
                     "(engine/pf_solve.py RING3), as Practice's grade asks it where it's built since 2026-11-26")
+    ap.add_argument("--off-range", action="store_true", help="grade a class the range has folded by engine/offrange.py's EVs")
+    ap.add_argument("--fresh", action="store_true", help="solve the game here, as the browser does one no stored solve is of")
     a = ap.parse_args()
     if a.upstream_flat:
         import gto.advisor
         # (set for the whole run: an _upstream_flat() context left unreferenced is collected at once, restoring the fix)
         gto.advisor._flat_ev = engine.pf_charts._flat_ev
-    global SEATS, STACK, FLOP3
-    SEATS, STACK, FLOP3 = list(TABLES[a.players]), a.stack, a.flop3
+    global SEATS, STACK, FLOP3, OFF_RANGE
+    SEATS, STACK, FLOP3, OFF_RANGE = list(TABLES[a.players]), a.stack, a.flop3, a.off_range
     for pol in a.policy.split(","):
         t0 = time.time()
         sizes = "chart" if a.chart_sizes else ()
-        o = run(pol, a.hands, a.seed, a.rake, a.own_sizes, a.upstream, sizes)
+        o = run(pol, a.hands, a.seed, a.rake, a.own_sizes, a.upstream, sizes, a.fresh)
         n = sum(o["seen"].values())
-        print(f"== {a.players} players {a.stack:g}bb {pol}{' raked' if a.rake else ''}{' own-sizes' if a.own_sizes else ''}{' upstream' if a.upstream else ''}{' chart-sizes' if a.chart_sizes else ''}{' flop3' if a.flop3 else ''}{' upstream-flat' if a.upstream_flat else ''}: {a.hands} hands, {n} decisions, {time.time() - t0:.0f}s", flush=True)
+        print(f"== {a.players} players {a.stack:g}bb {pol}{' raked' if a.rake else ''}{' own-sizes' if a.own_sizes else ''}{' upstream' if a.upstream else ''}{' chart-sizes' if a.chart_sizes else ''}{' flop3' if a.flop3 else ''}{' upstream-flat' if a.upstream_flat else ''}{' off-range' if a.off_range else ''}{' fresh' if a.fresh else ''}: {a.hands} hands, {n} decisions, {time.time() - t0:.0f}s", flush=True)
         for k, v in o["seen"].most_common():
             print(f"  {k:12s} {v:7d} {v / n:6.1%}")
         for pot in ("first in", "facing an open", "facing a 3-bet", "facing a 4-bet", "facing a 5-bet+"):

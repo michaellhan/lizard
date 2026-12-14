@@ -188,32 +188,40 @@ describe("grading preflop by the preflop solve", () => {
     expect(note).toHaveTextContent("Not a full solve.");
     expect(note).toHaveTextContent("keep the chart\u2019s grade");
   });
-  it("isn't there where no solve is stored, and says why", () => {
+  it("is offered unticked where no solve is stored, to be solved in this browser first, and isn't where there's nothing to grade", () => {
     open();
     pick("Players", "8");
     typed("Stack in big blinds", "90");
-    expect(box()).toBeNull();
-    // (8-max: the full-ring games, at every depth of the grid)
-    expect(screen.getByText(/Preflop is graded by the charts here\. The preflop solve is stored for stacks of 20, 25, .* or 200bb only; the nearest is 80bb/)).toBeInTheDocument();
+    // (8-max at 90bb: no stored game, so a solve run beside the table, never on by default)
+    expect(box()!.checked).toBe(false);
+    expect(screen.getByText("Grade preflop by the preflop solve (solved in this browser first)")).toBeInTheDocument();
+    expect(screen.getByText(/^No stored solve is of this game\. Ticked, Practice solves its preflop in this browser beside the table/)).toBeInTheDocument();
+    expect(screen.queryByText(/Preflop is graded by the charts here/)).toBeNull();
     typed("Stack in big blinds", "100");
     pick("Players", "2");
-    expect(box()).not.toBeNull();
+    expect(box()!.checked).toBe(true);
+    expect(screen.queryByText(/solved in this browser first/)).toBeNull();
     pick("Players", "6");
     typed("Stack in big blinds", "70");
-    expect(screen.getByText(/stored for stacks of 20, 25, .* or 200bb only; the nearest is 60bb/)).toBeInTheDocument();
-    expect(box()).toBeNull();
+    expect(box()!.checked).toBe(false);
     typed("Stack in big blinds", "100");
-    expect(box()).not.toBeNull();
+    expect(box()!.checked).toBe(true);
     pick("Play", "srp");
     expect(box()).toBeNull();
     expect(screen.getByText(/no preflop decision to grade/)).toBeInTheDocument();
   });
-  it("doesn't go on into a game that has no stored solve", () => {
+  it("goes on into a game that has no stored solve only ticked, and a stored game after keeps its own default", () => {
     const start = open();
     pick("Players", "7");
     typed("Stack in big blinds", "90");
     fireEvent.click(screen.getByRole("button", { name: "New session" }));
     expect(start.mock.calls[0]![2]).not.toHaveProperty("pfSolve");
+    fireEvent.click(box()!);
+    fireEvent.click(screen.getByRole("button", { name: "New session" }));
+    expect(start.mock.calls[1]![2]).toMatchObject({ pfSolve: true });
+    fireEvent.click(box()!);
+    typed("Stack in big blinds", "100");
+    expect(box()!.checked).toBe(true);
   });
   it("comes back ticked with a session that had it", () => {
     open({ ...OPTS, pfSolve: true });

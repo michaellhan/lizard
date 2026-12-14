@@ -316,8 +316,10 @@ export function provenanceOf(r: AdvisorResponse, ctx: ProvenanceContext): Proven
 /** A preflop solve's node (pf_study.Solve.node): its distance in mbb/hand a seat, where its solve came from, and
  * approximate while the solve isn't finished or on a line it rarely or never plays (its "rough"). */
 function preflopSolveOf(r: AdvisorResponse, p: Provenance): void {
-  const st = (typeof r.pf_solve === "object" && r.pf_solve ? r.pf_solve : {}) as { mbb?: unknown; done?: unknown; stored?: unknown; cached?: unknown };
+  const st = (typeof r.pf_solve === "object" && r.pf_solve ? r.pf_solve : {}) as { mbb?: unknown; done?: unknown; stored?: unknown; cached?: unknown; key?: unknown };
   if (typeof st.mbb === "number") p.mbbPerHand = st.mbb;
+  // (the game's identity, for a grade's version: grading/version.ts; stored, or run in this browser now or before)
+  if (typeof st.key === "string" && /^[\w.-]+$/.test(st.key)) p.pfGame = `${st.key}:${st.stored === true ? "stored" : "solved"}`;
   // Lizard's preflop solver (engine/pf_solve.py) names its model and, past 6 players, the tree's limits; upstream's names neither
   const view: string[] = [];
   if (typeof r.pf_model === "string") view.push(`${r.pf_model}: flop values fitted to published 6-max 100bb solves, still approximate`);
@@ -329,7 +331,11 @@ function preflopSolveOf(r: AdvisorResponse, p: Provenance): void {
   const forced = typeof r.pf_forced === "string" ? r.pf_forced : null;
   if (st.cached) view.push(...(forced ? [forced] : []), "solved earlier in this browser");
   else if (st.stored) view.push(forced ? `${PF_FORCED_WORDS}: ${forced}` : "precomputed");
-  else if (forced) view.push(forced);
+  else {
+    if (forced) view.push(forced);
+    // (a game the page ran itself, for Study or a grade: grading/pfDemand.ts)
+    if (r.study === "node" && st.done === true) view.push("run in this browser");
+  }
   if (view.length) p.view = view.join(", ");
   if (r.study !== "node") return;
   if (!st.done) {

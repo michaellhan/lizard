@@ -55,6 +55,36 @@ describe("a grade's version", () => {
   });
 });
 
+describe("a preflop solve's grade", () => {
+  const pf = { ...LIVE, source: "preflop-solve" as const };
+  const G4 = "lz4_6max_100bb";
+  it("is the build and the game it read, stored or run in this browser", () => {
+    expect(versionOf({ ...pf, pfGame: `${G4}:stored` })).toBe(`build:1.0+pf:${G4}:stored`);
+    expect(versionOf({ ...pf, pfGame: "lz4_2max_33bb_ch:solved" })).toBe("build:1.0+pf:lz4_2max_33bb_ch:solved");
+    // (none kept, or one that can't be read: the build alone, as before 2026-12-14)
+    expect(versionOf(pf)).toBe("build:1.0");
+    expect(versionOf({ ...pf, pfGame: `${G4}:maybe` })).toBe("build:1.0");
+    expect(versionOf({ ...pf, pfGame: `${G4}:stored`, solverVersion: "dev" })).toBeUndefined();
+    // (only the preflop solve's)
+    expect(versionOf({ ...LIVE, pfGame: `${G4}:stored` })).toBe("build:1.0");
+  });
+  it("reads in words and parts", () => {
+    expect(versionWords(`${A}+pf:${G4}:stored`)).toBe("solver build 1a14605e/aaaaaaaaaa and preflop solve model lz4");
+    expect(versionWords(`${A}+pf:6max_100bb:solved`)).toBe("solver build 1a14605e/aaaaaaaaaa and preflop solve model upstream");
+    expect(versionWords(`${A}+pf:${G4}`)).toBe("unknown");
+    expect(stampParts(`${A}+pf:${G4}:stored`)).toEqual({ build: "1a14605e/aaaaaaaaaa", pf: `${G4}:stored` });
+    expect(countVersions([`${A}+pf:${G4}:stored`]).get(`${A}+pf:${G4}:stored`)).toBe(1);
+  });
+  it("says a new preflop model is a change, though the games' names move with it", () => {
+    const later = span([`${A}+pf:${G4}:stored`], [`${A}+pf:lz5_6max_100bb:stored`]);
+    expect(later.changed).toEqual([{ what: "preflop solve model", before: ["lz4"], later: ["lz5"] }]);
+    expect(versionNote(later)).toBe("Graded on different versions: preflop solve model lz4 before, lz5 latest.");
+    // (two games of one model are no change; nor a chart's grade beside the solve's on one build)
+    expect(span([`${A}+pf:${G4}:stored`, `${A}+pf:lz4_2max_33bb_ch:solved`]).changed).toEqual([]);
+    expect(span([A], [`${A}+pf:${G4}:stored`]).changed).toEqual([]);
+  });
+});
+
 describe("the versions a comparison spans", () => {
   it("says nothing where both sides stand on one known version", () => {
     expect(versionNote(span([A, A], [A]))).toBeNull();
