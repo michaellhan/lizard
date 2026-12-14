@@ -115,7 +115,8 @@ def library_sums(lib: str, spot: dict, flop: str, full, K: int):
     root = {tuple(nd["path"]): nd for nd in e["nodes"]}[()]
     ix0, _, dw0 = per[0]
     freq = (root["strat"] * (dw0 * full[0][ix0])[None, :]).sum(1) / max(float((dw0 * full[0][ix0]).sum()), 1e-300)
-    return out, gap, dict(zip(root["names"], np.round(freq, 4).tolist()))
+    head = e.get("head", {})
+    return out, gap, dict(zip(root["names"], np.round(freq, 4).tolist())), (head.get("iters"), head.get("expl"))
 
 
 def ratio_se(num: np.ndarray, den: np.ndarray):
@@ -166,16 +167,19 @@ def cmd_compare(a):
         return N, D, infos
 
     Nl, Dl = [np.zeros((m, K)) for _ in (0, 1)], [np.zeros((m, K)) for _ in (0, 1)]
-    gaps, roots = [], []
+    gaps, roots, lib_conv = [], [], []
     for i, f in enumerate(flops):
-        lsum, gap, rootf = library_sums(a.lib, spot, f, full, K)
+        lsum, gap, rootf, conv = library_sums(a.lib, spot, f, full, K)
         gaps.append(gap)
+        lib_conv.append(conv)
         roots.append(rootf)
         for p in (0, 1):
             Nl[p][i], Dl[p][i] = lsum[p]
     Ne, De, infos = load(a.exact, flops)
+    deal_rel = 0.0
     for p in (0, 1):
         rel = np.abs(De[p] - Dl[p]).sum() / Dl[p].sum()
+        deal_rel = max(deal_rel, float(rel))
         if rel > 1e-3:
             raise SystemExit(f"deal weights differ from the library's by {rel:.2e} (side {p})")
     rng = np.random.default_rng(0)
@@ -191,14 +195,21 @@ def cmd_compare(a):
     res = {"spot": sid, "seats": spot["seats"], "aggressor": sides[aggr], "flops": flops, "m": m,
            "pot": job["pot"], "stack": job["stack"], "library_flops": libvals["flops"],
            "old_flops_in_sample": len(set(job.get("old", [])) & set(flops)), "exact": summary(infos),
-           "library_zero_sum_gap": [float(g) for g in gaps]}
+           "library_zero_sum_gap": [float(g) for g in gaps],
+           "deal_weights_rel_diff": deal_rel,
+           "library_solves": {"iters": [c[0] for c in lib_conv], "expl_pct": [c[1] for c in lib_conv]}}
     ex = res["exact"]
     print(f"\n{sid} ({spot['seats'][0]} oop, {spot['seats'][1]} ip; aggressor {sides[aggr]}): pot {job['pot']}, stack "
           f"{job['stack']}, {m} flops solved exactly (of {len(job['flops'])}), "
-          f"{res['old_flops_in_sample']} of them on the library's river-blind tree")
+          f"{res['old_flops_in_sample']} of them on the library's river-blind tree; deal weights equal the library's to "
+          f"{deal_rel:.1e}")
     print(f"  exact solves: {np.mean(ex['iters']):.0f} iterations on average, exploitability "
           f"{np.mean(ex['expl_pct']):.3f}% of the pot on average (max {np.max(ex['expl_pct']):.3f}), "
           f"{sum(ex['cpu_s']) / 3600:.2f} CPU hours, peak {max(max(x) for x in ex['peak_rss_mb'])} MB a process")
+    lc = res["library_solves"]
+    if all(x is not None for x in lc["iters"] + lc["expl_pct"]):
+        print(f"  the library's solves of the same flops: {np.mean(lc['iters']):.0f} iterations on average, exploitability "
+              f"{np.mean(lc['expl_pct']):.3f}% of the pot on average (its own measure; max {np.max(lc['expl_pct']):.3f})")
     old = np.array([f in set(job.get("old", [])) for f in flops])
     boots = rng.integers(0, m, size=(a.boot, m))
     ex_all, out_sides = [None, None], {}
