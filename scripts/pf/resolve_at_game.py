@@ -136,11 +136,16 @@ def cmd_solve(a):
     else:
         full0, full1 = chart["full0"], chart["full1"]
     names = [fl.cards_str(f) for f in fl.representative_flops(a.flops)]
-    done = {}
+    done, summary = {}, {}
     if os.path.exists(a.out):
         prev = json.load(open(a.out))
         done = {r["name"]: r for r in prev.get("entries", [])}
     entries = list(done.values())
+
+    def save():
+        with open(a.out + ".tmp", "w") as f:
+            json.dump(dict(summary, entries=entries), f)
+        os.replace(a.out + ".tmp", a.out)
     passes = [(a.which, full0, full1, "solved")]
     if a.lib and a.tree == "river":
         passes.append(("stored", chart["full0"], chart["full1"], "stored"))
@@ -162,19 +167,12 @@ def cmd_solve(a):
                             "iters": out[3], "expl": out[4], "secs": round(out[5], 1)})
             print(f"{a.spot} {label} {nm}: iters {out[3]}, expl {out[4]:.3f}%, gap {out[2]:.4f}, {out[5]:.0f}s",
                   flush=True)
-            with open(a.out + ".tmp", "w") as f:
-                json.dump({"entries": entries}, f)
-            os.replace(a.out + ".tmp", a.out)
-        vals = accumulate(res, f0, f1)
-        with open(a.out + ".tmp", "w") as f:
-            prev = json.load(open(a.out)) if os.path.exists(a.out) else {"entries": entries}
-            prev["entries"] = entries
-            prev[label] = dict(vals, pot=pot, stack=stack, flops=len(names), which=which)
-            prev["spot"] = a.spot
-            prev["min_reach"] = a.min_reach if a.which == "game" else 0.0
-            prev["tree"] = a.tree
-            json.dump(prev, f)
-        os.replace(a.out + ".tmp", a.out)
+            save()
+        # (each pass's summary is kept in memory and written with every entry: until 2026-12-14 an entry's write
+        # dropped the earlier passes' summaries; rerunning on the file rebuilds them from its entries, solving nothing)
+        summary[label] = dict(accumulate(res, f0, f1), pot=pot, stack=stack, flops=len(names), which=which)
+        summary.update(spot=a.spot, min_reach=a.min_reach if a.which == "game" else 0.0, tree=a.tree)
+        save()
 
 
 def predict(S, r_opp, aggr: bool):
