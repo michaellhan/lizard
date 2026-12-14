@@ -1,18 +1,18 @@
 """Builds the stored tournament preflop solves (engine/pf_icm_stored.py ALL: the stage and format presets, the
 final-table set, the bounty set, the satellite set and the chip EV set; engine/pf_icm.py's game on the calibrated flop model)
-into engine/pf_icm/<key>.bin, the manifest engine/pf_icm/stages.json and pf_icm_stored.KEYS, as scripts/pf/build_stored.py
+into engine/pf_icm/<key>.bin, the manifest engine/pf_icm/stages.json and engine/pf_icm_keys.py, as scripts/pf/build_stored.py
 builds the cash grid: STORED_ITERS iterations of the same DCFR, one file a game, a line a game in the log
 (engine/pf_icm/built.jsonl: name, key, nodes, iterations, seconds, mbb/hand a seat, bytes).
 
     .venv/bin/python scripts/pf_icm/build_stored.py all [--missing] [--set stage|final|bounty|satellite|chips] [--jobs 2]
                                                         # every game (of a set), one process each, up to --jobs at once
     .venv/bin/python scripts/pf_icm/build_stored.py stage NAME                          # one game, in this process
-    .venv/bin/python scripts/pf_icm/build_stored.py index    # KEYS, the page's list of built spots, old files deleted
+    .venv/bin/python scripts/pf_icm/build_stored.py index    # the keys, the page's list of built spots, old files deleted
     .venv/bin/python scripts/pf_icm/build_stored.py sets     # engine/pf_icm/sets.json: every spot's name, set, request
 
 `index` also writes web/src/features/practice/pfIcmBuilt.json: the flop model's tag (pf_icm.FLOP_MODEL_TAG, which names
-the class equity table and the calibration) and the spots (indexes into ALL) whose files are under the key their game has
-now, the only ones the page matches; and `sets` the list the page's tests hold its presets to (pfIcmStored.test.ts),
+the class equity table and the calibration) and the spots (indexes into ALL, as [first, last] runs) whose files are under
+the key their game has now, the only ones the page matches; and `sets` the list the page's tests hold its presets to (pfIcmStored.test.ts),
 every spot whether built or not.
 
 Checkpointed by game: each file is written whole (to a temporary name, then moved), then its manifest entry and log line,
@@ -110,19 +110,34 @@ def build(name: str) -> dict:
     return entry
 
 
+KEYS_PY = Path(ROOT, "engine", "pf_icm_keys.py")
+
+
+def write_keys(keys) -> None:
+    """engine/pf_icm_keys.py: the stored games' keys, sorted (what the worker checks a game against before it fetches)."""
+    src = KEYS_PY.read_text()
+    head = src[:src.index('KEYS = frozenset("""')]
+    KEYS_PY.write_text(head + 'KEYS = frozenset("""\n' + "".join(k + "\n" for k in sorted(keys)) + '""".split())\n')
+
+
+def ranges(xs) -> list:
+    """Sorted indexes as [first, last] runs: pfIcmBuilt.json's list, 3,600 spots in a few dozen pairs."""
+    out = []
+    for i in sorted(xs):
+        if out and out[-1][1] == i - 1:
+            out[-1][1] = i
+        else:
+            out.append([i, i])
+    return out
+
+
 def index() -> None:
     m = manifest()
     names = [s[0] for s in ST.ALL]
     stale = [e["name"] for e in m if e["name"] not in names]
     if stale:
         raise SystemExit(f"the manifest has games no longer in ALL: {stale}")
-    body = "".join(f"    {e['key']!r}: {e['name']!r},\n" for e in m)
-    p = Path(ST.__file__)
-    src = p.read_text()
-    new, k = re.subn(r"KEYS: Dict\[str, str\] = \{\n.*?\}", "KEYS: Dict[str, str] = {\n" + body + "}", src, flags=re.S)
-    if k != 1:
-        raise SystemExit("couldn't find KEYS in engine/pf_icm_stored.py")
-    p.write_text(new)
+    write_keys(e["key"] for e in m)
     keep = {e["key"] + ".bin" for e in m}
     gone = [f for f in os.listdir(ST.DIR) if f.endswith(".bin") and f not in keep]
     for f in gone:
@@ -139,8 +154,8 @@ def index() -> None:
             else:
                 e.pop("model", None)
         write_manifest(m)
-    out = {"model": I.FLOP_MODEL_TAG, "built": sorted(cur)}
-    WEB_BUILT.write_text(json.dumps(out) + "\n")
+    out = {"model": I.FLOP_MODEL_TAG, "ranges": ranges(cur)}
+    WEB_BUILT.write_text(json.dumps(out, separators=(",", ":")) + "\n")
     print(f"KEYS: {len(m)} stored games, {len(cur)} under their games' keys now, {size / 1e6:.2f} MB; "
           f"{len(gone)} files no entry names deleted", flush=True)
 
@@ -196,11 +211,16 @@ if __name__ == "__main__":
         games = [s for s in ST.ALL if which is None or ST.set_of(s[0]).startswith(which)]
         jobs = max(1, min(2, int(args[args.index("--jobs") + 1]))) if "--jobs" in args else 1   # (at most 2: the budget)
         # what Practice graded by before first (the stages and the 105 final-table spots), then the bounty set, the
-        # final table's other structures and shapes, the satellites and chip EV; fewest players first within each, so
-        # the quick games land first and a build stopped early leaves the most used spots done
+        # final table's other structures and shapes, the satellites and chip EV; then the 2026-12-14 additions: the
+        # unequal and mystery bounties, PKO on the rest of the final-table grid, chip EV's, the wide final-table set on
+        # Lizard's structure and on the three others. Fewest players first within each, so the quick games land first
+        # and a build stopped early leaves the most used spots done
         core = {s[0] for s in ST.FINAL_TABLE_SET[:len(ST.FT_PLAYERS) * len(ST.FT_DEPTHS) * len(ST.FT_SHAPES)]}
         tier = {"stage": 0, "bounty": 2, "final table": 3, "satellite": 4, "chips": 5}
-        games.sort(key=lambda s: (1 if s[0] in core else tier.get(ST.set_of(s[0]), 6), s[1]))
+        later = {**{s[0]: 6 for s in ST.BOUNTY_HEADS + ST.MYSTERY_SET}, **{s[0]: 7 for s in ST.BOUNTY_WIDE},
+                 **{s[0]: 8 for s in ST.CHIP_WIDE},
+                 **{s[0]: 9 if s[3] == ST.FINAL_TABLE[:s[1]] else 10 for s in ST.FT_WIDE_SET}}
+        games.sort(key=lambda s: (1 if s[0] in core else later.get(s[0], tier.get(ST.set_of(s[0]), 11)), s[1]))
         todo = [s[0] for s in games if not ("--missing" in args and have(s[0]))]
         print(f"{len(todo)} of {len(games)} games to build, {jobs} at once", flush=True)
         running, failed = [], []
