@@ -5,18 +5,13 @@
 import { useEffect, useState } from "react";
 import type { SavedSpot } from "@/data/db";
 import { listSpots } from "@/data/saved";
-import { postedBy, ROOM_PAYOUTS, roomMtt, type RoomPayout } from "./roomPayouts";
+import { postedBy, ROOM_PAYOUTS, ROOM_SCHEDULES, roomSchedule, scheduleWords, type RoomPayout } from "./roomPayouts";
 import { PAYOUT_STRUCTURES, prizesLeft, readPayoutTable } from "./tournament";
 
-const MTT_SHARE = /top (\d+)% paid/;
-
-/** The room tables offered: each sit & go's own, and an MTT's by its share paid (the table for the entrants typed). */
-export const ROOM_CHOICES: readonly { key: string; label: string; mtt?: { room: string; pct: number } }[] = [
-  ...ROOM_PAYOUTS.flatMap((p, i) => (MTT_SHARE.test(p.name) ? [] : [{ key: `room:${i}`, label: `${p.source.room}: ${p.name} (${p.payouts.length} paid)` }])),
-  ...[...new Set(ROOM_PAYOUTS.filter((p) => MTT_SHARE.test(p.name)).map((p) => `${p.source.room}|${MTT_SHARE.exec(p.name)![1]}`))].map((k) => {
-    const [room, pct] = k.split("|");
-    return { key: `roommtt:${k}`, label: `${room}: MTT, top ${pct}% paid, by entrants`, mtt: { room: room!, pct: Number(pct) } };
-  }),
+/** The room tables offered: each sit & go's own, and each schedule by entrants (the table for the entrants typed). */
+export const ROOM_CHOICES: readonly { key: string; label: string; mtt?: { room: string; schedule: string } }[] = [
+  ...ROOM_PAYOUTS.flatMap((p, i) => (p.schedule ? [] : [{ key: `room:${i}`, label: `${p.source.room}: ${p.name} (${p.payouts.length} paid)` }])),
+  ...ROOM_SCHEDULES.map((x) => ({ key: `roommtt:${x.room}|${x.schedule}`, label: `${x.room}: ${x.schedule}, by entrants`, mtt: x })),
 ];
 
 /** A saved spot's payouts, where it has a tournament's (its Advisor state's `payouts`). */
@@ -62,14 +57,14 @@ export function PayoutTools({ playersLeft, onPayouts }: { playersLeft: number; o
 
   const rc = ROOM_CHOICES.find((x) => x.key === room);
   const re = Number(roomEntrants);
-  const roomTable: RoomPayout | null = !rc ? null : rc.mtt ? (Number.isInteger(re) ? roomMtt(rc.mtt.room, rc.mtt.pct, re) : null) : ROOM_PAYOUTS[Number(rc.key.slice(5))]!;
+  const roomTable: RoomPayout | null = !rc ? null : rc.mtt ? (Number.isInteger(re) ? roomSchedule(rc.mtt.room, rc.mtt.schedule, re) : null) : ROOM_PAYOUTS[Number(rc.key.slice(5))]!;
   const roomMissing = !!rc?.mtt && !roomTable;
   const applyRoom = () => {
     if (!roomTable) return;
     const left = prizesLeft(roomTable.payouts, playersLeft);
     onPayouts(left.join(" "));
     setSaid({
-      note: `${roomTable.source.room}, ${roomTable.name}, ${postedBy(roomTable)}: ${roomTable.payouts.length} places paid; ${left.length < roomTable.payouts.length ? `the first ${left.length}, for the ${playersLeft} players left` : "all of them still to pay"}${roomTable.source.note ? `. ${roomTable.source.note}` : ""}`,
+      note: `${roomTable.source.room}, ${roomTable.name}, ${postedBy(roomTable)}: ${roomTable.payouts.length} places paid; ${left.length < roomTable.payouts.length ? `the first ${left.length}, for the ${playersLeft} players left` : "all of them still to pay"}${roomTable.posted ? `. ${roomTable.posted}` : ""}${roomTable.source.note ? `. ${roomTable.source.note}` : ""}`,
       problems: [],
       source: roomTable.source,
     });
@@ -160,7 +155,7 @@ export function PayoutTools({ playersLeft, onPayouts }: { playersLeft: number; o
         )}
       </div>
       {st?.byEntrants && !entrantsOk && <p className="text-xs text-danger">The entrants must be a whole number from {Math.max(2, playersLeft)} (the players left) to 100,000.</p>}
-      {roomMissing && <p className="text-xs text-danger">{rc!.mtt!.room}'s posted tables here cover 2 to 1,000 entrants at top {rc!.mtt!.pct}% paid.</p>}
+      {roomMissing && <p className="text-xs text-danger">{rc!.mtt!.room}'s posted tables here ({rc!.mtt!.schedule}) cover {scheduleWords(rc!.mtt!)} entrants.</p>}
       {said && (
         <p className="text-xs text-muted" aria-live="polite">
           {said.note}
