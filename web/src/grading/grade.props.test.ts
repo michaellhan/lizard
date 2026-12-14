@@ -40,7 +40,7 @@ function* cases(n = 12000, seed = 1): Generator<Case> {
     const pot = pick([1.5, 4, 5.5, 13, 20, 34, 100]);
     const base = (r() - 0.3) * pot;
     const evs = r() < 0.2 ? null : freqs.map(() => Math.round((base - (r() < 0.5 ? r() * 0.03 : r() * 0.2 * pot)) * 100) / 100);
-    const source = evs ? pick(["live", "library", "preflop-solve", "plo-river", undefined]) : pick(["charts", "library-turn"]);
+    const source = evs ? pick(["live", "library", "preflop-solve", "plo-river", undefined, "live", "library", "preflop-solve", "plo-river", "rules", "equity"]) : pick(["charts", "library-turn"]);
     const basis: AnswerBasis = { ...(source ? { source } : {}) };
     if (source === "live" || source === "library" || source === "plo-river") {
       const expl = pick([undefined, 0.2, 1, 4, 12]);
@@ -168,8 +168,10 @@ describe("the verdict and the best", () => {
     ).toEqual([]);
   });
 
-  it("a clear blunder, CLEAR_PCT of the pot or more past the noise, is a Blunder whatever answered", () => {
-    expect(broken((c, g, _w, a) => (g.byEv && g.verdict !== "Blunder" && pct1(((g.loss - allow(c, a)) / c.spot.pot) * 100) >= CLEAR_PCT ? `${g.verdict} for a clear blunder` : null))).toEqual([]);
+  it("a clear blunder, CLEAR_PCT of the pot or more past the noise, is a Blunder whatever solve answered, and never a fallback's", () => {
+    const fallback = (c: Case) => c.basis.source === "rules" || c.basis.source === "equity";
+    expect(broken((c, g, _w, a) => (g.byEv && !fallback(c) && g.verdict !== "Blunder" && pct1(((g.loss - allow(c, a)) / c.spot.pot) * 100) >= CLEAR_PCT ? `${g.verdict} for a clear blunder` : null))).toEqual([]);
+    expect(broken((c, g) => (fallback(c) && (g.verdict === "Mistake" || g.verdict === "Blunder" || g.clearWhy) ? `${g.verdict} from a fallback` : null))).toEqual([]);
   });
 });
 
