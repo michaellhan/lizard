@@ -267,6 +267,8 @@ class Game(G.Game):
     and the payoff. `model_at(depth)` gives the realization model at a stack depth (engine.pf_model.flop_model).
     `cross` weighs each flop's live ranges by the folded seats' card removal (_live; off: lz4's games)."""
 
+    cross = False       # (a class default too: pf_icm_calib.Game builds itself without this __init__)
+
     def __init__(self, root: G.Node, positions: Sequence[str], model_at, stacks: Sequence[float],
                  rake: Optional[Tuple[float, Optional[float]]] = None, payoff=None, ante: float = 0.0,
                  root_reach: Optional[np.ndarray] = None, cross: bool = False):
