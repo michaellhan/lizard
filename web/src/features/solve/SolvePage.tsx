@@ -296,6 +296,8 @@ export function SolvePage({ kind = "cash" }: { kind?: "cash" | "tournament" }) {
       const each = Math.max(...Object.values(t.bounties));
       const f: BountyFormat = t.pko || bFormat !== "ko" ? "pko" : "ko";
       format = t.pko ? "" : ` Bounties set as ${BOUNTY_NAME[f]}: change it under Bounties if the tournament's are the other kind.`;
+      // (bounties are weighed against the payouts in one money: the file's is its own, the payouts' whatever was typed)
+      format += " The bounties are in the file's money, as its seat lines write them: type the payouts in the same money (a tournament summary's prizes are), not as percentages.";
       setBFormat(f);
       setBEach(String(each));
       setBSeats(Object.fromEntries(Object.entries(t.bounties).flatMap(([p, v]) => (v !== each ? [[p, String(v)]] : []))));

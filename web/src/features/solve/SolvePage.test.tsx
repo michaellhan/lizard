@@ -383,7 +383,7 @@ describe("SolvePage", () => {
     expect(screen.getByRole("spinbutton", { name: "Each seat's bounty" })).toHaveValue(6.6);
     expect(screen.getByRole("spinbutton", { name: "SB bounty" })).toHaveValue(4.4);
     expect(screen.getByRole("spinbutton", { name: "Players at other tables" })).toHaveValue(41);
-    expect(screen.getByText(/^Read hand 2 of 2 .*players left: at most 44 \(gone finished 45th in hand 1.*Not in the file: the exact players left, the other tables' stacks, the payouts\. Other tables set to 41 players, the most there can be: type fewer if you know\.$/)).toBeInTheDocument();
+    expect(screen.getByText(/^Read hand 2 of 2 .*players left: at most 44 \(gone finished 45th in hand 1.*Not in the file: the exact players left, the other tables' stacks, the payouts\. Other tables set to 41 players, the most there can be: type fewer if you know\. The bounties are in the file's money, as its seat lines write them: type the payouts in the same money \(a tournament summary's prizes are\), not as percentages\.$/)).toBeInTheDocument();
   });
 
   it("opens a Study spot's tournament as it was set, mystery bounties too", () => {
