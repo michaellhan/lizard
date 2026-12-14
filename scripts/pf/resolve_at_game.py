@@ -116,8 +116,10 @@ def cmd_solve(a):
     chart = fl.spot_setup(R["line"])
     pot, stack = (a.pot or chart["pot"]), (a.stack or chart["stack"])
     if a.which == "game":
-        full0 = np.asarray(R["class_reach"]["oop"])[CLASS_OF]
-        full1 = np.asarray(R["class_reach"]["ip"])[CLASS_OF]
+        # the game's reach is each class's mass (pf_game.PRIOR times the line's play): per combo, over the prior
+        from gto.pf_game import PRIOR
+        full0 = np.clip(np.asarray(R["class_reach"]["oop"]) / PRIOR, 0.0, 1.0)[CLASS_OF]
+        full1 = np.clip(np.asarray(R["class_reach"]["ip"]) / PRIOR, 0.0, 1.0)[CLASS_OF]
     else:
         full0, full1 = chart["full0"], chart["full1"]
     names = [fl.cards_str(f) for f in fl.representative_flops(a.flops)]
@@ -170,7 +172,7 @@ def predict(S, r_opp, aggr: bool):
 def cmd_compare(a):
     from engine import pf_flopvals as F
     from engine import pf_model as M
-    from gto.pf_classes import CLASSES, N_IN
+    from gto.pf_classes import CLASSES
     from gto.pf_game import equity_matrix
     vals = json.load(open(a.vals))
     R = json.load(open(a.ranges))["spots"]
@@ -189,7 +191,7 @@ def cmd_compare(a):
         lz4 = M.flop_model(100.0, M.load_params())
         preds["lz4"] = lz4.share((sp.t, aggr_ip, sp.aggr, sp.caller))
         aggr_side, call_side = ("ip", "oop") if aggr_ip else ("oop", "ip")
-        r = {s: np.asarray(R[sid]["class_reach"][s]) * N_IN for s in ("oop", "ip")}
+        r = {s: np.asarray(R[sid]["class_reach"][s]) for s in ("oop", "ip")}     # class masses, as the game's
         print(f"\n{sid} ({path}): {game['flops']} flops at the preflop solve's ranges, pot {game['pot']}, stack "
               f"{game['stack']}; aggressor {sp.aggr} ({aggr_side})")
         for side, inmask in ((aggr_side, sp.ina), (call_side, sp.inc)):

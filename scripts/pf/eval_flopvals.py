@@ -127,6 +127,36 @@ def sources(g) -> dict:
     return {k: round(v / tot, 4) for k, v in sorted(out.items())}
 
 
+def outside(g) -> dict:
+    """Per pot type: the share of heads-up flops (by the line's chance) lz5 values from a spot, and of those the share
+    of the aggressor's and of the caller's range (each class's mass) on classes outside the spot's library range,
+    whose values are the pair fit's extrapolation (ext 2), not a solve's."""
+    from engine import pf_flopvals as F
+    s = g.average()
+    reach = g._down(s)
+    RT = reach[g.terms]
+    p = RT.sum(2).prod(1)
+    acc: dict = {}
+    for gk, S, rows, a, c, *_ in g.hu:
+        if gk == ("allin",):
+            continue
+        m = g._model(gk[-1])
+        src = m.source(gk[:-1]) if hasattr(m, "source") else {"spot": None}
+        if src["spot"] is None:
+            continue
+        sp = F.spots()[src["spot"]]
+        ra, rc = RT[rows, a], RT[rows, c]
+        fa = (ra * ~np.asarray(sp.ina, bool)).sum(1) / np.maximum(ra.sum(1), 1e-300)
+        fc = (rc * ~np.asarray(sp.inc, bool)).sum(1) / np.maximum(rc.sum(1), 1e-300)
+        x = acc.setdefault(int(gk[0]), [0.0, 0.0, 0.0])
+        x[0] += float(p[rows].sum())
+        x[1] += float((p[rows] * fa).sum())
+        x[2] += float((p[rows] * fc).sum())
+    tot = sum(v[0] for v in acc.values())
+    return {t: {"share": round(v[0] / max(tot, 1e-300), 4), "aggressor": round(v[1] / max(v[0], 1e-300), 4),
+                "caller": round(v[2] / max(v[0], 1e-300), 4)} for t, v in sorted(acc.items())}
+
+
 def walk_line(g, line: str):
     """The node after a library spot's line ("UTG:f,...,BTN:r2.5,SB:f,BB:c"), or None if the tree has no such line."""
     node = g.root
@@ -148,7 +178,6 @@ def range_tv(g) -> dict:
     """Per heads-up library spot at this table and depth: how far the solve's ranges at its flop are from the library's
     (total variation distance of the two players' combos, (oop, ip)), the flop's chance, and the solve's ranges."""
     from engine import pf_flopvals as F
-    from gto.pf_classes import N_IN
     reach = g.reach()
     vals = getattr(F, "_LIBVALS", None)
     out = {}
@@ -164,7 +193,7 @@ def range_tv(g) -> dict:
         d = []
         for side, seat in zip(("oop", "ip"), v["seats"]):
             q = g.positions.index(seat)
-            r = reach[nd.index, q] * N_IN
+            r = reach[nd.index, q]          # each class's mass (the prior's combos times the line's play)
             lib = np.asarray(v["all"][side]["range"], float)
             d.append(round(0.5 * float(np.abs(r / max(r.sum(), 1e-12) - lib / max(lib.sum(), 1e-12)).sum()), 4))
         out[sid] = d
@@ -189,7 +218,7 @@ def cmd_eval(a):
         rec = {"model": name, "params": params, "iters": a.iters, "rake": RAKE, "build_s": round(tb, 1), "solve_s": round(ts, 1),
                "mbb": round(mbb, 3), "seat_ev": [round(float(x), 4) for x in g.values()], **m,
                "score": C.score(m), "facts_off_n": C.facts_off(m), "sources": sources(g), "hero": hero_evs(g),
-               "range_tv": range_tv(g)}
+               "range_tv": range_tv(g), "outside": outside(g) if name.startswith("lz5") else {}}
         with open(a.out, "a") as f:
             f.write(json.dumps(rec) + "\n")
         v = m.get("vs3bet", {})
