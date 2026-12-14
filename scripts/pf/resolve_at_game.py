@@ -14,11 +14,15 @@ config at the spot's pot and stack, 200 iterations and then 100 at a time until 
 at the preflop solve's ranges (each class's reach, every combo of the class alike), and reads each combo's pot share at
 the flop root with upstream's reader (pf_library_values.entry_values). With --lib it also reads the stored entries of
 the same flops at the charts' ranges, so both sides of the comparison stand on the same flops. `--which chart` solves
-at the charts' ranges instead (a check that a fresh solve reproduces the stored entries).
+at the charts' ranges instead (a check that a fresh solve reproduces the stored entries). The library's tree needs about
+1.4 GB a process for a 3bet pot whatever the ranges; `--tree blind` solves on its older river-blind tree instead (the
+river bet blind on the turn's boards, as the library's first 3bet entries were) and solves the same flops at the charts'
+ranges too, so the transfer is measured with the tree and the flops held fixed.
 
 `compare` reports, per side, over the preflop solve's range at the flop (each class weighted by its deals there): the
 re-solved share, and the error of (a) lz5's values as the game reads them (the pair fit of all the spot's flops), (b) the
-same pair fit refitted on the stored entries of the solved flops only (the transfer alone, flops held fixed), (c) lz4's
+same pair fit refitted on the stored entries of the solved flops only (the transfer alone, flops held fixed; with
+`--tree blind`, on the chart-range solves of the same flops and tree), (c) lz4's
 calibrated model; mean absolute and signed (the level), for classes inside and outside the library's range.
 """
 from __future__ import annotations
@@ -61,7 +65,7 @@ def cmd_ranges(a):
 
 
 def _solve_one(job):
-    sid, line, name, full0, full1, pot, stack, lib, which = job
+    sid, line, name, full0, full1, pot, stack, lib, which, tree = job
     from gto import flop_library as fl
     from gto.cards import cards as parse_cards
     from gto.solver import solve
@@ -72,7 +76,7 @@ def _solve_one(job):
             e = fl.decode(f.read())
         iters, expl = 0, 0.0
     else:
-        cfg = fl.library_config(pot, stack)
+        cfg = fl.library_config(pot, stack) if tree == "river" else fl.library_config()
         sol = solve(parse_cards(name), full0, full1, pot, stack, cfg=cfg, time_budget=1e9, max_iters=200)
         expl = sol.exploitability()
         while expl > 0.15 and sol.iters < 1000:
@@ -137,8 +141,13 @@ def cmd_solve(a):
         prev = json.load(open(a.out))
         done = {r["name"]: r for r in prev.get("entries", [])}
     entries = list(done.values())
-    for which, f0, f1, label in ([(a.which, full0, full1, "solved")] +
-                                 ([("stored", chart["full0"], chart["full1"], "stored")] if a.lib else [])):
+    passes = [(a.which, full0, full1, "solved")]
+    if a.lib and a.tree == "river":
+        passes.append(("stored", chart["full0"], chart["full1"], "stored"))
+    if a.tree == "blind" and a.which == "game":
+        # the same flops solved at the charts' ranges on the same tree: the transfer with tree and flops held fixed
+        passes.append(("chart", chart["full0"], chart["full1"], "chart"))
+    for which, f0, f1, label in passes:
         res = []
         for nm in names:
             key = f"{label}:{nm}"
@@ -147,8 +156,7 @@ def cmd_solve(a):
                 per = [(np.asarray(x[0]), np.asarray(x[1]), np.asarray(x[2])) for x in r["per"]]
                 res.append((nm, per, r["gap"], r["iters"], r["expl"], r["secs"]))
                 continue
-            out = _solve_one((a.spot, R["line"], nm, f0, f1, pot, stack, a.lib, "stored" if which == "stored"
-                              else which))
+            out = _solve_one((a.spot, R["line"], nm, f0, f1, pot, stack, a.lib, which, a.tree))
             res.append(out)
             entries.append({"name": key, "per": [[x.tolist() for x in p] for p in out[1]], "gap": out[2],
                             "iters": out[3], "expl": out[4], "secs": round(out[5], 1)})
@@ -164,6 +172,7 @@ def cmd_solve(a):
             prev[label] = dict(vals, pot=pot, stack=stack, flops=len(names), which=which)
             prev["spot"] = a.spot
             prev["min_reach"] = a.min_reach if a.which == "game" else 0.0
+            prev["tree"] = a.tree
             json.dump(prev, f)
         os.replace(a.out + ".tmp", a.out)
 
@@ -195,9 +204,11 @@ def cmd_compare(a):
         game = d["solved"]
         eq = equity_matrix()
         preds = {"lz5": eq + sp.a[:, None] - sp.c[None, :]}
-        if "stored" in d:
-            a2, c2, *_ = F.fit_ac(d["stored"], aggr_ip, key=key)
-            preds["lz5, refit on these flops"] = eq + a2[:, None] - c2[None, :]
+        base = "stored" if "stored" in d else ("chart" if "chart" in d else "")
+        if base:
+            a2, c2, *_ = F.fit_ac(d[base], aggr_ip, key=key)
+            preds["lz5, refit on these flops" if base == "stored" else "pair fit of these flops' chart solve"] = \
+                eq + a2[:, None] - c2[None, :]
         lz4 = M.flop_model(100.0, M.load_params())
         preds["lz4"] = lz4.share((sp.t, aggr_ip, sp.aggr, sp.caller))
         aggr_side, call_side = ("ip", "oop") if aggr_ip else ("oop", "ip")
@@ -208,7 +219,7 @@ def cmd_compare(a):
             m = np.asarray(R[sid]["class_reach"][s_])
             r[s_] = np.where(m / PRIOR < d.get("min_reach", 0.0), 0.0, m)
         print(f"\n{sid} ({path}): {game['flops']} flops at the preflop solve's ranges, pot {game['pot']}, stack "
-              f"{game['stack']}; aggressor {sp.aggr} ({aggr_side})")
+              f"{game['stack']}, {d.get('tree', 'river')} tree; aggressor {sp.aggr} ({aggr_side})")
         for side, inmask in ((aggr_side, sp.ina), (call_side, sp.inc)):
             g_share = np.asarray(game[side]["share"])
             w = np.asarray(game[side]["w"])
@@ -217,7 +228,7 @@ def cmd_compare(a):
             win, wout = w * lib_in, w * ~lib_in
             print(f"  {side} ({'aggressor' if side == aggr_side else 'caller'}): re-solved range share "
                   f"{float(w @ g_share):.4f}; {float(wout.sum()):.3f} of its deals on classes outside the library's "
-                  f"range; stored share at the charts' ranges {float(np.asarray(d['stored'][side]['w']) @ np.asarray(d['stored'][side]['share'])) if 'stored' in d else float('nan'):.4f}")
+                  f"range; {base or 'stored'} share at the charts' ranges {float(np.asarray(d[base][side]['w']) @ np.asarray(d[base][side]['share'])) if base else float('nan'):.4f}")
             for nm, S in preds.items():
                 p = predict(S, r[opp], side == aggr_side)
                 e = p - g_share
@@ -249,6 +260,9 @@ def main():
     s.add_argument("--lib", default="", help="the library stage: also read its stored entries of the same flops")
     s.add_argument("--min-reach", type=float, default=0.02, help="leave out classes reached with under this share of "
                    "their combos")
+    s.add_argument("--tree", default="river", choices=("river", "blind"),
+                   help="river: the library's current tree at the spot's pot and stack (1.4 GB a process for a 3bet "
+                   "pot); blind: the older river-blind tree, with the same flops also solved at the charts' ranges")
     s.add_argument("--pot", type=float, default=0.0)
     s.add_argument("--stack", type=float, default=0.0)
     s.add_argument("--out", required=True)
