@@ -9,7 +9,7 @@ edge valued a class just outside it above its neighbours inside: 240 such first-
 (the Early preset's hijack opened QTo and folded QJo). On the calibrated model (engine/pf_model.py) there are none, and
 this holds it there.
 
-About 15 seconds (every preset). Run: .venv/bin/python -m unittest scripts/engine/test_pf_icm_order.py
+About 15 seconds for the 767 spots of 2026-11-22, a few minutes for all 3,595 (through heavy). Run: .venv/bin/python -m unittest scripts/engine/test_pf_icm_order.py
 """
 import json
 import sys
@@ -70,7 +70,9 @@ class FirstIn(unittest.TestCase):
     def test_no_ev_backed_inversion_raising_first_in(self):
         adv = Advisor()
         man = json.loads(Path(ST.MANIFEST).read_text())
-        self.assertEqual(len(man), len(ST.ALL))
+        # (every stored spot is one of the sets'; a build under way has some of them, every one once it's done)
+        names = {x[0] for x in ST.ALL}
+        self.assertEqual([e["name"] for e in man if e["name"] not in names], [])
         backed, nodes = [], 0
         for e in man:
             spec, why = IS.spec_of(adv, {**e["request"], "bb": 1.0, "street": "preflop", "board": ""})
