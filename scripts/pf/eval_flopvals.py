@@ -59,12 +59,12 @@ def model_at(name: str, players: int, params: dict = None):
     return lambda d: F.SolvedModel(d, players, fallback=M.flop_model(d), smooth=smooth, pots=pots, shift=shift)
 
 
-def build(name: str, players: int = 6, stack: float = 100.0, rake=RAKE, params: dict = None):
+def build(name: str, players: int = 6, stack: float = 100.0, rake=RAKE, params: dict = None, chart: bool = False):
     import gto.native  # noqa: F401
     from engine import pf_engine as E
     from engine import pf_solve as S
     from gto import pf_study as PS
-    spec = S.Spec(players, (stack,), rake=rake)
+    spec = S.Spec(players, (stack,), rake=rake, chart=chart)     # chart: every raise at the charts' (and library's) sizes
     root, pos = spec.build()
     g = E.Game(root, pos, model_at(name, players, params), spec.seat_stacks(), rake=spec.rake, ante=spec.ante,
                cross="x" in name[3:])
@@ -208,14 +208,14 @@ def cmd_eval(a):
     plist = json.loads(a.params) if a.params else [None]
     for name, params in [(n, p) for n in a.models.split(",") for p in plist]:
         t0 = time.time()
-        g, spec = build(name, a.players, a.stack, params=params)
+        g, spec = build(name, a.players, a.stack, params=params, chart=a.chart)
         tb = time.time() - t0
         for t in range(1, a.iters + 1):
             g.iterate(t)
         ts = time.time() - t0 - tb
         m = C.measure(g, spec, a.iters)
         mbb = 1000 * sum(g.exploitability(per_seat=True)) / g.n
-        rec = {"model": name, "params": params, "iters": a.iters, "rake": RAKE, "build_s": round(tb, 1), "solve_s": round(ts, 1),
+        rec = {"model": name, "params": params, "iters": a.iters, "chart": a.chart, "rake": RAKE, "build_s": round(tb, 1), "solve_s": round(ts, 1),
                "mbb": round(mbb, 3), "seat_ev": [round(float(x), 4) for x in g.values()], **m,
                "score": C.score(m), "facts_off_n": C.facts_off(m), "sources": sources(g), "hero": hero_evs(g),
                "range_tv": range_tv(g), "outside": outside(g) if name.startswith("lz5") else {}}
@@ -325,6 +325,8 @@ def main():
     ap.add_argument("--iters", type=int, default=700)
     ap.add_argument("--players", type=int, default=6)
     ap.add_argument("--stack", type=float, default=100.0)
+    ap.add_argument("--chart", action="store_true", help="the tree at the charts' raise sizes (the library's pots: 3bets "
+                    "to 3x in position and 4x from the blinds) instead of the stored games' tree")
     ap.add_argument("--out", default="")
     ap.add_argument("--params", default="", help="a JSON list of shift dicts (d1_ip, d1_oop, d2_ip, d2_oop, d3): "
                     "each model solved once per dict (measurement only)")
