@@ -190,6 +190,26 @@ class Stored(unittest.TestCase):
         off = {**req, "pf_play": True, "preflop": [{"pos": first, "action": "raise", "to": 4.0}]}
         self.assertFalse(Advisor().play(off, SEATS[e["players"]][1], "AsKs", 1).get("pf_icm"))
 
+    def test_the_opponents_play_a_solve_run_here_once_it_is_finished(self):
+        """A spot no preset holds (W18 item 6): the chart's move while its solve hasn't run or is still running; drawn from
+        the solve once the worker has run it to its end."""
+        e = current("Sit & go bubble")
+        req = {**e["request"], "stacks": {**e["request"]["stacks"], "BTN": e["request"]["stacks"]["BTN"] - 0.5}}
+        spec, _ = IS.spec_of(Advisor(), {**req, "bb": 1.0, "street": "preflop", "board": ""})
+        self.assertNotIn(spec.key, ST.KEYS)
+        first = SEATS[e["players"]][0]
+        st = {**req, "bb": 1.0, "street": "preflop", "board": "", "preflop": [], "hero": "BB", "hole": "2c2d", "pf_play": True}
+        IS._HELD.clear()
+        self.assertFalse(Advisor().play(st, first, "AsKs", 1).get("pf_icm"))
+        s = IS.solve(spec, 0.05)
+        if not s.done:
+            self.assertFalse(Advisor().play(st, first, "AsKs", 1).get("pf_icm"))
+        while not s.done:
+            s.run(5.0)
+        m = Advisor().play(st, first, "AsKs", 1)
+        self.assertTrue(m.get("pf_icm"), m)
+        IS._HELD.clear()
+
     def test_a_jam_no_one_can_call_is_counted_apart(self):
         """CO's 23.75bb jam at the sit & go bubble (BB 17.75 behind the deepest left): the tree plays it to 17.75, and
         says the 6bb the table counts besides (`uncalled_bb`), so Practice's pot is the tree's with it."""
