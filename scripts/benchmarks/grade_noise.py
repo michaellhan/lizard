@@ -26,15 +26,16 @@ unrounded:
 Each set keeps its exploitability (% of the street's root pot, as the answer reports it), iterations, the node's pot,
 the actor's reach per combo, and which actions are rough (advisor.py RARE_BRANCH, as _study_node marks rough_ev). The
 answer JSON itself (its grid and combos left out) rides along for provenance.ts to read. One JSON line per spot.
-scripts/benchmarks/grade_noise_report.ts grades every combo and action through grade.ts gradeAnswer and prints the
-tables.
+scripts/benchmarks/grade_noise_report.mjs grades every combo and action through grade.ts gradeAnswer and prints the
+tables (node scripts/benchmarks/grade_noise_report.mjs grade_noise.jsonl --rules all > report.md).
 
 Run (long: about 1-3 CPU minutes a heavy turn spot, seconds a flop or river one; 3- and 4-way ones up to a minute; on
 the Mac mini under heavy, from a frozen copy of the code):
     QA_NOLIB=1 heavy .venv/bin/python -B scripts/benchmarks/grade_noise.py --out grade_noise.jsonl --quick --skip-done
         [--only TEXT] [--spots N] [--checkpoints 10,25,...] [--accurate] [--no-mw] [--rules-combos N]
 QA_NOLIB=1 (the default here) solves flops live: the flop library answers a stored flop at every speed, and its own
-noise is LIBRARY_NOISE_STEPS'. QA_THREADS (default 2) sets the native solver's threads. One process, about 0.2-0.8 GB.
+noise is LIBRARY_NOISE_STEPS'. QA_THREADS (default 2) sets the native solver's threads. One process, about 0.2-0.8 GB,
+up to 1.5 GB on the single-raised small-blind turns (the 2026-12-14 run: 462 spots, about 4-5 CPU hours, QA_THREADS=3).
 """
 import argparse
 import json
