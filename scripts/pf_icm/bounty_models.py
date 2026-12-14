@@ -1,4 +1,4 @@
-"""The bounty model measured (docs/ACCURACY.md 43.3): upstream gto/icm.py's proportional model against a model of who
+"""The bounty model measured (docs/ACCURACY.md 44.3): upstream gto/icm.py's proportional model against a model of who
 actually busts whom, on the stored bounty spots.
 
 The proportional model (icm.Model._bounty_money) gives each player the bounty money still in play (P: every head, or a

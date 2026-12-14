@@ -318,8 +318,8 @@ approximate (section 3). Preflop rake is one re-pricing rule fitted to one publi
 | ICM equity (`icm.py`) | Malmuth-Harville, exact by dynamic programming, O(2^n·n) [V] | Up to 12 players modelled (`icm.py:25`). Bigger fields become average-stack stand-ins with compressed payouts (`icm.py:166-195`). No future-game model (`README.md:4597`) [M] |
 | Heads-up postflop | Solved in prize equity (`HUPayoffs`, `advisor.py:8136-8150`) [V] | Every tournament flop is a live solve: the libraries are skipped under ICM (`advisor.py:4742, 4826-4827`) [V]. A split pays the mean of a win and a loss: 0.25% of the pot given up on a river built to chop (section 14.6) |
 | 3- and 4-way postflop | Solved with `MWPayoffs` [V] | Who wins when a player busts is averaged: 0.002-0.33% of the pot given up against the exact prize game on a 3-way river (`scripts/bench_mw_icm.py`) [M]. A chip-EV solve on a bubble gives up 3.3-5.5% [M] |
-| 5+ way pots | Betting rules, in chips [M] | Not ICM-aware |
-| Preflop | Push/fold solved in prize equity. Other spots: chip charts re-priced by a risk premium with `ICM_COMMIT = 1.0` (`advisor.py:226`), "judgment fit to the published shape" (`README.md:4599`) [V/M]. Lizard's Study (2026-11-11): a class-level preflop solve in prize equity on request, and six stored presets that Practice grades by, section 20 [M] | The charts' risk premium is heuristic. Upstream's preflop solver refuses tournaments (`pf_study.py:187-188`); Lizard's `engine/pf_icm_study.py` takes them in Study, and in Practice and Analyze for the six stored presets (section 20.5) [V] |
+| 5+ way pots | Flops and turns: betting rules, in chips [M]. Rivers: the N-player solve in prize equity, up to 5-way at Fast and 6-way at Accurate in the browser (section 44.4) [V] | The rules aren't ICM-aware, and say so. A session on a preflop solve's tree never reaches a 4+ way flop (section 44.4) |
+| Preflop | Push/fold solved in prize equity. Other spots: chip charts re-priced by a risk premium with `ICM_COMMIT = 1.0` (`advisor.py:226`), "judgment fit to the published shape" (`README.md:4599`) [V/M]. Lizard's Study (2026-11-11): a class-level preflop solve in prize equity on request, and six stored presets that Practice grades by, section 20 [M]. Since 2026-12-14, 3,595 stored spots (section 44.2) | The charts' risk premium is heuristic. Upstream's preflop solver refuses tournaments (`pf_study.py:187-188`); Lizard's `engine/pf_icm_study.py` takes them in Study, and in Practice and Analyze for the six stored presets (section 20.5) [V] |
 | Bounties (KO, PKO, mystery) | Proportional model (`icm.py:13-17, 201`) [V] | A convention, not a derivation. Mystery bounties use the average envelope, with no variance [V] |
 
 ---
@@ -4676,3 +4676,195 @@ spot. The library has no spot below 40bb (20bb is upstream's factor), where most
 **On the mini** (`~/projects/poker/lizard/library-build/runs/`): `w16-libvals` (the library's class values, 0.5 MB),
 `w16-eval` (every preflop solve above, `runs*.jsonl`), `w16-resolve` (40.7's ranges and flop solves, 14 MB). About 2
 CPU hours of the mini in all.
+
+## 44. Tournaments (W18): the stored set's memory, a wider set, the bounty model, multiway pots, on-demand solves, rooms' payouts and hand histories (2026-12-14)
+
+W18 of the third run (`docs/GAP_PLAN.md`). Every preflop here is `engine/pf_icm.py`'s class-level game on cal2
+(`pf_icm.FLOP_MODEL_TAG`), as W16's lz5 wasn't shipped (section 40). Sections 41 and 42 are W17's, 43
+W16b's.
+
+### 44.1 Memory: prizes priced in slices, the stored test in child processes
+
+**The Bubble game at 1.1 GB.** The first run's final report had the stored test peaking at 1.7 GB, over the 1 GB a
+process gets. The cause was `engine/pf_icm.py`'s `Prizes.values`: it handed every outcome of a node to upstream's
+`icm.Model.value_batch` at once, and upstream's `equities_batch` works 4,096 rows at a time. Over a 12-player model (the
+Bubble preset's 8 seats and a field of stand-ins) each of its (rows, finishing-order transitions) temporaries is about
+180 MB, 1.1 GB at once. `Prizes` now prices `ROWS` = 256 outcomes at a time, the same numbers row by row: the Bubble
+game's build went from 1.12 GB to 332 MB. No `solver/` change. **[M]**
+
+**The checks in child processes.** With that fixed, the test's per-spot checks (each file is its game's tree; each spot
+answered as Practice asks it) still grew to 1.07 GB in one process across spots. They now run in child processes
+(`scripts/pf_icm/check_stored.py`, 15 spots a child, 3 for 8- or 9-handed spots and spots with a field): 0.67 GB at most
+over the whole test (`test_pf_icm_stored.py`, was 1.7 GB). By default the test checks a sample (every stage preset,
+every sixth spot of each set, and each set's biggest game at every table size: about 650 of 3,600), and every spot with
+`PF_ICM_STORED_ALL=1`, after a build. **[M]**
+
+### 44.2 A wider stored set, and what it costs the site
+
+**How the spots were chosen.** GTO Wizard's final-table library has 70,000+ spots. Lizard's had 490 final-table spots
+(section 20.7). W18 widens it along every axis a final-table spot has, within about a day of the mini's CPU:
+
+| Set | Spots | What varies |
+|---|---|---|
+| Final table | 3,024 (490 before) | Players left 2 to 9; average stack 10, 15, 20, 25, 30, 40 or 50bb; four payout structures (Lizard's 9-paid final table, and the first nine places of WSOP Online's posted top 20%, 15% and 10% paid tables); and every shape `ft_shapes` has at that table: equal stacks, the chip leader (twice the average) in each seat, a short stack (0.4 of it) in each seat, and two ladders (1.6 times the average in the first seat falling to 0.4 in the big blind, and the reverse). Heads-up has equal stacks and the short stack in either seat. So each seat is, in turn, the stack that covers everyone and the stack everyone covers. 25bb is where open-jams start; 50bb is where 3-bets and 4-bets are played |
+| Bounty | 267 (36 before) | PKO 2.5 or 5 a head across the 105-spot final-table grid (3 to 9 left, 10-40bb, three shapes): 186 more. Unequal PKO heads: 19 spots (Bubble, Final-table bubble and Final table, heads grown with stacks; 6 and 9 left at 15 and 30bb, heads by stack, the short stack's head three times the rest, or the button's three times on equal stacks). Mystery: 26 spots (Final-table bubble, Final table, and 6 and 9 left at 15 and 30bb in three shapes, 2.5 or 5 an envelope) |
+| Satellite | 117 | as before |
+| Chip EV | 177 (114 before) | adds heads-up and the 25bb and 50bb depths |
+| Stages and formats | 10 | as before |
+
+The full grid is 3,595 spots (`engine/pf_icm_stored.py` `ALL`). Each is Lizard's own shape, not any site's. The web
+mirrors every set (`tournament.ts`; `pfIcmStored.test.ts` checks it equal to `engine/pf_icm/sets.json`), and the
+Tournaments page's picker offers each axis.
+
+**Unequal heads in Practice.** A Practice session's Bounties row takes each seat's head, and a mystery session its
+envelopes. Practice matches a stored spot by bounty format, each seat's head and the field's.
+
+**The build.** The 2,828 new spots are being built on the mini (`library-build/runs/w18-stored`, `build_stored.py all
+--missing --jobs 2` under `heavy`, 1,500 iterations each). They total 3.62 million nodes. From the first 373 spots built,
+that is about 6.5 bytes and 0.026 s of one core a node: an estimated 23.5 MB and 26 CPU hours. [Filled in when the build
+finishes: spots built, seconds, mbb/hand a seat by set, bytes.] **[M]**
+
+**What it costs the site.**
+
+- **The first script: nothing.** `pfIcmBuilt.json`, which the page imports to know what's built, is now runs of indexes
+  into the set list (`{"model":"cal2","ranges":[[0,499],...]}`, 60 bytes; a list of names grew with every spot). It is
+  in Practice's chunk, as are the sets' names (`tournament.ts`). Built here with `vite build` (no `VITE_*` flags set),
+  the first script (`index-*.js`) is 361,030 bytes after W18's changes and on the base commit alike: W18 adds nothing to
+  it. That figure is over `scripts/postbuild.mjs`'s `FIRST_SCRIPT_MAX` (358,400) before W18 too. The deploy's flags
+  (`VITE_SYNC`, `VITE_EXPLAIN`, `VITE_ARENA`) change what's in it, so whether the deploy's build is over wasn't checked
+  here. **[M]**
+- **The worker's bundle.** The stored keys moved from a dict in `engine/pf_icm_stored.py` (89 KB raw, 17.8 KB
+  compressed, with names) to `engine/pf_icm_keys.py`, written by `build_stored.py index`. At 3,595 keys that is about
+  79 KB raw and 40 KB compressed, plus 7.4 KB for `pf_icm_stored.py`: about 30 KB more in `solver.zip`, which a browser
+  fetches once per version. **[M]**
+- **The files.** One `pf/<key>.bin` per spot, about 7 KB each. The worker fetches only the spot asked; nothing is
+  precached. The site grows by the build's bytes (about 23.5 MB, estimated), well inside GitHub Pages' 1 GB.
+  `manifest.json` lists every file (about 36 bytes an entry, so about 100 KB more). It is fetched when the solver starts,
+  with `no-cache` (a 304 once a browser has it); nothing reads its file list.
+
+### 44.3 The bounty model: proportional against who busts whom
+
+**The question.** Upstream's `icm.py` gives each player the bounty money still in play (every head, or a mystery's
+envelopes left) in proportion to its chips: s_i / T x P. A bust pays its cash: KO the whole head, PKO half (the other
+half onto the winner's head), mystery an envelope. That is exact when whoever busts a player is drawn in proportion to
+chips. Then every unit on any head is worth s_i / T to player i, whoever's head it is on, and a PKO's half added to the
+winner's head is worth the winner's chip share of it. Real elimination odds aren't proportional: a short stack is busted
+more often by the stacks that cover it. So how far off is it?
+
+**The measurement** (`scripts/pf_icm/bounty_models.py`). It models a tournament's dynamics by Monte Carlo. Two of the
+players left, drawn at random, play a fair all-in for the smaller stack ("allin"), or a fair bet of a tenth of the
+average stack ("small"), until one is left. The other tables' players get stacks drawn around their average (gamma(2),
+one draw a game). Each bust pays by its format's own rules: KO the whole head, PKO half in cash and half onto the
+winner's head, mystery an envelope of the average left. The winner collects its own head. Under both dynamics a player's
+chance of winning is its chip share, as in the proportional model. What differs is who busts whom, and so whose head is
+worth what to whom.
+
+- `start`: each seat's future bounty money by each model, at the stored bounty spots' start states.
+- `solve`: the spot re-solved with its terminals' bounty money from the dynamics. It reports the strategy distance and
+  the proportional strategy's EV loss in the dynamics' game, each against the noise of two dynamics solves with
+  different random numbers.
+
+[Filled in when the mini's run finishes (`library-build/runs/w18-bounty`). Preliminary, local, small samples: allin
+dynamics within about 0.6-1.5% of the pool of proportional, small-bet dynamics 2.3-2.7%, and the two dynamics as far
+from each other as from proportional. On a 3-player re-solve, a strategy distance of 3.92% against a noise of 2.35%, and
+a loss of 2.66 mbb against a noise of 0.49.] **[M]**
+
+### 44.4 Multiway pots in a tournament: what's solved in prize equity
+
+The ICM row's note said "5+ way pots play chips". In the code (`solver/gto/advisor.py` `_multiway_solve`) every
+multiway solve a tournament reaches pays each outcome in prize equity (`icm.MWPayoffs`, `mcfg.icm`). What isn't solved
+falls to the betting rules (`_multiway`), which play in chips, with the note "tournament: the betting rules play this
+multiway pot in chips". With the browser worker's settings (`solver/gto/static/worker.js`: Fast and Accurate solve
+3-way pots on every street, `mw_nway_max` 5 at Fast and 6 at Accurate, `mw4_quick_flop` None):
+
+| Pot | Flop | Turn | River |
+|---|---|---|---|
+| 3-way | prize-equity solve (quick too: `MW_QUICK_FLOP`) | prize-equity solve | prize-equity solve |
+| 4-way | prize-equity solve at Fast and Accurate (`_mw4_applies`); rules at quick | prize-equity solve | prize-equity solve (N-player) |
+| 5-way | rules, in chips | rules, in chips | prize-equity solve (N-player) |
+| 6-way | rules, in chips | rules, in chips | Accurate: prize-equity solve; Fast: rules |
+| 7+ way | rules, in chips | rules, in chips | rules, in chips |
+
+Study refuses where the rules would answer ("Study can't solve this 5-way spot: it solves at most 4-way pots before the
+river").
+
+**Checked natively** (6-max 20bb, 50/30/20, CO opens to 2, BTN and BB call, Kh8d3c, with the worker's settings): quick
+solved it with the 3-player CFR, 141 iterations, 0.15% of the pot from equilibrium, "the 3-way solve pays every outcome
+in prize equity (ICM)"; Fast 219 iterations, 0.10%. The ICM row's older note, that a quick 3-way flop is played by
+rules in chips, is out of date. **[M]**
+
+**How often 4+ see a flop** in Practice's tournament sessions, natively, 2,000 hands at each stage preset (every seat's
+move drawn as Practice draws the opponents': the charts' in a chart-played session, the solve's on the stored tree with
+`pf_play`): [filled in from the run]. On the solve's tree at most 3 see a flop (2 from 7-handed:
+`test_pf_icm.py` `test_no_showdown_over_three_with_unequal_stacks`), so sessions played on a solve, stored or on demand
+(44.5), never reach a 4+ way flop.
+
+**What closing the rest would take.** A 5-way flop or turn solved in prize equity is a solver change (the 4-player
+bucketed solve is the biggest that runs before the river, and a 5-way flop is past the browser's time and memory). That
+is not feasible in W18 without patching `solver/`. It is left as an edge case. It arises only in chart-played sessions
+and Analyze imports, and it is labelled as rules on its badge.
+
+### 44.5 A tournament spot's preflop solved on demand: how long
+
+Practice's tournament preflop away from the stored spots plays and grades by the chart plus a risk premium. The fix is
+to solve the actual spot in the browser, as Study's Solver source already does (`engine/pf_icm_study.py` in the
+worker). `web/src/features/tournaments/pfIcmOnDemand.ts` holds it: refusals in words before asking, then the spot's
+solve held by the worker (stored, kept in this browser, or run to its end). Estimates from `pf_icm_study.estimate_seconds`
+(browser base 0.21 s per 1,000 node-seats an iteration; equal stacks, an ante of a big blind's share, ICM prizes):
+
+| Players | 10bb | 15bb | 20bb | 30bb | 50bb |
+|---|---|---|---|---|---|
+| 2 | under 1 s | under 1 s | under 1 s | under 1 s | under 1 s |
+| 3 | 1-2 s | 1-2 s | 1-2 s | 1-2 s | 1-2 s |
+| 4 | 4 s | 4 s | 5 s | 5 s | 11 s |
+| 5 | 13 s | 13 s | 20 s | 22 s | 21 s |
+| 6 | 15 s | 15 s | 25 s | 33 s | 76 s |
+| 7 | 30 s | 30 s | 32 s | 32 s | 22 s |
+| 8 | 22 s | 22 s | 23 s | 25 s | 39 s |
+| 9 | 37 s | 37 s | 39 s | 44 s | 66 s |
+
+None is over the worker's `BROWSER_WORK` cap. From 7 players the tree is the 7-to-9-handed one (nobody cold 4-bets or
+cold-calls a 3-bet), which is why 7 can be quicker than 6. The stored builds' native times run 2-3 times the estimate,
+since they go to 1,500 iterations. **[M]**
+
+`pf_icm_study.play` (the opponents' moves under `pf_play`) now draws from a finished solve run in this browser, as well
+as from a stored one. While a solve is still running it plays the chart's move. Test:
+`test_pf_icm_stored.py` `test_the_opponents_play_a_solve_run_here_once_it_is_finished`. **[V]**
+
+### 44.6 Rooms' posted payouts and tournament hand histories
+
+**Rooms** (`web/src/features/tournaments/roomPayouts.ts`). Each table comes from the room's public page, with its link
+and the date read. Five rooms join the four of 2026-11-17 (WSOP Online, BetMGM Poker, PlayNow), read 2026-12-14:
+
+- Crown Melbourne: the VPC 2026 terms' Annexure C, with 6-handed, 8-handed, 9-handed and Main Event schedules by
+  entrants; also the general tournament terms' approximate guide (clause 6.2.1).
+- Caesars Windsor: its March 2020 tournament prize structure.
+- RunGood Poker Series: the PLO ring event (2023 Kansas City) by entrants.
+- PokerStars Spin & Go, 888poker BLAST and partypoker SPINS Overdrive: their posted splits by multiplier.
+
+Where a posted table has a slip, it is kept as posted and the page says what's off:
+
+- Crown's 9-handed bands overlap at 1,240-9,999 entrants.
+- In Crown's Main Event table at 920-984 entrants, places 88-89 pay more than place 87.
+- Caesars' 351-400 column adds up to 100.10%.
+- PokerStars' 12,000x split adds up to 99.99%.
+
+`roomPayouts.test.ts` checks every table adds up to 100% except exactly those slips, that each schedule's bands are
+contiguous, and the lookups. Rooms looked for and left out (no standard table, or the page couldn't be read) are listed
+in the file's header. **[V]**
+
+**Hand histories** (`web/src/features/tournaments/tournamentFile.ts` `readTableFile`). A tournament hand history pasted
+into Solve's Payouts, or imported there, sets the table up from the file's last hand that reads as a tournament hand:
+
+- each seat's stack in big blinds and the ante;
+- each seat's bounty, as PokerStars ("(N in chips, $X bounty)") and Winamax ("(N, X€ bounty)") write it;
+- PKO when a bounty grows in the file ("bounty increases by");
+- the players left, bounded by the busts at the table. "X finished the tournament in Nth place" in an earlier hand
+  bounds it from above (at most the best such place, less one). The read hand's own busts bound it from below.
+
+The other tables are set to the most players there can be, and the page says to type fewer if you know. The bounties are set in the file's money, and the page says to type the payouts in the same money (the model weighs one against the other), not as percentages. What no file
+holds is said on the page: the exact players left, the other tables' stacks, the payouts (a summary file or the room's
+table gives those), and whether it's KO or PKO when no bounty grows in the file. partypoker's "Total number of players :
+5/8" is this table's seats, not the tournament's. Tests: `tournamentFile.test.ts` (a PokerStars bounty file, a
+2-hand PKO, Winamax bounties, cash and non-hand text refused) and `SolvePage.test.tsx` (the paste sets players, stacks,
+PKO, bounties and the other tables). **[V]**

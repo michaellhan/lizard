@@ -7220,3 +7220,36 @@ Workstream W11 of the second GAP_PLAN run (ACCURACY section 18.13).
   independent postflop solver would say), and the owner's call on which the preflop solver should match; if the
   library's, values solved at the preflop solve's own ranges and iterated (a project of its own); removal across seats in
   the next rebuild of lz4's grid.
+
+## 2026-12-14 — W18: tournaments (stored set's memory, a wider set, bounty model, multiway pots, rooms, hand histories)
+
+- **Memory (item 7).** `pf_icm.Prizes` prices 256 outcomes at a time (upstream's batch of 4,096 over a 12-player model
+  held 1.1 GB of temporaries): the Bubble game 1.12 GB → 332 MB. `test_pf_icm_stored.py` runs its per-spot checks in
+  child processes (`scripts/pf_icm/check_stored.py`): 0.67 GB at most, was 1.7 GB; a sample by default, every spot with
+  `PF_ICM_STORED_ALL=1`. No `solver/` change (ACCURACY 44.1).
+- **A wider stored set (items 1, 2).** 767 → 3,595 spots (`engine/pf_icm_stored.py`; keys now in
+  `engine/pf_icm_keys.py`, written by `build_stored.py index`; `pfIcmBuilt.json` as runs of indexes). Final table 3,024
+  (2-9 left, 10-50bb in 7 depths, 4 payout structures, the leader or short stack in every seat, two ladders), bounty 267
+  (PKO across the final-table grid, 19 with unequal heads, 26 mystery), satellite 117, chip EV 177, stages 10. The web
+  mirrors every set; Practice reads each seat's bounty (a Bounties row) and mystery envelopes; Study's picker and the
+  Tournaments page set them up (ACCURACY 44.2). ⟦BUILD⟧
+- **The bounty model (item 1).** `scripts/pf_icm/bounty_models.py`: the proportional model against a tournament's
+  dynamics played out (who busts whom; KO, PKO half to the head and mystery by their rules), at the bounty spots' start
+  states and re-solved (ACCURACY 44.3). ⟦BOUNTY⟧
+- **5+ way pots (item 3).** Every multiway solve a tournament reaches pays prize equity; in the browser 3-way pots on
+  every street at every speed (a quick 3-way flop checked: 141 iterations, 0.15% of the pot), 4-way flops and turns at
+  Fast and Accurate, rivers up to 5-way (Fast) and 6-way (Accurate). 5+ way flops and turns are the betting rules', in
+  chips, and say so; on a solve's tree at most 3 see a flop (ACCURACY 44.4). ⟦FLOPS⟧ Not closable without solver work.
+- **Rooms and hand histories (item 5).** `roomPayouts.ts`: Crown Melbourne (VPC 2026 schedules, general guide), Caesars
+  Windsor, RunGood Poker Series, PokerStars / 888poker / partypoker spin splits, each with its link and date (2026-12-14),
+  slips kept as posted; Payouts offer every schedule by entrants. `tournamentFile.ts`: a tournament hand history sets up
+  Solve's table (stacks, ante, each seat's bounty as PokerStars and Winamax write it, PKO when a bounty grows, players
+  left bounded by the busts at the table), and says what no file holds (ACCURACY 44.6).
+- **Practice's tournament preflop by solve (item 6), groundwork.** `web/src/features/tournaments/pfIcmOnDemand.ts`
+  (refusals in words; the spot's solve held by the worker: stored, kept in this browser, or run to its end), and
+  `pf_icm_study.play` draws the opponents' moves from a finished solve run here as well as a stored one. Browser
+  estimates 2-4 players under 12 s, 9 players 37-66 s (ACCURACY 44.5). The hook into Practice waits on W17's on-demand
+  path. ⟦HOOK⟧
+- Grades: ⟦GRADES⟧
+- Gates: ⟦GATES⟧
+- CPU: ⟦CPU⟧

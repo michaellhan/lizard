@@ -17,7 +17,7 @@
 // while one is still running).
 //
 // How long (pf_icm_study.estimate_seconds in the browser, equal stacks, an ante of a big blind's share, ICM prizes;
-// docs/ACCURACY.md 43.5): 2-4 players under 12 s, 5-6 players 13-33 s at 10-30bb (6 at 50bb 76 s), 7-9 players 22-44 s
+// docs/ACCURACY.md 44.5): 2-4 players under 12 s, 5-6 players 13-33 s at 10-30bb (6 at 50bb 76 s), 7-9 players 22-44 s
 // at 10-30bb, 9 at 50bb 66 s. The stored builds' native times run 2-3 times the estimate (they go to 1,500 iterations).
 
 import type { AdvisorState } from "@/solver/protocol";
