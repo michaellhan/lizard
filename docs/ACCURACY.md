@@ -5331,17 +5331,21 @@ and solves the spot in prize equity: every outcome paid by Malmuth-Harville ICM,
   move from hand to hand, so every hand would be its own solve), your own postflop sizes, and a spot the solve can't take
   (`tournaments/pfIcmOnDemand.ts` `icmDemandRefusal`: 2 to 9 players, no straddle, every stack 1.5 to 250bb, said before
   anything's asked). A tree past the browser's cap is refused by the worker in its own words.
-- **Analyze** (`grading.ts` `pfSolvable`). A Practice hand that kept its prizes, at a spot no stored solve is of, is
-  solved within the run's budget as Practice solves it (the same game key, so a solve Practice kept in this browser is
-  handed back, not run again). A site's tournament hand keeps no prizes, so it stays with the chart. So does a chip EV
-  Practice hand, which keeps nothing of its game.
+- **Analyze** (`grading.ts` `pfSolvable`, `chipTreeOf`). A Practice hand that kept its prizes, at a spot no stored
+  solve is of, is solved within the run's budget as Practice solves it (the same game key, so a solve Practice kept in
+  this browser is handed back, not run again). A chip EV Practice hand now keeps that it was one (`setup.chipEv`), and is
+  graded as Practice grades it: a stored chip EV spot or an on-demand solve on the tournament tree for chips, or the cash
+  grid at equal stacks it stores. Before, Analyze graded no chip EV hand by a solve: it said the hand's prizes weren't
+  kept, though FEATURE_MATRIX's chipEV row said Analyze graded the stored chip EV spots. A site's tournament hand keeps no
+  prizes, so it stays with the chart.
 - **The grade** (`pfGrade.ts` `readNode`). A finished solve run in this browser grades a tournament decision as a stored
   one does. Before, a tournament's grade took only a stored preset's node. Its badge says "run in this browser" and
   "every outcome paid in prize equity".
 
 Tests: `pfGrade.test.ts` ("solves a tournament's spot no stored solve is of in this browser, played on its tree", the
 words and refusals in "is said in words…", and a finished tournament solve grading), `grading.test.ts` ("is solved in
-prize equity in this browser where no stored solve is of it, as Practice solves it"), `pfIcmOnDemand.test.ts`, and the
+prize equity in this browser where no stored solve is of it, as Practice solves it", and "in chip EV is graded as
+Practice grades it"), `pfIcmOnDemand.test.ts`, and the
 e2e `qa.e2e.ts` 7m (3 players at 21bb, the button at 13bb, 50/30/20: solved in the browser, decisions graded by it with
 "run in this browser" and "prize equity" on the badge, no stored file fetched, the solve kept in `lizard-pf` under its
 `icm3_…` key). **[V]**
