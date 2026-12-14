@@ -118,8 +118,17 @@ def cmd_solve(a):
     if a.which == "game":
         # the game's reach is each class's mass (pf_game.PRIOR times the line's play): per combo, over the prior
         from gto.pf_game import PRIOR
-        full0 = np.clip(np.asarray(R["class_reach"]["oop"]) / PRIOR, 0.0, 1.0)[CLASS_OF]
-        full1 = np.clip(np.asarray(R["class_reach"]["ip"]) / PRIOR, 0.0, 1.0)[CLASS_OF]
+        p0 = np.clip(np.asarray(R["class_reach"]["oop"]) / PRIOR, 0.0, 1.0)
+        p1 = np.clip(np.asarray(R["class_reach"]["ip"]) / PRIOR, 0.0, 1.0)
+        # a class the line reaches with under --min-reach of its combos is left out (a solve over every combo of both
+        # players passes 2.5 GB; the library's ranges hold a few hundred): its share of the range is reported
+        for side, p in (("oop", p0), ("ip", p1)):
+            m = np.asarray(R["class_reach"][side])
+            cut = p < a.min_reach
+            print(f"{a.spot} {side}: {int((~cut & (p > 0)).sum())} classes kept, {float(m[cut].sum() / max(m.sum(), 1e-300)):.4f}"
+                  f" of the range left out (under {a.min_reach} of a class's combos)", flush=True)
+            p[cut] = 0.0
+        full0, full1 = p0[CLASS_OF], p1[CLASS_OF]
     else:
         full0, full1 = chart["full0"], chart["full1"]
     names = [fl.cards_str(f) for f in fl.representative_flops(a.flops)]
@@ -154,6 +163,7 @@ def cmd_solve(a):
             prev["entries"] = entries
             prev[label] = dict(vals, pot=pot, stack=stack, flops=len(names), which=which)
             prev["spot"] = a.spot
+            prev["min_reach"] = a.min_reach if a.which == "game" else 0.0
             json.dump(prev, f)
         os.replace(a.out + ".tmp", a.out)
 
@@ -191,7 +201,12 @@ def cmd_compare(a):
         lz4 = M.flop_model(100.0, M.load_params())
         preds["lz4"] = lz4.share((sp.t, aggr_ip, sp.aggr, sp.caller))
         aggr_side, call_side = ("ip", "oop") if aggr_ip else ("oop", "ip")
-        r = {s: np.asarray(R[sid]["class_reach"][s]) for s in ("oop", "ip")}     # class masses, as the game's
+        # the opponent's class masses as the re-solve had them (the game's, less the classes --min-reach left out)
+        from gto.pf_game import PRIOR
+        r = {}
+        for s_ in ("oop", "ip"):
+            m = np.asarray(R[sid]["class_reach"][s_])
+            r[s_] = np.where(m / PRIOR < d.get("min_reach", 0.0), 0.0, m)
         print(f"\n{sid} ({path}): {game['flops']} flops at the preflop solve's ranges, pot {game['pot']}, stack "
               f"{game['stack']}; aggressor {sp.aggr} ({aggr_side})")
         for side, inmask in ((aggr_side, sp.ina), (call_side, sp.inc)):
@@ -232,6 +247,8 @@ def main():
     s.add_argument("--flops", type=int, default=40)
     s.add_argument("--which", default="game", choices=("game", "chart"))
     s.add_argument("--lib", default="", help="the library stage: also read its stored entries of the same flops")
+    s.add_argument("--min-reach", type=float, default=0.02, help="leave out classes reached with under this share of "
+                   "their combos")
     s.add_argument("--pot", type=float, default=0.0)
     s.add_argument("--stack", type=float, default=0.0)
     s.add_argument("--out", required=True)
