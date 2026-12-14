@@ -82,32 +82,40 @@ export interface SpotRow {
   avg: number | null;
 }
 
-/** Each spot after the flop: your fold, check or call and bet or raise against the answer's, the most decisions first. A
- * spot's kinds of action that neither of you takes get no cell. */
+/** A decision the spot table reads: graded against a mix, after the flop. */
+export const isSpotDecision = (d: DecisionRecord): boolean => hasMix(d) && spotOf(d) !== null;
+
+/** A row of the spot table over its decisions (a spot's, or a spot's on one kind of board: spotBoards.ts): your fold,
+ * check or call and bet or raise against the answer's, and the EV given up per decision past the answers' noise. A kind
+ * of action that neither of you takes gets no cell. */
+export function spotRow(key: string, rs: readonly DecisionRecord[]): SpotRow {
+  const cell = (cls: Cls) => {
+    const c = cellOf(rs, cls);
+    return c && (c.k > 0 || c.gto > 0) ? c : null;
+  };
+  const evs = rs.filter((d) => d.evLossBb != null);
+  return {
+    key,
+    n: rs.length,
+    fold: cell("fold"),
+    passive: cell("passive"),
+    aggr: cell("aggr"),
+    ev: evs.length,
+    avg: evs.length ? Math.round((evs.reduce((t, d) => t + countedBb(d), 0) / evs.length) * 1000) / 1000 : null,
+  };
+}
+
+/** The most decisions first, then by name. */
+export const bySize = (a: { key: string; n: number }, b: { key: string; n: number }) => b.n - a.n || (a.key < b.key ? -1 : 1);
+
+/** Each spot after the flop (spotRow), the most decisions first. */
 export function spotTable(ds: readonly DecisionRecord[]): SpotRow[] {
   const by = new Map<string, DecisionRecord[]>();
   for (const d of ds) {
     const k = hasMix(d) ? spotOf(d) : null;
     if (k) (by.get(k) ?? by.set(k, []).get(k)!).push(d);
   }
-  const cell = (rs: readonly DecisionRecord[], cls: Cls) => {
-    const c = cellOf(rs, cls);
-    return c && (c.k > 0 || c.gto > 0) ? c : null;
-  };
-  return [...by]
-    .map(([key, rs]) => {
-      const evs = rs.filter((d) => d.evLossBb != null);
-      return {
-        key,
-        n: rs.length,
-        fold: cell(rs, "fold"),
-        passive: cell(rs, "passive"),
-        aggr: cell(rs, "aggr"),
-        ev: evs.length,
-        avg: evs.length ? Math.round((evs.reduce((t, d) => t + countedBb(d), 0) / evs.length) * 1000) / 1000 : null,
-      };
-    })
-    .sort((a, b) => b.n - a.n || (a.key < b.key ? -1 : 1));
+  return [...by].map(([key, rs]) => spotRow(key, rs)).sort(bySize);
 }
 
 /** A spot's decisions, by frequency as the table reads them. */
