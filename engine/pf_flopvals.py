@@ -230,11 +230,15 @@ class SolvedModel(G.EQRModel):
     limp_key = LIMP_KEY
 
     def __init__(self, depth: float, players: int = 6, fallback: Optional[G.EQRModel] = None,
-                 smooth: Optional[Dict[int, float]] = None):
+                 smooth: Optional[Dict[int, float]] = None, pots: Optional[Tuple[int, ...]] = None,
+                 shift: Optional[Dict[tuple, float]] = None):
         super().__init__(share_fn=self._pick)
         self.depth, self.players = float(depth), int(players)
         self.fallback = fallback
         self.smooth = smooth or {}
+        self.pots = pots            # the pot types valued from solves (None: every one); the rest the fallback's
+        self.shift = shift or {}    # (pot type, aggressor in position): share of the pot moved to the aggressor
+                                    # (measurement only: section 40's fitted level; lz5 has none)
         self.used: Dict[tuple, dict] = {}
 
     def source(self, key: tuple) -> dict:
@@ -248,7 +252,7 @@ class SolvedModel(G.EQRModel):
         if len(key) < 4:
             key = tuple(key[:2]) + ("", "")
         t, aip, A, C = int(key[0]), bool(key[1]), key[2], key[3]
-        sid, how = choose(t, aip, A, C, self.players)
+        sid, how = choose(t, aip, A, C, self.players) if self.pots is None or t in self.pots else (None, "none")
         if sid is None and t == 0:
             # a limped pot away from heads-up (the small blind's limp, the big blind's check): no spot of its own, so a
             # single-raised one with the player in position as the raiser, as lz4 plays it
@@ -266,7 +270,8 @@ class SolvedModel(G.EQRModel):
             from .pf_model import family_smooth
             a, c = family_smooth(a, lam), family_smooth(c, lam)
         self.used[key] = {"spot": sid, "how": how, "depth": dhow}
-        return np.clip(equity_matrix() + a[:, None] - c[None, :], -3.0, 4.0)
+        d = self.shift.get((t, aip), self.shift.get((t,), 0.0))
+        return np.clip(equity_matrix() + a[:, None] - c[None, :] + d, -3.0, 4.0)
 
 
 SMOOTH: Dict[int, float] = {}     # lz5: none (the 3bet spots read 1,755 flops, lz4's 184-552)
