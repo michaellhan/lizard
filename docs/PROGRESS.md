@@ -7279,7 +7279,8 @@ Workstream W11 of the second GAP_PLAN run (ACCURACY section 18.13).
 - **Memory (item 7).** `pf_icm.Prizes` prices 256 outcomes at a time (upstream's batch of 4,096 over a 12-player model
   held 1.1 GB of temporaries): the Bubble game 1.12 GB → 332 MB. `test_pf_icm_stored.py` runs its per-spot checks in
   child processes (`scripts/pf_icm/check_stored.py`): 0.67 GB at most, was 1.7 GB; a sample by default, every spot with
-  `PF_ICM_STORED_ALL=1`. No `solver/` change (ACCURACY 44.1).
+  `PF_ICM_STORED_ALL=1`. `test_pf_icm_order.py` reads the files in the same child batches (1.39 GB in one process;
+  both tests together 0.72 GB). No `solver/` change (ACCURACY 44.1).
 - **A wider stored set (items 1, 2).** 767 → 3,595 spots (`engine/pf_icm_stored.py`; keys now in
   `engine/pf_icm_keys.py`, written by `build_stored.py index`; `pfIcmBuilt.json` as runs of indexes). Final table 3,024
   (2-9 left, 10-50bb in 7 depths, 4 payout structures, the leader or short stack in every seat, two ladders), bounty 267
