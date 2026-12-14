@@ -9,7 +9,7 @@ import { describe, expect, it, vi } from "vitest";
 import { importHand, type ReplayedHand } from "@/hh/replay";
 import nodes from "@/test/fixtures/pf_nodes.json";
 import { practiceRecord } from "@/features/practice/history";
-import { gradedOn, PF_MODEL, type PfAsked } from "@/features/practice/pfGrade";
+import { gradedOn, PF_MODEL, PF_SIZES_READ, type PfAsked } from "@/features/practice/pfGrade";
 import { decide, finish, newHand, setupOf, withVillain, type PracticeHand, type TournamentOptions } from "@/features/practice/practice";
 import { ALL_PRESETS, readDraft, stageDraft } from "@/features/practice/TournamentFields";
 // (every stored tournament spot taken as built: pfIcmBuilt.test.ts holds the real list to the files)
@@ -510,6 +510,12 @@ describe("preflop by the stored solve", () => {
     expect(g.source).toBe("charts");
     expect(g.byEv).toBe(false);
     expect(g.pfWhy).toMatch(/no such move here.*raise 9bb.*raise 7\.5bb/);
+  });
+  it("reads a site's raise near the solve's size at it, and the label says so", async () => {
+    const { ask } = pair(CHART_OPENED, NODES.opened);
+    const g = await gradeDecision({ id: "x", site: "PokerStars" }, site([...OPEN, { pos: "BTN", action: "raise", to: 8 }]), "preflop", 3, ask);
+    expect(g).toMatchObject({ source: "preflop-solve", byEv: true, matched: "raise" });
+    expect(g.label).toContain(`${PF_SIZES_READ}: your raise to 8bb as 7.5bb`);
   });
   it("reads a site's hand at other stacks against the stored game nearest them, and says which", async () => {
     const even = (v: number) => Object.fromEntries(["UTG", "HJ", "CO", "BTN", "SB", "BB"].map((p) => [p, v]));

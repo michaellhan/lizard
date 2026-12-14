@@ -6,7 +6,7 @@ import nodes from "@/test/fixtures/pf_nodes.json";
 import untrained from "@/test/fixtures/pf_untrained.json";
 import { keptHand } from "./keep";
 import { adviceKey, needOf, pfKey } from "./flow";
-import { chartFreqs, gradedOn, optionsAt, pfAgain, PF_MODEL, PF_OFF_PATH, pfNodeRead, pfPlayed, pfRead, pfWords, plainReason, UNTRAINED_LOSS, UNTRAINED_SHARE, untrainedMoves, type HeldAnswer, type PfAsked } from "./pfGrade";
+import { chartFreqs, gradedOn, optionsAt, pfAgain, PF_MODEL, PF_OFF_PATH, PF_SIZE_TOL, PF_SIZES_READ, pfNodeRead, pfPlayed, pfRead, pfWords, plainReason, UNTRAINED_LOSS, UNTRAINED_SHARE, untrainedMoves, type HeldAnswer, type PfAsked } from "./pfGrade";
 import { dealNext, decide, following, gradeMix, newHand, optionsOf, pfBlocked, pfRunsHere, PF_SOLVE_FIRST, pfSolvable, pfState, rangeAt, setupOf, simOf, stateFor, studyOf, withVillain, type PracticeHand } from "./practice";
 import { reviewed } from "./review";
 import { afterDecision, freshSession, toRecord } from "./session";
@@ -641,6 +641,60 @@ describe("beside the charts", () => {
     const again = await askAgain(old, async () => ({ solve: async () => asked(NODES.opened) }));
     expect(again.basis?.chart).toBeUndefined();
     expect(retried(old, again, 2, 5).grade.verdict).toBe("Mistake");
+  });
+});
+
+describe("a site's raise near the solve's size", () => {
+  // SB with AKo facing UTG's 2.5bb open and BTN's 3bet to 8bb, where the solve's 3bet is 7.5bb (6.7% off); and BTN's own
+  // raises over the open, to 8bb (6.7% off the solve's 7.5bb) and to 9bb (20% off)
+  const at = (h: PracticeHand) => ({ hero: h.hero, hole: h.hands[h.hero]!.join(""), sim: simOf(h), table: setupOf(h) });
+  const moved = (want: number, over: Partial<AdvisorResponse> = {}): SolveResult =>
+    asked({ ...NODES.other, notes: [`BTN's raise to ${want}bb is played as the solve's size, 7.5bb`], ...over });
+  const sb = (to: number) => spot("SB", ["Ah", "Kd"], [...OPEN, { pos: "BTN", action: "raise", to }]);
+  const CALL: Move = { pos: "SB", action: "call" };
+
+  it("is measured, a tenth of the solve's size or so", () => {
+    expect(PF_SIZE_TOL).toBeGreaterThan(0);
+    expect(PF_SIZE_TOL).toBeLessThanOrEqual(0.2);
+  });
+  it("reads a line raised near the solve's size at it, and the label says which raise and how far", () => {
+    const r = pfPlayed(at(sb(8)), CALL, moved(8));
+    if ("why" in r) throw new Error(r.why);
+    expect(r.provenance.source).toBe("preflop-solve");
+    expect(r.provenance.approximateLabel).toContain(PF_MODEL);
+    expect(r.provenance.approximateLabel).toContain(`${PF_SIZES_READ}: BTN's raise to 8bb as 7.5bb`);
+    expect(words(r.provenance)).toContain("docs/ACCURACY.md section 41.5");
+    const cell = NODES.other.grid!.cells.AKo!;
+    expect(optionsOf(r.data).map((a) => a.ev_bb)).toEqual(cell.ev);
+  });
+  it("leaves a line raised farther off to the chart, and says how far is read", () => {
+    const r = pfPlayed(at(sb(9)), CALL, moved(9));
+    expect(r).toHaveProperty("why");
+    expect((r as { why: string }).why).toMatch(/left the solve's sizes: BTN's raise to 9bb is played as the solve's size, 7.5bb, past the \d+% a raise is read within/);
+  });
+  it("never reads one at the table: Practice plays the solve's own sizes", () => {
+    expect(pfRead(sb(8), { ...CHART_OPENED, pot_bb: 12 }, moved(8))).toHaveProperty("why");
+  });
+  it("still checks the chips, as far off as the sizes are", () => {
+    // (the pot 12bb here and 11.5bb on the tree: within 6.7% of it; 15bb on the tree isn't)
+    expect(pfPlayed(at(sb(8)), CALL, moved(8, { pot_bb: 15 }))).toMatchObject({ why: expect.stringMatching(/The chips in aren't the solve's/) });
+    expect(pfPlayed(at(sb(8)), CALL, moved(8, { to_call_bb: 9 }))).toMatchObject({ why: expect.stringMatching(/The chips in/) });
+    // and with no size moved, to the chip
+    expect(pfPlayed(at(btn()), { pos: "BTN", action: "call" }, asked({ ...NODES.opened, pot_bb: 4.2 }))).toMatchObject({ why: expect.stringMatching(/The chips in/) });
+  });
+  it("reads your own raise near the solve's at its size, and one farther off by the chart", () => {
+    const r = pfPlayed(at(btn()), { pos: "BTN", action: "raise", to: 8 }, asked(NODES.opened));
+    if ("why" in r) throw new Error(r.why);
+    expect(r.provenance.approximateLabel).toContain(`${PF_SIZES_READ}: your raise to 8bb as 7.5bb`);
+    expect(optionsOf(r.data).map((a) => [a.action, a.amount_bb])).toEqual([["raise", 7.5], ["call", undefined], ["fold", undefined]]);
+    expect(pfPlayed(at(btn()), { pos: "BTN", action: "raise", to: 9 }, asked(NODES.opened))).toMatchObject({ why: expect.stringMatching(/no such move here: you played raise 9bb.*past the \d+%/) });
+    // (at the solve's size it says nothing of sizes)
+    const same = pfPlayed(at(btn()), { pos: "BTN", action: "raise", to: 7.5 }, asked(NODES.opened));
+    if ("why" in same) throw new Error(same.why);
+    expect(same.provenance.approximateLabel).toBe(PF_MODEL);
+  });
+  it("won't take an all-in for a raise, however near", () => {
+    expect(pfPlayed(at(btn()), { pos: "BTN", action: "all-in", to: 7.6 }, asked(NODES.opened))).toHaveProperty("why");
   });
 });
 
