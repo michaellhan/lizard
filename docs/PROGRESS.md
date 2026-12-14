@@ -7292,17 +7292,26 @@ Workstream W11 of the second GAP_PLAN run (ACCURACY section 18.13).
 - **5+ way pots (item 3).** Every multiway solve a tournament reaches pays prize equity; in the browser 3-way pots on
   every street at every speed (a quick 3-way flop checked: 141 iterations, 0.15% of the pot), 4-way flops and turns at
   Fast and Accurate, rivers up to 5-way (Fast) and 6-way (Accurate). 5+ way flops and turns are the betting rules', in
-  chips, and say so; on a solve's tree at most 3 see a flop (ACCURACY 44.4). ⟦FLOPS⟧ Not closable without solver work.
+  chips, and say so; on a solve's tree at most 3 see a flop (ACCURACY 44.4). Measured over 20,000 chart-played Practice hands at the 10 stage
+  presets: 85 flops of 4+ with betting after (0.43%), 30 of them 5+ way (0.15%; 1.35% at the 8-handed Bubble), none on
+  the solve's tree. Not closable without solver work, and now rarer still, as the on-demand solve covers the spots off
+  the stored set.
 - **Rooms and hand histories (item 5).** `roomPayouts.ts`: Crown Melbourne (VPC 2026 schedules, general guide), Caesars
   Windsor, RunGood Poker Series, PokerStars / 888poker / partypoker spin splits, each with its link and date (2026-12-14),
   slips kept as posted; Payouts offer every schedule by entrants. `tournamentFile.ts`: a tournament hand history sets up
   Solve's table (stacks, ante, each seat's bounty as PokerStars and Winamax write it, PKO when a bounty grows, players
   left bounded by the busts at the table), and says what no file holds (ACCURACY 44.6).
-- **Practice's tournament preflop by solve (item 6), groundwork.** `web/src/features/tournaments/pfIcmOnDemand.ts`
-  (refusals in words; the spot's solve held by the worker: stored, kept in this browser, or run to its end), and
-  `pf_icm_study.play` draws the opponents' moves from a finished solve run here as well as a stored one. Browser
-  estimates 2-4 players under 12 s, 9 players 37-66 s (ACCURACY 44.5). The hook into Practice waits on W17's on-demand
-  path. ⟦HOOK⟧
+- **Practice's tournament preflop by solve (item 6), on W17's path.** A tournament session whose hands restart from
+  its stacks, at a spot no stored solve is of, with its box ticked, is solved in the browser in prize equity (or for
+  chips on the tournament tree, `chipTree`) by `engine/pf_icm_study.py` through `grading/pfDemand.ts`, kept in
+  `lizard-pf`; the charts with the risk premium play and grade until it's done, then the preflop is graded by its EVs,
+  your options are its own and the opponents' moves are drawn from it (`pf_icm_study.play` now draws from a finished
+  solve run here). Analyze solves a kept Practice hand's spot the same way, and now grades chip EV hands at all
+  (`setup.chipEv`; FEATURE_MATRIX's chipEV row had said it did). `pfIcmOnDemand.ts` keeps only the refusals in words
+  (2-9 players, no straddle, stacks 1.5-250bb). Browser estimates: 2-4 players 1-11 s at 10-50bb, 5-9 players 13-76 s,
+  2-3 minutes at 100bb (ACCURACY 44.5). Tests in `pfGrade.test.ts`, `grading.test.ts`, e2e `qa.e2e.ts` 7m (real
+  worker: 3 players, 21bb, solved, graded "run in this browser", kept). Not offered: tournaments played out (every
+  hand's stacks a new solve).
 - Grades: ⟦GRADES⟧
 - Gates: ⟦GATES⟧
 - CPU: ⟦CPU⟧
