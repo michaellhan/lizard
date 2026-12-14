@@ -8,14 +8,14 @@ import { recordOf, seeded, type Move, type Sim, type Street } from "@/poker/tabl
 import type { AdvisorState } from "@/solver/protocol";
 import type { PlayRequest, SolveMode, SolveResult } from "@/solver/types";
 import { liveMove, type OppMove } from "./live";
-import { adviceState, charting, needsIndex, pfState, phaseOf, setupOf, simOf, stateFor, villainMove, type PracticeHand } from "./practice";
+import { adviceState, charting, needsIndex, pfRunsHere, pfState, phaseOf, setupOf, simOf, stateFor, villainMove, type PracticeHand } from "./practice";
 
 export type Need =
   | { kind: "deal"; street: Street }
   | { kind: "over" }
   | { kind: "index" }
   /** `pf`: your preflop in a session graded by the preflop solve, the solve's node to ask once the chart has answered */
-  | { kind: "you" | "opp"; key: string; state: AdvisorState; play?: PlayRequest; pf?: AdvisorState; street: Street }
+  | { kind: "you" | "opp"; key: string; state: AdvisorState; play?: PlayRequest; pf?: AdvisorState; pfRun?: true; street: Street }
   | { kind: "chart"; key: string; ck: string; state: AdvisorState; street: "preflop" };
 
 /** The charts asked for so far, by `chartKey`: null where a node's can't be drawn from, so its seats are asked one by one. */
@@ -36,7 +36,8 @@ export function needOf(h: PracticeHand, mode: SolveMode, sim: Sim = simOf(h), ch
   if (ph.kind === "deal" || ph.kind === "over") return ph;
   if (ph.kind === "hero") {
     const state = adviceState(h, sim);
-    if (h.pfSolve && ph.street === "preflop") return { kind: "you", key: pfKey(mode, state), state, pf: pfState(h), street: ph.street };
+    // (`pfRun`: no stored solve is of the game, so it's solved in this browser: room.ts askPf)
+    if (h.pfSolve && ph.street === "preflop") return { kind: "you", key: pfKey(mode, state), state, pf: pfState(h), ...(pfRunsHere(h) ? { pfRun: true as const } : {}), street: ph.street };
     return { kind: "you", key: adviceKey(mode, state), state, street: ph.street };
   }
   // (a run-out after your fold: from the seat's own view, as the classic page asks it; in exploit practice after the flop,

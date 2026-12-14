@@ -289,7 +289,7 @@ describe("Study's preflop Solver source", () => {
     pf.hold = null;
     go();
     // the node from the solve, labelled as such, once it's done
-    await waitFor(() => expect(screen.getByText(/^Preflop solve \(class-level model\) · 2\.00 mbb\/hand/)).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText(/^Preflop solve \(class-level model\) · run in this browser · 2\.00 mbb\/hand/)).toBeInTheDocument());
     await waitFor(() => expect(screen.queryByRole("status", { name: "Preflop solve" })).toBeNull());
     expect(screen.getByLabelText("About the preflop solve")).not.toHaveTextContent("Not finished");
     // the solve's EVs: the EV view is offered

@@ -32,7 +32,8 @@ import { AheadLine, AskAhead, Carried, DecisionView, FallbackMoves, fmt, HandLin
 import { gradedOn, optionsAt } from "./pfGrade";
 import { aheadOption, isNextKey, optionFromKey, shownOrder } from "./keys";
 import { KeysHelp } from "./KeysHelp";
-import { boardShown, gameLabel, mixOf, othersPlay, modelled, pfByDefault, phaseOf, playsOn, potLabel, rangeAt, runKind, seeking, simOf } from "./practice";
+import { boardShown, gameLabel, mixOf, othersPlay, modelled, pfByDefault, pfSolvable, phaseOf, playsOn, potLabel, rangeAt, runKind, seeking, simOf } from "./practice";
+import type { PfDemandStatus } from "@/grading/pfDemand";
 import { keptNote, PACE, Room, type RoomSnapshot } from "./room";
 import { FIRST_OPTS, keyOf, setupKey } from "./session";
 import { readSetupLink, SETUP_PARAMS, setupLinkKey } from "./setupLink";
@@ -408,6 +409,7 @@ function FullHands({ pace, pause, guard, active }: { pace: number; pause?: numbe
           {keptNote(snap.keptRead)}
         </p>
       )}
+      {snap.pfSolve && session.opts.pfSolve && pfSolvable(session.players, session.stack, session.opts) && <PfSolveLine s={snap.pfSolve} />}
 
       {/* (while a link is being asked about, a key answers that, not the table) */}
       <div ref={tableRef} className="scroll-mt-14">
@@ -719,5 +721,23 @@ function OneTable({ room, snap, active, side }: { room: Room; snap: RoomSnapshot
         />
       </aside>
     </div>
+  );
+}
+
+const aboutMin = (secs: number) => (secs < 90 ? `${Math.max(5, Math.round(secs / 5) * 5)} s` : `${Math.round(secs / 60)} min`);
+
+/** Where the session's preflop solve run in this browser stands (room.ts `pfSolve`, grading/pfDemand.ts): what grades
+ * your preflop until it's done, and why where it can't be. */
+function PfSolveLine({ s }: { s: PfDemandStatus }) {
+  const said =
+    s.state === "solving"
+      ? `Solving this game\u2019s preflop in this browser for the grade (${s.label}): ${Math.round(s.fraction * 100)}%, ${aboutMin(s.secs)} in${s.estimate > 0 ? ` of about ${aboutMin(s.estimate)}` : ""}. Until it\u2019s done your preflop is graded by the charts; it\u2019s kept in this browser for next time.`
+      : s.state === "ready"
+        ? `This game\u2019s preflop is solved in this browser (${s.label}): your preflop decisions are graded by it, by EV, where it holds the spot. The class-level model, not a full solve.`
+        : `This game\u2019s preflop wasn\u2019t solved${s.why ? `: ${s.why}` : ""}. Your preflop is graded by the charts.`;
+  return (
+    <p role="status" aria-label="Preflop solve" className="text-xs text-muted">
+      {said}
+    </p>
   );
 }

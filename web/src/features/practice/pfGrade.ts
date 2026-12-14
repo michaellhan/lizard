@@ -30,17 +30,37 @@ import type { GradeCell } from "@/features/history/history";
 import { shareText } from "@/features/history/progress";
 import { optionsOf, setupOf, simOf, type Decision, type PracticeHand } from "./practice";
 
-/** What the worker answered at the node, or why it didn't. */
-export type PfAsked = SolveResult | { failed: string };
+/** What the worker answered at the node, or why it didn't: `failed`, the request failed; `unsolved`, the game has no
+ * finished solve to read (grading/pfDemand.ts: not solved yet, past the time budget, too big for a browser), in words. */
+export type PfAsked = SolveResult | { failed: string } | { unsolved: string };
 /** The chart's answer at your spot, and the solve's where the hand is graded by it. */
 export type HeldAnswer = SolveResult & { pf?: PfAsked };
 
 /** What every grade from the solve is labelled with: it's no full solve, and it's said at the table and at a retry alike. */
 export const PF_MODEL = "equilibrium of a simplified class-level preflop game, not a full solve";
+/** ...and a grade of a class the solve's range doesn't hold at the node (engine/offrange.py `off_range`), besides. */
+export const PF_OFF_PATH = "off the solve's path: it folds your hand's class before here, so these are that class's own EVs against the solve's play, its best response after (docs/ACCURACY.md section 41)";
 
 /** the size the engine calls one (pf_study.Solve.walk), and a chip's width in the pot */
 const SIZE_EPS = 0.051;
 const CHIP_EPS = 0.011;
+
+/** How far a site's raise may be from the solve's size, as a share of the solve's, and still be read at it: the line's
+ * raises before your decision (the worker's walk plays each at the solve's size and says so) and your own raise. Only a
+ * site's hand (`pfPlayed`): Practice's table plays the solve's own sizes. Set where reading a line at the solve's sizes
+ * grades a decision as reading it at its own does, near enough: scripts/pf/size_tolerance.py, docs/ACCURACY.md
+ * section 41.5. */
+export const PF_SIZE_TOL = 0.1;
+
+/** A raise of the line read at the solve's size: whose, the hand's size and the solve's, in bb. */
+type Moved = { who: string; want: number; to: number };
+const MOVED = /^(.+)'s raise to ([\d.]+)bb is played as the solve's size, ([\d.]+)bb$/;
+const offBy = (m: Moved) => Math.abs(m.want / m.to - 1);
+const short = (x: number) => String(Math.round(x * 100) / 100);
+/** The words a grade read at the solve's sizes carries in its label. */
+export const PF_SIZES_READ = "read at the solve's raise sizes";
+const sizesRead = (moved: readonly Moved[]) =>
+  `${PF_SIZES_READ}: ${moved.map((m) => `${m.who === "you" ? "your" : `${m.who}'s`} raise to ${short(m.want)}bb as ${short(m.to)}bb`).join(", ")}, each within ${Math.round(PF_SIZE_TOL * 100)}% of it (docs/ACCURACY.md section 41.5)`;
 
 const chart = (why: string) => ({ why });
 const sizes = (xs: readonly { action: string; to?: number | null }[]) => xs.map((x) => (typeof x.to === "number" ? `${x.action} ${x.to}bb` : x.action)).join(", ");
@@ -53,7 +73,12 @@ export function plainReason(text: string): string {
   return (m ? m[1]! : last).replace(/[.\s]+$/, "");
 }
 
-type NodeRead = { node: AdvisorResponse; provenance: Provenance; f: number[]; ev: number[] } | { why: string };
+type NodeRead = { node: AdvisorResponse; provenance: Provenance; f: number[]; ev: number[]; offPath?: true; moved: Moved[] } | { why: string };
+
+/** A class's EVs where the solve's range doesn't hold it (engine/offrange.py): the class, one per move in the node's
+ * order, its best response as its frequencies; or why there are none. */
+type OffRange = { cls?: unknown; f?: unknown; ev?: unknown; none?: unknown };
+const numbers = (x: unknown, n: number): x is number[] => Array.isArray(x) && x.length === n && x.every((v) => typeof v === "number" && Number.isFinite(v));
 
 /** A move the solve's range all but never makes at a node it plays (under this share of the range)... */
 export const UNTRAINED_SHARE = 0.005;
@@ -95,26 +120,47 @@ function untrainedWhy(moves: ReturnType<typeof untrainedMoves>): string {
     : `The solve never plays ${list} here, so its EV for it is untrained: it has even ${m.top} losing ${bb(-m.ev, 1)}bb by it.`;
 }
 
-/** The solve's answer for this class at the node asked, or why there's none to grade by. Nothing here reads the table. */
-function readNode(asked: PfAsked | undefined, seat: string, hole: string): NodeRead {
+/** The solve's answer for this class at the node asked, or why there's none to grade by. Nothing here reads the table.
+ * `tol`: how far a raise on the line may be from the solve's size and still be read at it (PF_SIZE_TOL; none but a
+ * site's hand's). */
+function readNode(asked: PfAsked | undefined, seat: string, hole: string, tol = 0): NodeRead {
   if (!asked) return chart("The preflop solve wasn't asked here.");
   if ("failed" in asked) return chart(`The preflop solve couldn't be read: ${plainReason(asked.failed)}.`);
+  if ("unsolved" in asked) return chart(asked.unsolved);
   const { data: node, provenance } = asked;
   if (node.error) return chart(`The solve's tree doesn't hold this line: ${node.error}`);
+  if (node.study === "pf_none" && typeof node.reason === "string") return chart(`The preflop solve can't take this game: ${node.reason}.`);
   if (node.study !== "node" || provenance.source !== "preflop-solve") return chart("The preflop solve has no decision here.");
+  // (a game solved in this browser reads as a stored one once finished: grading/pfDemand.ts; a tournament's only where
+  // its preset is stored, as Practice sends it)
   const st = node.pf_solve as { stored?: unknown; done?: unknown } | undefined;
-  if (st?.stored !== true || st.done !== true) return chart("The answer wasn't the stored preflop solve.");
+  if (st?.done !== true) return chart(st?.stored === true ? "The answer wasn't the stored preflop solve." : "The preflop solve of this game hasn't finished, so its numbers can still move.");
+  if (st.stored !== true && provenance.tournament) return chart("The answer wasn't the stored preflop solve.");
   if (node.actor !== seat) return chart("The solve's tree has another seat to act here.");
-  const moved = node.notes?.find((n) => n.includes("played as the solve's size"));
-  if (moved) return chart(`The line has left the solve's sizes: ${moved}.`);
+  const notes = (node.notes ?? []).filter((n) => n.includes("played as the solve's size"));
+  const moved = notes.map((n): Moved | null => {
+    const x = MOVED.exec(n);
+    return x ? { who: x[1]!, want: Number(x[2]), to: Number(x[3]) } : null;
+  });
+  const far = notes.find((_, i) => !moved[i] || !(moved[i]!.to > 0) || offBy(moved[i]!) > tol + 1e-9);
+  if (far) return chart(`The line has left the solve's sizes: ${far}${tol > 0 ? `, past the ${Math.round(tol * 100)}% a raise is read within` : ""}.`);
   if (node.rough) return chart("This is a line the solve rarely plays, so its EVs here are rough.");
   const untrained = untrainedMoves(node);
   if (untrained.length) return chart(untrainedWhy(untrained));
-  const cell = node.grid?.cells[classOf(hole)];
-  if (!cell) return chart(`The solve has folded ${classOf(hole)} from this seat by here, so it holds no EV for it.`);
+  const cls = classOf(hole);
+  const cell = node.grid?.cells[cls];
+  if (!cell) {
+    // (the class's own EVs off the solve's path, where the worker could work them out: engine/offrange.py)
+    const off = (node.off_range ?? null) as OffRange | null;
+    const n = node.grid?.actions?.length ?? -1;
+    if (off && off.cls === cls && off.none === undefined && numbers(off.f, n) && numbers(off.ev, n))
+      return { node, provenance: { ...provenance, approximate: true, approximateLabel: `${PF_MODEL}; ${PF_OFF_PATH}` }, f: off.f, ev: off.ev, offPath: true, moved: moved as Moved[] };
+    const why = off && off.cls === cls && typeof off.none === "string" ? `, and its EVs for it here can't be read: ${off.none}` : ", so it holds no EV for it";
+    return chart(`The solve has folded ${cls} from this seat by here${why}.`);
+  }
   const { f, ev } = cell;
   if (!ev || ev.some((x) => typeof x !== "number")) return chart("The solve holds no EV for your hand's class here.");
-  return { node, provenance: { ...provenance, approximate: true, approximateLabel: PF_MODEL }, f, ev };
+  return { node, provenance: { ...provenance, approximate: true, approximateLabel: PF_MODEL }, f, ev, moved: moved as Moved[] };
 }
 
 /** Each of your options' place among the node's actions: null unless they're the same options, kind and size, both ways
@@ -187,11 +233,17 @@ export interface PfSpot {
 
 /** The chips in aren't the tree's, in words; null where they are. An all-in with no size is walked onto the tree's raise
  * with no note: the chips are what tell. A tournament's tree plays a jam no one still in can call to the deepest of them
- * (`uncalled_bb`, off the table's pot), and a call for more than you have is your all-in, on the table as on the tree. */
-function chipsOff({ sim, hero, table }: PfSpot, node: AdvisorResponse): string | null {
-  const toCall = Math.min((sim.cur?.curBet ?? 0) - (sim.cur?.bets[hero] ?? 0), behind(table, sim, hero));
+ * (`uncalled_bb`, off the table's pot), and a call for more than you have is your all-in, on the table as on the tree.
+ * `dev`: where the line's raises were read at the solve's sizes, the farthest off (a share of the solve's): each level of
+ * chips in the pot, and the bet you face and your own, is then that far from the tree's at most, besides a size the walk
+ * calls the same (SIZE_EPS), and the chips are checked that far. */
+function chipsOff({ sim, hero, table }: PfSpot, node: AdvisorResponse, dev = 0): string | null {
+  const cur = sim.cur?.curBet ?? 0, mine = sim.cur?.bets[hero] ?? 0;
+  const toCall = Math.min(cur - mine, behind(table, sim, hero));
   const pot = sim.pot - (typeof node.uncalled_bb === "number" ? node.uncalled_bb : 0);
-  if (Math.abs((node.pot_bb ?? NaN) - pot) <= CHIP_EPS && Math.abs((node.to_call_bb ?? NaN) - toCall) <= CHIP_EPS) return null;
+  const potEps = dev > 0 ? dev * Math.max(pot, node.pot_bb ?? 0) + SIZE_EPS * table.players : CHIP_EPS;
+  const callEps = dev > 0 ? dev * (cur + mine) * (1 + dev) + 2 * SIZE_EPS : CHIP_EPS;
+  if (Math.abs((node.pot_bb ?? NaN) - pot) <= potEps && Math.abs((node.to_call_bb ?? NaN) - toCall) <= callEps) return null;
   return `The chips in aren't the solve's: the pot is ${sim.pot}bb here and ${node.pot_bb}bb on its tree.`;
 }
 
@@ -228,18 +280,31 @@ export function pfRead(h: PracticeHand, res: AdvisorResponse, asked: PfAsked | u
 }
 
 /** A site's hand: no buttons were offered, so there are no options to line up, and what the solve can say of it is the move
- * made. It reads where the node is this spot and holds that move, a raise at its own size: an EV of a raise to 12bb isn't one
- * of a raise to 11bb. So here, unlike the table, the size you raised to can leave a decision with the chart. `res`: the
- * charts' answer at the spot, whose frequencies are set beside the solve's (chartFreqs). */
+ * made. It reads where the node is this spot and holds that move. A site's raises are seldom the solve's sizes (a 2.2bb
+ * open, an 11bb 3bet where the solve's is 10bb), so a raise within PF_SIZE_TOL of the solve's, on the line or yours, is
+ * read at the solve's size and the label says so (PF_SIZES_READ); one farther off leaves the decision with the chart: an
+ * EV of a raise to 12bb isn't one of a raise to 8bb. `res`: the charts' answer at the spot, whose frequencies are set
+ * beside the solve's (chartFreqs). */
 export function pfPlayed(spot: PfSpot, m: Move, asked: PfAsked | undefined, res?: AdvisorResponse): PfRead {
-  const read = readNode(asked, spot.hero, spot.hole);
+  const read = readNode(asked, spot.hero, spot.hole, PF_SIZE_TOL);
   if ("why" in read) return read;
   const { node } = read;
-  const off = chipsOff(spot, node);
+  const off = chipsOff(spot, node, Math.max(0, ...read.moved.map(offBy)));
   if (off) return chart(off);
   const actions = node.actions ?? [];
-  if (!lineUp([m], actions.filter((a) => a.action === m.action))) return chart(`The solve has no such move here: you played ${sizes([m])}, and it has ${sizes(actions.map((a) => ({ action: a.action, to: a.amount_bb })))}.`);
-  return { data: asOptions(read, actions, actions.map((_, i) => i), chartFreqs(res, actions)), provenance: read.provenance };
+  const same = actions.filter((a) => a.action === m.action);
+  const its = () => sizes(actions.map((a) => ({ action: a.action, to: a.amount_bb })));
+  let moved = read.moved;
+  if (!lineUp([m], same)) {
+    // (your raise near the solve's one raise: read at its size, as the line's are)
+    const near = m.action === "raise" && same.length === 1 && typeof m.to === "number" && typeof same[0]!.amount_bb === "number" && same[0]!.amount_bb > 0 ? { who: "you", want: m.to, to: same[0]!.amount_bb } : null;
+    // (worded apart from the refusals kept before the tolerance, which a run asks again: grading.ts answeredIds)
+    if (!near) return chart(`The solve has no move of that kind here: you played ${sizes([m])}, and it has ${its()}.`);
+    if (offBy(near) > PF_SIZE_TOL + 1e-9) return chart(`The solve has no such move here: you played ${sizes([m])}, and it has ${its()}, past the ${Math.round(PF_SIZE_TOL * 100)}% a raise is read within.`);
+    moved = [...moved, near];
+  }
+  const provenance = moved.length ? { ...read.provenance, approximateLabel: `${read.provenance.approximateLabel ?? PF_MODEL}; ${sizesRead(moved)}` } : read.provenance;
+  return { data: asOptions(read, actions, actions.map((_, i) => i), chartFreqs(res, actions)), provenance };
 }
 
 /** A drill's spot (PreflopDrill): its options are the node's own, so all there is to read is the node and your class.

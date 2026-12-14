@@ -1,11 +1,14 @@
 // Your play at each node against the answer's (nodes.ts), as GTO Wizard's reports lay it out: preflop, your frequencies by
 // seat, the charts' and the preflop solve's in tables of their own; after the flop, each spot's fold, check or call and bet
-// or raise. A cell opens its decisions, your misses worst first. Every table says what answered it.
+// or raise, and, when chosen, each spot by board (spotBoards.ts: the flop's texture, the turn card, the river card). A cell
+// opens its decisions, your misses worst first. Every table says what answered it.
 import { Fragment, useMemo, useState } from "react";
 import type { DecisionRecord, HandRecord } from "@/data/db";
+import { TEXTURE_GROUPS, type TextureKey } from "@/features/practice/texture";
 import { DecisionList } from "./DecisionTables";
-import { cellDecisions, MIN_MARK, pfCellTest, seatGrid, spotCellTest, spotTable, type Cell, type GridRow } from "./nodes";
-import { MIN_READ } from "./report";
+import { cellDecisions, MIN_MARK, pfCellTest, seatGrid, spotCellTest, spotTable, type Cell, type GridRow, type SpotRow } from "./nodes";
+import { CLS_WORDS, MIN_READ } from "./report";
+import { splitClasses, splitSpots, splitTest, SPLIT_ORDER, SPLITS, type BoardSplit } from "./spotBoards";
 
 const pct = (x: number) => `${Math.round(x * 100)}%`;
 const MARK = { over: "▲", under: "▼" } as const;
@@ -75,6 +78,150 @@ function SeatGrid({ title, label, solve, grid, open, onOpen }: { title: string; 
   );
 }
 
+const SELECT = "rounded border border-border bg-surface-2 px-1 py-0.5";
+const nDecisions = (n: number) => `${n.toLocaleString()} ${n === 1 ? "decision" : "decisions"}`;
+/** What a split reads, in words, and the spots it leaves unsplit. */
+const SPLIT_WORDS: Record<BoardSplit, { what: string; not: string | null }> = {
+  flop: { what: "each spot after the flop, then its decisions by their flop's", not: null },
+  turn: { what: "each turn and river spot, then its decisions by what the turn card did to the flop", not: "Flop spots come before the turn card, so they aren't here." },
+  river: { what: "each river spot, then its decisions by what the river card did to the turn's board", not: "Flop and turn spots come before the river card, so they aren't here." },
+};
+
+/** A spot table's row: its count, its three cells (each opening its decisions) and the EV given up per decision. */
+function SpotCells({ r, what, id, open, onOpen }: { r: SpotRow; what: string; id: string; open: string | null; onOpen: (id: string | null) => void }) {
+  return (
+    <>
+      <td className="pr-3 text-right tabular-nums">{r.n.toLocaleString()}</td>
+      {(["fold", "passive", "aggr"] as const).map((cls) => (
+        <td key={cls} className="pr-2">
+          <CellButton c={r[cls]} what={`${what}, ${CLS_WORDS[cls]}`} id={`${id}|${cls}`} open={open} onOpen={onOpen} />
+        </td>
+      ))}
+      <td className="pr-2 text-right tabular-nums">{r.avg == null ? "—" : `${r.avg}bb (${r.ev.toLocaleString()} by EV)`}</td>
+    </>
+  );
+}
+
+function SpotHead({ first }: { first: string }) {
+  return (
+    <thead className="text-xs text-muted">
+      <tr>
+        <th scope="col" className="pr-3 font-normal">{first}</th>
+        <th scope="col" className="pr-3 text-right font-normal">Decisions</th>
+        <th scope="col" className="pr-2 font-normal">Fold</th>
+        <th scope="col" className="pr-2 font-normal">Check or call</th>
+        <th scope="col" className="pr-2 font-normal">Bet or raise</th>
+        <th scope="col" className="pr-2 text-right font-normal">EV given up per decision</th>
+      </tr>
+    </thead>
+  );
+}
+
+/** After the flop, each spot against what answered it; split by board when chosen (worked out only then). */
+function SpotTable({ ds, byId, spots, open, onOpen }: { ds: readonly DecisionRecord[]; byId: ReadonlyMap<string, HandRecord>; spots: SpotRow[]; open: string | null; onOpen: (o: Open | null) => void }) {
+  const [by, setBy] = useState<BoardSplit | null>(null);
+  const [group, setGroup] = useState<TextureKey>("hi");
+  const split = useMemo(() => (by ? splitSpots(ds, byId, by, group) : null), [ds, byId, by, group]);
+  // (a split row's open decisions close with the split that drew them)
+  const close = () => open?.startsWith("split|") && onOpen(null);
+  const spotPick = (key: string) => (id: string | null) => onOpen(id ? { id, title: key, test: spotCellTest(key) } : null);
+  const classes = by ? splitClasses(by, group) : [];
+  const groupLabel = TEXTURE_GROUPS.find((g) => g.key === group)!.label;
+  const splitName = by === "flop" ? `the flop's ${groupLabel.toLowerCase()}` : by ? `the ${SPLITS[by].label.toLowerCase()}` : "";
+  return (
+    <div className="space-y-1">
+      <h4 className="font-medium">After the flop, each spot against what answered it</h4>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <label className="flex items-center gap-1">
+          <span className="text-muted">Split by board</span>
+          <select aria-label="Split by board" value={by ?? ""} onChange={(e) => (setBy((e.target.value || null) as BoardSplit | null), close())} className={SELECT}>
+            <option value="">None</option>
+            {SPLIT_ORDER.map((b) => (
+              <option key={b} value={b}>
+                {SPLITS[b].label}
+              </option>
+            ))}
+          </select>
+        </label>
+        {by === "flop" && (
+          <label className="flex items-center gap-1">
+            <span className="text-muted">Texture</span>
+            <select aria-label="Flop texture by" value={group} onChange={(e) => (setGroup(e.target.value as TextureKey), close())} className={SELECT}>
+              {TEXTURE_GROUPS.map((g) => (
+                <option key={g.key} value={g.key}>
+                  {g.label}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+      </div>
+      {by && (
+        <p role="note" aria-label="What the split reads" className="text-xs text-muted">
+          Split by {splitName}: {SPLIT_WORDS[by].what}
+          {by === "flop" ? ` ${groupLabel.toLowerCase()}` : ", each card in the first of these that holds"}. {classes.map((c) => `${c.label}: ${c.means}`).join("; ")}. The
+          spot&apos;s own row, in bold, is all of its decisions; each row under it is its decisions on that board, against what answered them, as the spot&apos;s are.
+          {SPLIT_WORDS[by].not ? ` ${SPLIT_WORDS[by].not}` : ""}
+        </p>
+      )}
+      {!split ? (
+        <div className="relative scroll-x">
+          <table aria-label="After the flop, each spot" className="min-w-full text-left">
+            <SpotHead first="Spot" />
+            <tbody>
+              {spots.map((r) => (
+                <tr key={r.key} aria-label={r.key} className="border-t border-border">
+                  <th scope="row" className="pr-3 font-normal">
+                    {r.key}
+                  </th>
+                  <SpotCells r={r} what={r.key} id={`spot|${r.key}`} open={open} onOpen={spotPick(r.key)} />
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : split.spots.length === 0 ? (
+        <p className="text-muted">No {split.by === "river" ? "river spot" : split.by === "turn" ? "turn or river spot" : "spot after the flop"} here to split.</p>
+      ) : (
+        <div className="relative scroll-x">
+          <table aria-label={`After the flop, each spot by ${splitName}`} className="min-w-full text-left">
+            <SpotHead first={`Spot, then ${splitName}`} />
+            <tbody>
+              {split.spots.map(({ spot, rows }) => (
+                <Fragment key={spot.key}>
+                  <tr aria-label={spot.key} className="border-t border-border font-medium">
+                    <th scope="row" className="pr-3 font-medium">
+                      {spot.key}
+                    </th>
+                    <SpotCells r={spot} what={spot.key} id={`spot|${spot.key}`} open={open} onOpen={spotPick(spot.key)} />
+                  </tr>
+                  {rows.map((r) => {
+                    const name = `${spot.key} · ${r.cls.label}`;
+                    const pick = (id: string | null) => onOpen(id ? { id, title: `${name} (${SPLITS[split.by].label.toLowerCase()})`, test: splitTest(byId, split.by, split.group, spot.key, r.cls.key) } : null);
+                    return (
+                      <tr key={r.cls.key} aria-label={name} className="text-sm">
+                        <th scope="row" className="pl-4 pr-3 font-normal" title={r.cls.means}>
+                          {r.cls.label}
+                        </th>
+                        <SpotCells r={r} what={name} id={`split|${split.by}|${split.group}|${spot.key}|${r.cls.key}`} open={open} onOpen={pick} />
+                      </tr>
+                    );
+                  })}
+                </Fragment>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {split && split.left.length > 0 && (
+        <p role="group" aria-label="Left out of the split" className="text-xs text-muted">
+          Left out of the split: {split.left.map((l) => `${nDecisions(l.n)} because ${l.why}`).join("; ")}.
+        </p>
+      )}
+    </div>
+  );
+}
+
 /** Your play at each node of these decisions against the answer's. */
 export function NodeTables({ ds, byId }: { ds: readonly DecisionRecord[]; byId: ReadonlyMap<string, HandRecord> }) {
   const charts = useMemo(() => seatGrid(ds, false), [ds]);
@@ -83,7 +230,6 @@ export function NodeTables({ ds, byId }: { ds: readonly DecisionRecord[]; byId: 
   const [open, setOpen] = useState<Open | null>(null);
   const shown = useMemo(() => (open ? cellDecisions(ds, open.test) : []), [ds, open]);
   if (!charts.rows.length && !solve.rows.length && !spots.length) return null;
-  const spotPick = (key: string) => (id: string | null) => setOpen(id ? { id, title: key, test: spotCellTest(key) } : null);
   return (
     <div role="group" aria-label="Your play at each node" className="space-y-3">
       <p className="text-xs text-muted">
@@ -93,43 +239,7 @@ export function NodeTables({ ds, byId }: { ds: readonly DecisionRecord[]; byId: 
       </p>
       {charts.rows.length > 0 && <SeatGrid title="Preflop by seat, against the charts (by frequency, not a solve)" label="charts" solve={false} grid={charts} open={open?.id ?? null} onOpen={setOpen} />}
       {solve.rows.length > 0 && <SeatGrid title="Preflop by seat, against the preflop solve (a class-level model, not a full solve)" label="preflop solve" solve grid={solve} open={open?.id ?? null} onOpen={setOpen} />}
-      {spots.length > 0 && (
-        <div className="space-y-1">
-          <h4 className="font-medium">After the flop, each spot against what answered it</h4>
-          <div className="relative scroll-x">
-            <table aria-label="After the flop, each spot" className="min-w-full text-left">
-              <thead className="text-xs text-muted">
-                <tr>
-                  <th scope="col" className="pr-3 font-normal">Spot</th>
-                  <th scope="col" className="pr-3 text-right font-normal">Decisions</th>
-                  <th scope="col" className="pr-2 font-normal">Fold</th>
-                  <th scope="col" className="pr-2 font-normal">Check or call</th>
-                  <th scope="col" className="pr-2 font-normal">Bet or raise</th>
-                  <th scope="col" className="pr-2 text-right font-normal">EV given up per decision</th>
-                </tr>
-              </thead>
-              <tbody>
-                {spots.map((r) => (
-                  <tr key={r.key} aria-label={r.key} className="border-t border-border">
-                    <th scope="row" className="pr-3 font-normal">
-                      {r.key}
-                    </th>
-                    <td className="pr-3 text-right tabular-nums">{r.n.toLocaleString()}</td>
-                    {(["fold", "passive", "aggr"] as const).map((cls) => (
-                      <Fragment key={cls}>
-                        <td className="pr-2">
-                          <CellButton c={r[cls]} what={`${r.key}, ${cls === "fold" ? "fold" : cls === "passive" ? "check or call" : "bet or raise"}`} id={`spot|${r.key}|${cls}`} open={open?.id ?? null} onOpen={spotPick(r.key)} />
-                        </td>
-                      </Fragment>
-                    ))}
-                    <td className="pr-2 text-right tabular-nums">{r.avg == null ? "—" : `${r.avg}bb (${r.ev.toLocaleString()} by EV)`}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
+      {spots.length > 0 && <SpotTable ds={ds} byId={byId} spots={spots} open={open?.id ?? null} onOpen={setOpen} />}
       {open && shown.length > 0 && <DecisionList title={open.title} ds={shown} byId={byId} />}
     </div>
   );

@@ -7220,3 +7220,56 @@ Workstream W11 of the second GAP_PLAN run (ACCURACY section 18.13).
   independent postflop solver would say), and the owner's call on which the preflop solver should match; if the
   library's, values solved at the preflop solve's own ranges and iterated (a project of its own); removal across seats in
   the next rebuild of lz4's grid.
+
+## 2026-12-14 — W17: preflop graded by EV wherever a solve can be had; EVs off the solve's path; spot table by board; the noise measured
+
+- **Games solved on demand for the grade** (`web/src/grading/pfDemand.ts`, lazy). Where no stored game answers a cash
+  game's preflop decision, the grade solves that game in the browser's worker with Study's Solver requests
+  (`preflop_solve` run/export/load, the charts' raise sizes) and reads the decision once it's done. Analyze: "Solve
+  preflop games" beside Grade (none, 5 min, 15 min default, 1 hour), each game once a run for all its hands, progress
+  shown, a game the budget stops keeping the chart's grade and asked again by a run with budget (`answeredIds`,
+  `pfSolve: "later"`); a site's hand solved at the nearest of 29 depths where every seat in is within 15%, else at its
+  own stacks (`grading.ts` `PF_SOLVE_DEPTHS`, `pfOwnStacks`). Practice: a cash game no stored solve is of offers the box
+  "(solved in this browser first)", unticked by default; ticked, the room solves it beside the table in 1.5 s chunks, the
+  charts grading until it's done (`room.ts`, `PracticePage.tsx` `PfSolveLine`, `SetupForm.tsx`, `practice.ts`
+  `pfSolvable`). Both keep solves in the `lizard-pf` store (`features/study/pfStore.ts`, split out of `pfSolve.ts` and
+  shared with Study). Provenance says "run in this browser"; a preflop grade's version names its game
+  (`build:<v>+pf:<key>:<stored|solved>`, `grading/version.ts`), so a model change shows in leaks, reports and comparisons.
+- **EVs off the solve's path** (`engine/offrange.py`, routed in `worker-edits.mjs` and `advserver.py`; `pfGrade.ts`
+  `PF_OFF_PATH`): a class the solve folds before the decision is graded by its own counterfactual EVs where every seat
+  reached the node by trained moves, labelled. Stability against 2,000 iterations (`scripts/pf/offrange_stability.py`,
+  ACCURACY 41.2): off-path verdicts the same 97.0-99.5% at 1,000 iterations against 97.1-99.5% on the path.
+- **Coverage** (ACCURACY 41.3-41.4, `scripts/pf_practice_coverage.py --off-range --fresh`, `scripts/qa/run.mjs
+  --pf-analyze`): Practice playing the charts, 6-max 100bb 98.3% → 98.8% of preflop decisions by EV, heads-up 50bb and
+  3-way 40bb to 100%; unstored games 0% → 98.9% (6-max 90bb), 100% (heads-up 33bb), 100% (4 players 70bb). Analyze's
+  sample hands: 1 of 10 preflop decisions by EV before, 2 of 10 with games solved on demand, 6 of 10 with raises
+  within 10% read at the solve's sizes (6 of 10 within the default budget too).
+- **A site's raise near the solve's size** (`pfGrade.ts` `pfPlayed`, `PF_SIZE_TOL` 10%; `scripts/pf/size_tolerance.py`,
+  ACCURACY 41.5): a raise on the line or the hand's own within 10% of the solve's size is read at it, the chips checked
+  as far off, the label naming each; farther off stays with the charts. Measured by solving games with one size moved:
+  within 10% a Mistake or worse where the game played says OK on 0.04% of decisions (14 of 37,249), no more often
+  than at the same sizes (0.14%); past 10% 0.51%, and two grades or more apart 1.63% against 0.17%. So 10%, inclusive.
+- **Spot table by board** on flop, turn and river (`spotBoards.ts`, `NodeTables.tsx`; FEATURE_MATRIX Reports).
+- **The noise and the clear-blunder line measured** (`scripts/benchmarks/grade_noise.py`, `grade_noise_report.mjs`,
+  ACCURACY 42; 462 spots on the mini): the 0.5% floor, the factor 2 and the 20% line stay, the 8-20% band stays
+  Inaccuracy, and a rules or equity fallback no longer calls a clear blunder (`grade.ts` `clearable`). PLO's capped line
+  reads `CLEAR_PCT`.
+- **Grades:** all four rows stay PARTIAL, with what's left said in each (site hands' raises more than 10% off the
+  charts' sizes, tournaments, triage, the model's approximation, decisions kept before 2026-11-18).
+- **Gates:** `npm run typecheck` and `npm run lint` clean; `tsc -p scripts/qa/tsconfig.json` clean; the full vitest under
+  `heavy` (`--maxWorkers=3`), 271 files passed and 3 skipped, 4,348 tests passed and 26 skipped; headless e2e (muted,
+  `desktop`): 7l, 9, 10, 10b, 10c, 10d, 10e, 10f, chains Phase 6, checks "Leak drills on every street" (one flaky
+  failure in five runs, 3 of 3 on a rerun), modes "Reduced motion", 7k at three formats, all passed; 7g fails at
+  History's "Totals by street" exactly as it does on main; `python -m unittest scripts.engine.test_offrange` 8 OK;
+  `node --test scripts/pyodide/pyodide.test.mjs` 26/26. The precompute builds were left alone (nothing run in
+  gtosolver).
+- **Commits** (branch `worktree-agent-a9c7fb2b900b3163b`, not merged): fba8cfa, 47300b3 (board split), 24beec0, 258fbe5,
+  3fb9c70 (noise), 2f071c8 (off-path EVs), ee8e46f (solved on demand), 05c4625, d1c3b31, ca0ef76, 2fa3e5d (QA and e2e),
+  7f88662, a80235a, f7448cb (raise sizes), and the docs commit.
+- **First script:** +291 bytes over main in this environment's build (361,321 against 361,030; this environment's main is
+  already over `postbuild.mjs`'s 358,400, the orchestrator's isn't), from `provenance.ts`'s game id and "run in this
+  browser" and `mistakes.ts`'s check; the demand itself loads lazily.
+- **For lz5 (W16) when it ships:** the version's model part reads the game key's tag (`lz\d+_`); `offrange.py` uses
+  `pf_solve` internals (`answer`, `spec_of`, `held`, `walk`, `_values`) and `pf_offpath`; the estimates the budgets go
+  by; `pf_solve.answer`'s request shape; the stored keys `pfStored.ts` lists; `PF_SOLVE_DEPTHS` against `STACK_RANGE`.
+  The coverage numbers and the size tolerance above are lz4's.

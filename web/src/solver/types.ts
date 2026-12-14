@@ -74,6 +74,9 @@ export interface Provenance {
    * preflop solve's own state (precomputed, solved earlier in this browser); which part of the push/fold model a chip
    * answer came from */
   view?: string;
+  /** the preflop solve's game an answer is from (pf_study Spec.key) and how it was had, "<key>:stored" or "<key>:solved"
+   * (run in this browser, now or before): a grade's version keeps it (grading/version.ts) */
+  pfGame?: string;
   /** a node lock's answer (features/study/locks.ts): the best response to the read, never an equilibrium; in words */
   lock?: string;
   /** the range a lock's answer plays against, as the read left it, in words: it can be a handful of combos */
