@@ -13,7 +13,7 @@
 // Left out: the spin and the double or nothing in chip EV, whose games the cash grid holds (equal stacks, no ante). The 7-
 // to 9-player spots are stored on the 7-9 handed tree (nobody cold 4bets or cold-calls a 3bet, at most two see a flop),
 // said in the answer.
-import { BOUNTY_SET, CHIP_SET, FINAL_TABLE_SET, presetAnte, SATELLITE_SET, STORED_STAGES, storedStage, type StagePreset } from "@/features/tournaments/tournament";
+import { BOUNTY_SET, CHIP_SET, FINAL_TABLE_SET, mysteryEnvelopes, presetAnte, SATELLITE_SET, STORED_STAGES, storedStage, type StagePreset } from "@/features/tournaments/tournament";
 import { seatsOf } from "@/poker/seats";
 import built from "./pfIcmBuilt.json";
 
@@ -29,11 +29,19 @@ export const PF_ICM_PRESETS: readonly StagePreset[] = [
   ...CHIP_SET,
 ];
 
+/** The built spots' PF_ICM_PRESETS indexes, from the runs pfIcmBuilt.json keeps them in ([first, last], both in). */
+export const expandRanges = (ranges: readonly (readonly number[])[]): number[] => ranges.flatMap(([a, b]) => Array.from({ length: b! - a! + 1 }, (_, k) => a! + k));
+
 /** The flop model's tag the stored files are built on (pf_icm.FLOP_MODEL_TAG), and which spots are built (PF_ICM_PRESETS indexes). */
-export const PF_ICM_BUILD: { model: string; built: readonly number[] } = built;
+export const PF_ICM_BUILD: { model: string; built: readonly number[] } = (() => {
+  // (the indexes themselves, as a test may give them, are taken as they are)
+  const raw = built as { model: string; ranges?: number[][]; built?: number[] };
+  return { model: raw.model, built: raw.built ?? expandRanges(raw.ranges ?? []) };
+})();
 
 /** The spots whose stored solve is built on the current game: the only ones matched. */
 export const PF_ICM_STORED: readonly StagePreset[] = PF_ICM_BUILD.built.map((i) => PF_ICM_PRESETS[i]!).filter(Boolean);
+const STORED = new Set(PF_ICM_STORED);
 
 /** A tournament session's game, as far as the stored solve's key goes. */
 export interface IcmGame {
@@ -41,8 +49,9 @@ export interface IcmGame {
   stacks: Record<string, number>;
   payouts?: number[];
   field?: { players: number; avg: number };
-  /** KO or PKO: each seat's bounty (or every seat's), and the other tables' average */
-  bounty?: { format: string; seats?: Record<string, number>; each?: number; field?: number };
+  /** KO or PKO: each seat's bounty (or every seat's), and the other tables' average; mystery: the envelopes left (as
+   * Practice keeps them), or the money in them and how many (as the engine is asked) */
+  bounty?: { format: string; seats?: Record<string, number>; each?: number; field?: number; envelopes?: number[]; pool?: number; left?: number };
 }
 
 /** A preset's game, as a session set to it is (one prize: chip EV, no other tables). */
@@ -54,19 +63,39 @@ export const presetGame = (st: StagePreset): IcmGame => {
     stacks,
     payouts: st.payouts,
     ...(st.field ? { field: st.field } : {}),
-    ...(st.bounty ? { bounty: { format: st.bounty.format, each: st.bounty.each, field: st.bounty.each } } : {}),
+    ...(st.bounty ? { bounty: presetBounty(st) } : {}),
   };
 };
+
+/** A preset's bounties as a session set to it has them: every head the same, or each seat's own (`heads`), the other
+ * tables' average `each`; mystery, its envelopes (`mysteryEnvelopes`). */
+export function presetBounty(st: StagePreset): NonNullable<IcmGame["bounty"]> {
+  const b = st.bounty!;
+  if (b.format === "mystery") return { format: b.format, envelopes: mysteryEnvelopes(st) };
+  if (b.heads) return { format: b.format, seats: Object.fromEntries(seatsOf(st.players).map((p, i) => [p, b.heads![i]!])), field: b.each };
+  return { format: b.format, each: b.each, field: b.each };
+}
 
 const same = (a: readonly number[] | undefined, b: readonly number[] | undefined) => (a ?? []).length === (b ?? []).length && (a ?? []).every((x, i) => Math.abs(x - b![i]!) < 1e-9);
 const near = (a: number | undefined, b: number) => a !== undefined && Math.abs(a - b) < 1e-9;
 
-/** Whether the session's bounties are the preset's: none and none, or the same format with every seat's and the other
- * tables' average its bounty a head. */
+const cent = (x: number) => Math.round(x * 100) / 100;
+
+/** Whether the session's bounties are the preset's: none and none; or the same format with each seat's its head (every
+ * head the same, or the preset's own `heads`) and the other tables' average its bounty a head; or mystery with as many
+ * envelopes left and as much in them, to the cent (all the engine is asked: the pool and how many). */
 function sameBounty(p: StagePreset, b: IcmGame["bounty"], seats: readonly string[]): boolean {
   if (!p.bounty || !b) return !p.bounty && !b;
+  if (b.format !== p.bounty.format) return false;
   const each = p.bounty.each;
-  return b.format === p.bounty.format && seats.every((s) => near(b.seats?.[s] ?? b.each, each)) && near(b.field ?? 0, each);
+  if (p.bounty.format === "mystery") {
+    const left = p.players + (p.field?.players ?? 0) - 1;
+    const n = b.envelopes ? b.envelopes.length : b.left;
+    const pool = b.envelopes ? cent(b.envelopes.reduce((x, y) => x + y, 0)) : b.pool;
+    return n === left && near(pool, cent(each * left));
+  }
+  const heads = p.bounty.heads;
+  return seats.every((s, i) => near(b.seats?.[s] ?? b.each, heads ? heads[i]! : each)) && near(b.field ?? 0, each);
 }
 
 /** The stored spot this session's game is, or null: the same table, every seat's chips, ante, prizes (one prize: chip EV),
@@ -88,7 +117,7 @@ export function pfIcmStage(players: number, stack: number, ante: number | undefi
   );
 }
 
-const count = (set: readonly StagePreset[]) => set.filter((p) => PF_ICM_STORED.includes(p)).length;
+const count = (set: readonly StagePreset[]) => set.filter((p) => STORED.has(p)).length;
 
 /** The stored spots in words: the presets, and each set with how many of its spots are built. */
 export const PF_ICM_WORDS = PF_ICM_STORED.length

@@ -12,7 +12,7 @@ import { seatLabel, seatsOf } from "@/poker/seats";
 import { MAX_STACK, MIN_STACK, PLAYERS } from "@/features/study/StudyPage";
 import { describeLine, freshHand, fromSearch, toSearch, type StudyHand } from "@/features/study/studyState";
 import { BubbleTable } from "@/features/tournaments/BubbleTable";
-import { FinalTableSet, storedSpotLink } from "@/features/tournaments/FinalTableSet";
+import { FinalTableSet, storedSpotBounty, storedSpotLink } from "@/features/tournaments/FinalTableSet";
 import { PayoutTools } from "@/features/tournaments/PayoutTools";
 import { pfIcmStage, presetGame } from "@/features/practice/pfIcmStored";
 import { bubbleTableOf } from "@/features/tournaments/icm";
@@ -260,11 +260,19 @@ export function SolvePage({ kind = "cash" }: { kind?: "cash" | "tournament" }) {
     setPayouts(st.payouts.join(" "));
     setFieldN(st.field ? String(st.field.players) : "");
     setFieldAvg(st.field ? String(st.field.avg) : "");
-    // (the bounty set: every head the same bounty, the other tables' too)
+    // (the bounty set: every head the same bounty, or each seat's own, the other tables' average the set's; mystery, the
+    // money in the envelopes left and how many: storedSpotBounty, as the stored solve is asked)
     if (st.bounty) {
-      setBFormat(st.bounty.format);
-      setBEach(String(st.bounty.each));
-      setBField(String(st.bounty.each));
+      const b = storedSpotBounty(st);
+      setBFormat(b.format);
+      if (b.format === "mystery") {
+        setPool(String(b.pool));
+        setLeft(String(b.left));
+      } else {
+        if (b.each !== undefined) setBEach(String(b.each));
+        setBField(String(b.field));
+        if (b.seats) setBSeats(Object.fromEntries(Object.entries(b.seats).map(([p, v]) => [p, String(v)])));
+      }
     }
     setFromStart(true);
     setStage(st);

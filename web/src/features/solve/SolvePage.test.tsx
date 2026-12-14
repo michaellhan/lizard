@@ -9,7 +9,7 @@ import { useSettings } from "@/state/settings";
 import { SOLVE_SETUP_KEY, SolvePage } from "./SolvePage";
 
 // (every stored tournament spot taken as built: pfIcmBuilt.test.ts holds the real list to the files)
-vi.mock("@/features/practice/pfIcmBuilt.json", () => ({ default: { model: "test", built: Array.from({ length: 5000 }, (_, i) => i) } }));
+vi.mock("@/features/practice/pfIcmBuilt.json", () => ({ default: { model: "test", ranges: [[0, 4999]] } }));
 
 // (the page remembers its last setup in this browser: one test's mustn't open the next's)
 afterEach(() => {
@@ -286,7 +286,7 @@ describe("SolvePage", () => {
     fireEvent.change(within(ft).getByRole("combobox", { name: "Average stack" }), { target: { value: "15" } });
     fireEvent.change(within(ft).getByRole("combobox", { name: "Stacks" }), { target: { value: "short" } });
     expect(ft).toHaveTextContent("Stacks BTN 19.5 · SB 19.5 · BB 6bb; prizes 30/20/14.");
-    expect(ft).toHaveTextContent(/490 spots/);
+    expect(ft).toHaveTextContent(/3024 spots: 2 to 9 players left/);
     fireEvent.click(within(ft).getByRole("button", { name: "Set up" }));
     expect(screen.getByRole("combobox", { name: "Players" })).toHaveValue("3");
     expect(screen.getByRole("textbox", { name: "Payouts" })).toHaveValue("30 20 14");
@@ -310,7 +310,7 @@ describe("SolvePage", () => {
     expect(ft).toHaveTextContent(/prizes 23\/13\.5\/8\.5\/6\.5\/5\.5\/3\.9\. top-heavy: WSOP Online's top 10% paid/);
     // a PKO on another structure isn't stored: said, and nothing to set up
     pick("Game (final-table set)", "pko2.5");
-    expect(ft).toHaveTextContent(/Not in the set: PKO bounties are stored at 6 and 9 left/);
+    expect(ft).toHaveTextContent(/Not in the set: PKO, 2\.5 a head is stored on Lizard's structure, 3 to 9 left/);
     expect(within(ft).getAllByRole("button", { name: "Set up" })[0]).toBeDisabled();
     pick("Payout structure (final-table set)", "");
     fireEvent.click(within(ft).getAllByRole("button", { name: "Set up" })[0]!);
@@ -321,6 +321,30 @@ describe("SolvePage", () => {
     fireEvent.click(within(ft).getAllByRole("button", { name: "Set up" })[0]!);
     expect(screen.getByRole("textbox", { name: "Payouts" })).toHaveValue("100");
     expect(screen.getByText(/^Set up: Final table, 6 left, 15bb average, equal stacks, chip EV\..*Its preflop solve in chip EV is stored/)).toBeInTheDocument();
+    // unequal PKO heads: each seat's own, the other tables' the set's average
+    pick("Game (final-table set)", "heads-short");
+    expect(ft).toHaveTextContent(/Not in the set: PKO, the short stack's head three times the rest is stored on Lizard's structure at 6 and 9 left/);
+    pick("Stacks", "short");
+    expect(ft).toHaveTextContent(/heads UTG 2\.5 · HJ 2\.5 · CO 2\.5 · BTN 2\.5 · SB 2\.5 · BB 7\.5/);
+    fireEvent.click(within(ft).getAllByRole("button", { name: "Set up" })[0]!);
+    expect(screen.getByRole("combobox", { name: "Bounties" })).toHaveValue("pko");
+    expect(screen.getByRole("spinbutton", { name: "BB bounty" })).toHaveValue(7.5);
+    expect(screen.getByRole("spinbutton", { name: "Other tables' bounty" })).toHaveValue(2.5);
+    expect(screen.getByText(/^Set up: Final table, 6 left, 15bb average, short stack in the big blind, PKO 2\.5 a head, the short stack's head three times the rest\./)).toBeInTheDocument();
+    // mystery: the money in the envelopes left and how many, one a knockout to come
+    pick("Game (final-table set)", "mystery5");
+    fireEvent.click(within(ft).getAllByRole("button", { name: "Set up" })[0]!);
+    expect(screen.getByRole("combobox", { name: "Bounties" })).toHaveValue("mystery");
+    expect(screen.getByRole("spinbutton", { name: "Envelope pool" })).toHaveValue(25);
+    expect(screen.getByRole("spinbutton", { name: "Envelopes left" })).toHaveValue(5);
+    expect(problems()).toBeNull();
+    // the wide grid's shapes follow the players left: a seat heads-up hasn't is equal stacks again
+    pick("Game (final-table set)", "prizes");
+    pick("Stacks", "leader@HJ");
+    expect(ft).toHaveTextContent("Stacks UTG 12 · HJ 30 · CO 12 · BTN 12 · SB 12 · BB 12bb");
+    pick("Players left", "2");
+    expect(within(ft).getByRole("combobox", { name: "Stacks" })).toHaveValue("equal");
+    expect(within(within(ft).getByRole("combobox", { name: "Stacks" })).getAllByRole("option")).toHaveLength(3);
     // the satellite set
     const sat = screen.getByRole("group", { name: "Satellite set" });
     fireEvent.change(within(sat).getByRole("combobox", { name: "Players left (satellite)" }), { target: { value: "5" } });

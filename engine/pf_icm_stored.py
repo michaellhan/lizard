@@ -201,12 +201,18 @@ BOUNTY_WIDE = tuple(
 # heads differ. Three of Lizard's own patterns, each head in the prizes' units: "stack" (each head b x (1 + chips / the
 # table's average) / 2: heads grown with the chips won, b on average), "short" (the short stack's head 3b, the rest b:
 # a big head cut down to a short stack) and "button" (equal stacks, the button's head 3b)
+def _cent(x: float) -> float:
+    """To 0.01, half up (JavaScript's Math.round, as tournament.ts rounds the same heads)."""
+    import math
+    return math.floor(x * 100 + 0.5) / 100
+
+
 def heads_of(stacks, each: float, pattern: str, players: int) -> Tuple[float, ...]:
     avg = sum(stacks) / len(stacks)
     if pattern == "stack":
-        return tuple(round(each * (1 + x / avg) / 2, 2) for x in stacks)
+        return tuple(_cent(each * (1 + x / avg) / 2) for x in stacks)
     at = stacks.index(min(stacks)) if pattern == "short" else _seat_at(players, "BTN")
-    return tuple(round(3 * each, 2) if i == at else each for i in range(players))
+    return tuple(_cent(3 * each) if i == at else each for i in range(players))
 
 
 HEAD_WORDS = {"stack": "heads by stack", "short": "the short stack's head three times the rest",
@@ -323,7 +329,7 @@ def request(stage) -> dict:
     if bounty and bounty["format"] == "mystery":
         # (practice.ts prizesOf: the money in the envelopes left and how many, one a knockout still to come)
         left = n + (field[0] if field else 0) - 1
-        st["bounties"] = {"format": "mystery", "pool": round(bounty["each"] * left * 100) / 100, "left": left}
+        st["bounties"] = {"format": "mystery", "pool": _cent(bounty["each"] * left), "left": left}
     elif bounty:
         heads = bounty.get("heads") or (bounty["each"],) * n
         st["bounties"] = {"format": bounty["format"], "seats": dict(zip(SEATS[n], heads)), "field": bounty["each"]}
