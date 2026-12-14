@@ -5221,10 +5221,11 @@ finishes: spots built, seconds, mbb/hand a seat by set, bytes.] **[M]**
 - **The first script: nothing.** `pfIcmBuilt.json`, which the page imports to know what's built, is now runs of indexes
   into the set list (`{"model":"cal2","ranges":[[0,499],...]}`, 60 bytes; a list of names grew with every spot). It is
   in Practice's chunk, as are the sets' names (`tournament.ts`). Built here with `vite build` (no `VITE_*` flags set),
-  the first script (`index-*.js`) is 361,030 bytes after W18's changes and on the base commit alike: W18 adds nothing to
-  it. That figure is over `scripts/postbuild.mjs`'s `FIRST_SCRIPT_MAX` (358,400) before W18 too. The deploy's flags
-  (`VITE_SYNC`, `VITE_EXPLAIN`, `VITE_ARENA`) change what's in it, so whether the deploy's build is over wasn't checked
-  here. **[M]**
+  the first script (`index-*.js`) is 361,321 bytes with all of W18 (item 6's on-demand hook included) and on main at
+  fc66157 (W17 merged) alike, byte for byte: W18 adds nothing to it. Item 6's code lands in Practice's, the scenarios'
+  and `pfGrade`'s chunks. That flagless build is over `scripts/postbuild.mjs`'s `FIRST_SCRIPT_MAX` (358,400) on main
+  too; the deploy's build, with its flags (`VITE_SYNC`, `VITE_EXPLAIN`, `VITE_ARENA`), is 350.2 kB live, and W18
+  doesn't change it. **[M]**
 - **The worker's bundle.** The stored keys moved from a dict in `engine/pf_icm_stored.py` (89 KB raw, 17.8 KB
   compressed, with names) to `engine/pf_icm_keys.py`, written by `build_stored.py index`. At 3,595 keys that is about
   79 KB raw and 40 KB compressed, plus 7.4 KB for `pf_icm_stored.py`: about 30 KB more in `solver.zip`, which a browser
