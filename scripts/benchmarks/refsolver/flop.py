@@ -3,7 +3,7 @@
 hu.py lays a game over its boards: a node holds one row per board that reaches it, the river's 2,352 boards at once,
 and its showdowns are (boards, n0, n1) tables. That is exact, but past a few dozen combos a side a flop doesn't fit:
 the flop library's spots hold 80-750 combos a side. This module plays the same game -- the tree from rules.hu_tree,
-hu.py's payoffs (chips, no rake), its DCFR and its exact best response -- laid out by street:
+hu.py's payoffs (chips, and its rake if given), its DCFR and its exact best response -- laid out by street:
 
 - the flop's nodes have one row; the turn's one row per turn card; the river's 48 rows per turn card (its rivers);
 - a showdown is evaluated per turn card for every showdown under it at once: one matrix product of the 48 boards'
@@ -52,16 +52,24 @@ class Node:
 class Leaf:
     """Where a street's betting stops: `kind` fold, show (river), next (the next street's betting: `sub`, its root),
     run1 (all-in on the turn: the river to come) or run2 (all-in on the flop: turn and river to come)."""
-    __slots__ = ("id", "street", "kind", "inv", "folder", "path", "sub")
+    __slots__ = ("id", "street", "kind", "inv", "folder", "path", "sub", "rake")
 
 
 class Layout:
     """rules.hu_tree's tree from a flop split into its three streets' templates."""
 
-    def __init__(self, tree):
+    def __init__(self, tree, rake: Optional[Tuple[float, Optional[float]]] = None):
         self.nodes: Dict[int, List[Node]] = {3: [], 4: [], 5: []}
         self.leaves: Dict[int, List[Leaf]] = {3: [], 4: [], 5: []}
         self.root = self._build(tree, 3, "")
+        # rake (rate, cap) as hu.Chips takes it: the rate of the contested pot (an uncalled bet back first), at most
+        # cap, paid by the winner; a tie splits it
+        for lv in self.leaves.values():
+            for lf in lv:
+                lf.rake = 0.0
+                if rake and rake[0] and lf.inv is not None:
+                    r = rake[0] * 2 * min(lf.inv)
+                    lf.rake = r if rake[1] is None else min(r, rake[1])
 
     def _build(self, n, street: int, path: str):
         if isinstance(n, Act):
@@ -312,7 +320,7 @@ class Shard:
         """A fold's counterfactual value to p: chips times the opponent's reach p's combo can meet."""
         with QUIET():
             mass = ro @ self.cf[p]
-        chips = -lf.inv[p] if lf.folder == p else lf.inv[1 - p]
+        chips = -lf.inv[p] if lf.folder == p else lf.inv[1 - p] - lf.rake
         mass *= alive_p
         mass *= chips
         return mass
@@ -370,7 +378,7 @@ class Shard:
         al_o = self.alive_tr[o][c0:c1]                       # (k, 48, n_o)
         al_p = self.alive_tr[p][c0:c1]
         rec, own = {}, {}
-        shows = []                                           # (key, stake, ro (k*48, n_o))
+        shows = []                                           # (key, leaf, ro (k*48, n_o))
         river_entries = []
         for lf in lay.leaves[4]:
             if lf.id not in tr or lf.kind not in ("next", "run1"):
@@ -382,10 +390,10 @@ class Shard:
                 river_entries.append(lf)
                 self._fwd(lf.sub, ro, rp, p, mode, 5, rows, rec, own)
             else:
-                shows.append((("t", lf.id), lf.inv[0], ro))
+                shows.append((("t", lf.id), lf, ro))
         for lf, ro_t in run2:
             ro = (ro_t[c0:c1, None, :] * al_o).reshape(k * 48, n[o])
-            shows.append((("f", lf.id), lf.inv[0], ro))
+            shows.append((("f", lf.id), lf, ro))
         val: Dict[int, np.ndarray] = {}
         alp_flat = al_p.reshape(k * 48, n[p])
         for lf in lay.leaves[5]:
@@ -395,11 +403,13 @@ class Shard:
             if lf.kind == "fold":
                 val[lf.id] = self._fold(lf, p, ro, alp_flat)
             else:
-                shows.append((("r", lf.id), lf.inv[0], ro))
+                shows.append((("r", lf.id), lf, ro))
         # every showdown under each turn card at once: (48, n_p, n_o) @ (48, n_o, K)
         if shows:
             K = len(shows)
-            stakes = np.array([x[1] for x in shows], dtype=dt)
+            # p's value: the stake less half the rake times (win - lose), less half the rake times the hands it meets
+            # (a win pays the rake, a tie half of it: (W + met) / 2 of it)
+            stakes = np.array([x[1].inv[0] - x[1].rake / 2 for x in shows], dtype=dt)
             res = np.empty((K, k * 48, n[p]), dtype=dt)
             for j in range(k):
                 R = np.stack([x[2][j * 48:(j + 1) * 48] for x in shows], axis=2)      # (48, n_o, K)
@@ -410,8 +420,14 @@ class Shard:
                     U *= -1
                 U *= stakes
                 res[:, j * 48:(j + 1) * 48, :] = U.transpose(2, 0, 1)
-            for i, (key, _, _) in enumerate(shows):
+            for i, (key, lf, ro) in enumerate(shows):
                 v = res[i]
+                if lf.rake:
+                    with QUIET():
+                        met = ro @ self.cf[p]
+                    met *= alp_flat
+                    met *= lf.rake / 2
+                    v -= met
                 if key[0] == "r":
                     val[key[1]] = v
                 else:
@@ -439,9 +455,9 @@ class Shard:
 # ---------------------------------------------------------------------------------------------- workers
 def _worker(conn, args):
     os.environ.setdefault("VECLIB_MAXIMUM_THREADS", "1")
-    board, ranges, pot, stack, menu, turns, dtype, chunk, iso, river_avg = args
+    board, ranges, pot, stack, menu, turns, dtype, chunk, iso, river_avg, rake = args
     deal = Deal3(board, ranges, iso)
-    lay = Layout(hu_tree(HUSpec(3, pot, stack, menu)))
+    lay = Layout(hu_tree(HUSpec(3, pot, stack, menu)), rake)
     sh = Shard(deal, lay, turns, dtype, chunk, river_avg)
     conn.send(("ready", sh.nbytes()))
     while True:
@@ -468,15 +484,18 @@ def peak_rss_mb() -> float:
 class FlopGame:
     """A heads-up flop root, every turn and river dealt, solved by DCFR (hu.DCFR's schedule) with an exact best
     response. ranges: [{combo name: weight}, ...] for the out-of-position and in-position players; menu: rules.Menu.
-    workers: 0 keeps every turn card in this process; k > 0 splits them over k processes."""
+    workers: 0 keeps every turn card in this process; k > 0 splits them over k processes. rake: (rate, cap) as
+    hu.Chips, or None."""
 
     def __init__(self, board: Sequence[int], ranges: Sequence[Dict[str, float]], pot: float, stack: float, menu: Menu,
                  dtype=np.float32, iso: bool = True, workers: int = 0, chunk: int = 4, river_avg: bool = True,
-                 alpha: float = 1.5, beta: float = 0.0, gamma: float = 2.0):
+                 alpha: float = 1.5, beta: float = 0.0, gamma: float = 2.0,
+                 rake: Optional[Tuple[float, Optional[float]]] = None):
         self.board, self.pot, self.stack, self.menu = tuple(board), float(pot), float(stack), menu
         self.deal = Deal3(board, ranges, iso)
         self.tree = hu_tree(HUSpec(3, pot, stack, menu))
-        self.lay = Layout(self.tree)
+        self.rake = tuple(rake) if rake else None
+        self.lay = Layout(self.tree, self.rake)
         self.dt = np.dtype(dtype)
         self.alpha, self.beta, self.gamma = alpha, beta, gamma
         self.t = 0
@@ -495,7 +514,8 @@ class FlopGame:
             for part in parts:
                 a, b = ctx.Pipe()
                 pr = ctx.Process(target=_worker, args=(b, (self.board, ranges, pot, stack, menu, part,
-                                                           self.dt.name, chunk, iso, river_avg)), daemon=True)
+                                                           self.dt.name, chunk, iso, river_avg, self.rake)),
+                                 daemon=True)
                 pr.start()
                 self.procs.append(pr)
                 self.conns.append(a)
@@ -582,7 +602,7 @@ class FlopGame:
         for lf in self.lay.leaves[3]:
             if lf.kind == "fold":
                 ro = rec[lf.id][0]
-                chips = -lf.inv[p] if lf.folder == p else lf.inv[o]
+                chips = -lf.inv[p] if lf.folder == p else lf.inv[o] - lf.rake
                 with QUIET():
                     val[lf.id] = chips * (ro @ self.cf[p])
 

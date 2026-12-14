@@ -5,7 +5,8 @@ for W16b (docs/ACCURACY.md 41). Reference side: nothing here imports the engine.
     python scripts/benchmarks/flop_exact.py JOB.json OUTDIR [--only a,b] [--limit n] [--workers k]
 
 JOB.json (scripts/pf/exact_flops.py prep writes it): spot, pot, stack, menu {bets: {flop, turn, river}, raises: {...},
-max_raises, allin_spr}, ranges [oop {combo: weight}, ip {...}], flops [names], and the run's settings: target_pct (stop
+max_raises, allin_spr}, rake ([rate, cap] or null), ranges [oop {combo: weight}, ip {...}], flops [names], and the
+run's settings: target_pct (stop
 once the average strategies are this exploitable, in % of the pot), min_iters, check_every, max_iters, workers, chunk.
 
 Writes OUTDIR/<flop>.json per flop (a flop already there is skipped, so a stopped run resumes): iterations, the
@@ -62,7 +63,7 @@ def solve_one(job: dict, flop: str, workers: int, log) -> dict:
     t0, c0 = time.time(), cpu_s()
     g = FlopGame(parse_board(flop), job["ranges"], float(job["pot"]), float(job["stack"]), menu_of(job["menu"]),
                  dtype=np.dtype(job.get("dtype", "float32")), workers=workers, chunk=int(job.get("chunk", 4)),
-                 iso=True)
+                 iso=True, rake=tuple(job["rake"]) if job.get("rake") else None)
     build_s = time.time() - t0
     target, lo, every, hi = (float(job["target_pct"]), int(job["min_iters"]), int(job["check_every"]),
                              int(job["max_iters"]))
@@ -85,7 +86,7 @@ def solve_one(job: dict, flop: str, workers: int, log) -> dict:
     rss = [peak_rss_mb()] + (g.worker_rss_mb() if g.conns else [])
     dec = first_decisions(g)
     g.close()
-    out = {"flop": flop, "spot": job["spot"], "menu_name": job.get("menu_name"), "pot": job["pot"],
+    out = {"flop": flop, "spot": job["spot"], "menu_name": job.get("menu_name"), "rake": job.get("rake"), "pot": job["pot"],
            "stack": job["stack"], "iters": g.t, "expl_pct": gg["expl_pct"], "history": hist,
            "value": gg["value"], "br": gg["br"], "gain": gg["gain"], "pairs": g.deal.pairs,
            "turn_cards": len(g.deal.turns), "symmetries": len(g.deal.sym), "n": g.deal.n,

@@ -55,7 +55,8 @@ def cmd_prep(a):
     if ranges.get("fp") != sp.get("fp"):
         raise SystemExit("ranges.json's fingerprint isn't the index's")
     if (sp["tree"]["sizes"].get("rake") or 0) != 0:
-        raise SystemExit("a raked spot: the reference's flop has no rake")
+        raise SystemExit("a raked spot: the library's 6-max entries have no rake")
+    rake = [float(x) for x in a.rake.split(",")] if a.rake else None
     rr = [{combo_str(cb): w / 10000.0 for cb, w in zip(ALL_COMBOS, ranges["w"][p]) if w > 0} for p in (0, 1)]
     flops = [fl.cards_str(f) for f in fl.representative_flops(a.flops)]
     have = set(sp["flops"])
@@ -69,9 +70,10 @@ def cmd_prep(a):
     missing = [f for f in flops if f not in have]
     if missing:
         raise SystemExit(f"not in the library: {missing[:5]}")
+    flops = flops[::a.every]                                 # a subsample of the sample: every k-th, texture order
     job = {"spot": a.spot, "seats": sp["seats"], "line": sp.get("line"), "pot": float(sp["pot"]),
            "stack": float(sp["stack"]), "menu_name": a.menu,
-           "menu": library_menu(sp["tree"]) if a.menu == "library" else RICH,
+           "menu": library_menu(sp["tree"]) if a.menu == "library" else RICH, "rake": rake,
            "library_tree": sp["tree"], "old": sorted(set(sp.get("old") or []) & set(flops)),
            "ranges": rr, "flops": flops, "target_pct": a.target, "min_iters": a.min_iters,
            "check_every": a.check_every, "max_iters": a.max_iters, "workers": a.workers, "chunk": a.chunk,
@@ -146,95 +148,63 @@ def cmd_compare(a):
     S4 = lz4m.share((sp.t, sp.ip, sp.aggr, sp.caller))
     rcls = [np.asarray(vals[s]["range"], float) for s in sides]
     lz4 = [predict(S4, rcls[1 - p], p == aggr) for p in (0, 1)]
+    w_all = [np.asarray(vals[s]["w"], float) for s in sides]
+    lib_all = [np.asarray(vals[s]["share"], float) for s in sides]
 
-    runs = {"exact": a.exact}
-    if a.rich:
-        runs["rich"] = a.rich
-    flops = [f for f in job["flops"] if all(os.path.exists(os.path.join(d, f + ".json")) for d in runs.values())]
+    flops = [f for f in job["flops"] if os.path.exists(os.path.join(a.exact, f + ".json"))]
     if not flops:
-        raise SystemExit("no flop solved by every run yet")
+        raise SystemExit("no flop solved yet")
     m = len(flops)
-    # N[run][p]: (m, K) deal-weighted share sums; D[p]: (m, K) deals
-    N = {k: [np.zeros((m, K)), np.zeros((m, K))] for k in ["library"] + list(runs)}
-    D = {k: [np.zeros((m, K)), np.zeros((m, K))] for k in ["library"] + list(runs)}
-    meta = {k: [] for k in runs}
+
+    def load(d, names):
+        N, D, infos = [np.zeros((len(names), K)) for _ in (0, 1)], [np.zeros((len(names), K)) for _ in (0, 1)], []
+        for i, f in enumerate(names):
+            es, info = exact_sums(os.path.join(d, f + ".json"), K)
+            infos.append(info)
+            for p in (0, 1):
+                N[p][i], D[p][i] = es[p]
+        return N, D, infos
+
+    Nl, Dl = [np.zeros((m, K)) for _ in (0, 1)], [np.zeros((m, K)) for _ in (0, 1)]
     gaps, roots = [], []
     for i, f in enumerate(flops):
         lsum, gap, rootf = library_sums(a.lib, spot, f, full, K)
         gaps.append(gap)
         roots.append(rootf)
         for p in (0, 1):
-            N["library"][p][i], D["library"][p][i] = lsum[p]
-        for k, d in runs.items():
-            es, info = exact_sums(os.path.join(d, f + ".json"), K)
-            meta[k].append(info)
-            for p in (0, 1):
-                N[k][p][i], D[k][p][i] = es[p]
-    for k in runs:
-        for p in (0, 1):
-            rel = np.abs(D[k][p] - D["library"][p]).sum() / D["library"][p].sum()
-            if rel > 1e-3:
-                raise SystemExit(f"{k}: deal weights differ from the library's by {rel:.2e} (side {p})")
-    Dl = D["library"]
+            Nl[p][i], Dl[p][i] = lsum[p]
+    Ne, De, infos = load(a.exact, flops)
+    for p in (0, 1):
+        rel = np.abs(De[p] - Dl[p]).sum() / Dl[p].sum()
+        if rel > 1e-3:
+            raise SystemExit(f"deal weights differ from the library's by {rel:.2e} (side {p})")
+    rng = np.random.default_rng(0)
 
-    def total(Nk, p, rows=slice(None)):
-        return Nk[p][rows].sum(1), Dl[p][rows].sum(1)
+    def rows_of(names):
+        return np.array([flops.index(f) for f in names])
 
-    def diff_total(A, B, p):
-        return ratio_se(A[p].sum(1) - B[p].sum(1), Dl[p].sum(1))
+    def summary(infos_):
+        return {"iters": [x["iters"] for x in infos_], "expl_pct": [x["expl_pct"] for x in infos_],
+                "cpu_s": [x["cpu_s"] for x in infos_], "peak_rss_mb": [x["peak_rss_mb"] for x in infos_],
+                "history": {x["flop"]: x["history"] for x in infos_}}
 
-    w_all = [np.asarray(vals[s]["w"], float) for s in sides]
-    lib_all = [np.asarray(vals[s]["share"], float) for s in sides]
     res = {"spot": sid, "seats": spot["seats"], "aggressor": sides[aggr], "flops": flops, "m": m,
            "pot": job["pot"], "stack": job["stack"], "library_flops": libvals["flops"],
-           "old_flops_in_sample": len(set(job.get("old", [])) & set(flops)),
-           "exact_iters": [x["iters"] for x in meta["exact"]], "exact_expl_pct": [x["expl_pct"] for x in meta["exact"]],
-           "exact_cpu_s": [x["cpu_s"] for x in meta["exact"]], "exact_rss_mb": [x["peak_rss_mb"] for x in meta["exact"]],
+           "old_flops_in_sample": len(set(job.get("old", [])) & set(flops)), "exact": summary(infos),
            "library_zero_sum_gap": [float(g) for g in gaps]}
-    if "rich" in runs:
-        res.update({"rich_iters": [x["iters"] for x in meta["rich"]],
-                    "rich_expl_pct": [x["expl_pct"] for x in meta["rich"]],
-                    "rich_cpu_s": [x["cpu_s"] for x in meta["rich"]],
-                    "rich_rss_mb": [x["peak_rss_mb"] for x in meta["rich"]]})
-    rng = np.random.default_rng(0)
-    B = a.boot
-    boots = rng.integers(0, m, size=(B, m))
+    ex = res["exact"]
     print(f"\n{sid} ({spot['seats'][0]} oop, {spot['seats'][1]} ip; aggressor {sides[aggr]}): pot {job['pot']}, stack "
           f"{job['stack']}, {m} flops solved exactly (of {len(job['flops'])}), "
           f"{res['old_flops_in_sample']} of them on the library's river-blind tree")
-    print(f"  exact solves: {np.mean(res['exact_iters']):.0f} iterations on average, exploitability "
-          f"{np.mean(res['exact_expl_pct']):.3f}% of the pot on average (max {np.max(res['exact_expl_pct']):.3f}), "
-          f"{sum(res['exact_cpu_s']) / 3600:.2f} CPU hours")
-    out_sides = {}
+    print(f"  exact solves: {np.mean(ex['iters']):.0f} iterations on average, exploitability "
+          f"{np.mean(ex['expl_pct']):.3f}% of the pot on average (max {np.max(ex['expl_pct']):.3f}), "
+          f"{sum(ex['cpu_s']) / 3600:.2f} CPU hours, peak {max(max(x) for x in ex['peak_rss_mb'])} MB a process")
+    old = np.array([f in set(job.get("old", [])) for f in flops])
+    boots = rng.integers(0, m, size=(a.boot, m))
+    ex_all, out_sides = [None, None], {}
     for p in (0, 1):
         s = sides[p]
-        role = "aggressor" if p == aggr else "caller"
-        r = {"role": role}
-        # range totals
-        L_all = float(w_all[p] @ lib_all[p])
-        r["library_all"] = L_all
-        r["lz4_all"] = float(w_all[p] @ lz4[p])
-        r["library_sample"] = ratio_se(*total(N["library"], p))
-        r["exact_sample"] = ratio_se(*total(N["exact"], p))
-        dl = diff_total(N["library"], N["exact"], p)
-        r["library_minus_exact"] = dl
-        r["exact_all"] = (L_all - dl[0], dl[1])
-        old = np.array([f in set(job.get("old", [])) for f in flops])
-        if 0 < old.sum() < m:
-            r["library_minus_exact_by_tree"] = {
-                t: ratio_se(N["library"][p][sel].sum(1) - N["exact"][p][sel].sum(1), Dl[p][sel].sum(1)) + (int(sel.sum()),)
-                for t, sel in (("river dealt", ~old), ("river blind", old))}
-        if "rich" in runs:
-            r["rich_sample"] = ratio_se(*total(N["rich"], p))
-            dm = diff_total(N["rich"], N["exact"], p)
-            r["rich_minus_exact"] = dm
-            lr = diff_total(N["library"], N["rich"], p)               # library minus rich, paired: rich = L_all - it
-            r["rich_all"] = (L_all - lr[0], lr[1])
-        # per class: library minus exact (paired), so exact over all flops, and the errors against lz4
         mask = w_all[p] > 0
-        dc_num = N["library"][p] - N["exact"][p]
-        dc = dc_num.sum(0) / np.maximum(Dl[p].sum(0), 1e-300)
-        ex_all = lib_all[p] - dc
 
         def mae(x, y):
             return float((w_all[p][mask] * np.abs(x[mask] - y[mask])).sum() / w_all[p][mask].sum())
@@ -242,42 +212,40 @@ def cmd_compare(a):
         def signed(x, y):
             return float((w_all[p][mask] * (x[mask] - y[mask])).sum() / w_all[p][mask].sum())
 
-        bs = {"lib_vs_exact": [], "exact_vs_lz4": [], "exact_vs_lz4_signed": []}
-        for b in boots:
-            dcb = dc_num[b].sum(0) / np.maximum(Dl[p][b].sum(0), 1e-300)
-            exb = lib_all[p] - dcb
-            bs["lib_vs_exact"].append(mae(lib_all[p], exb))
-            bs["exact_vs_lz4"].append(mae(exb, lz4[p]))
-            bs["exact_vs_lz4_signed"].append(signed(exb, lz4[p]))
+        r = {"role": "aggressor" if p == aggr else "caller"}
+        L_all = float(w_all[p] @ lib_all[p])
+        r["library_all"], r["lz4_all"] = L_all, float(w_all[p] @ lz4[p])
+        r["library_sample"] = ratio_se(Nl[p].sum(1), Dl[p].sum(1))
+        r["exact_sample"] = ratio_se(Ne[p].sum(1), Dl[p].sum(1))
+        dl = ratio_se(Nl[p].sum(1) - Ne[p].sum(1), Dl[p].sum(1))
+        r["library_minus_exact"] = dl
+        r["exact_all"] = (L_all - dl[0], dl[1])
+        if 0 < old.sum() < m:
+            r["library_minus_exact_by_tree"] = {
+                t: ratio_se(Nl[p][sel].sum(1) - Ne[p][sel].sum(1), Dl[p][sel].sum(1)) + (int(sel.sum()),)
+                for t, sel in (("river dealt", ~old), ("river blind", old))}
+        dc_num = Nl[p] - Ne[p]
+        ex_all[p] = lib_all[p] - dc_num.sum(0) / np.maximum(Dl[p].sum(0), 1e-300)
+        bs = np.array([[mae(lib_all[p], lib_all[p] - dc_num[b].sum(0) / np.maximum(Dl[p][b].sum(0), 1e-300)),
+                        mae(lib_all[p] - dc_num[b].sum(0) / np.maximum(Dl[p][b].sum(0), 1e-300), lz4[p]),
+                        signed(lib_all[p] - dc_num[b].sum(0) / np.maximum(Dl[p][b].sum(0), 1e-300), lz4[p])]
+                       for b in boots])
         r["class_mae"] = {"library_vs_lz4": mae(lib_all[p], lz4[p]),
-                          "library_vs_exact": (mae(lib_all[p], ex_all), float(np.std(bs["lib_vs_exact"]))),
-                          "exact_vs_lz4": (mae(ex_all, lz4[p]), float(np.std(bs["exact_vs_lz4"])))}
+                          "library_vs_exact": (mae(lib_all[p], ex_all[p]), float(bs[:, 0].std())),
+                          "exact_vs_lz4": (mae(ex_all[p], lz4[p]), float(bs[:, 1].std()))}
         r["class_signed"] = {"library_vs_lz4": signed(lib_all[p], lz4[p]),
-                             "exact_vs_lz4": (signed(ex_all, lz4[p]), float(np.std(bs["exact_vs_lz4_signed"])))}
-        if "rich" in runs:
-            dr_num = N["rich"][p] - N["exact"][p]
-            dr = dr_num.sum(0) / np.maximum(Dl[p].sum(0), 1e-300)
-            rich_all = ex_all + dr
-            bs_r = []
-            for b in boots:
-                dcb = dc_num[b].sum(0) / np.maximum(Dl[p][b].sum(0), 1e-300)
-                drb = dr_num[b].sum(0) / np.maximum(Dl[p][b].sum(0), 1e-300)
-                bs_r.append(mae(lib_all[p] - dcb + drb, lz4[p]))
-            r["class_mae"]["rich_vs_lz4"] = (mae(rich_all, lz4[p]), float(np.std(bs_r)))
-            r["class_signed"]["rich_vs_lz4"] = signed(rich_all, lz4[p])
-        # the classes with the most deals: library, exact (all flops), lz4, and library minus exact's standard error
+                             "exact_vs_lz4": (signed(ex_all[p], lz4[p]), float(bs[:, 2].std()))}
         dc_se = np.array([ratio_se(dc_num[:, c], Dl[p][:, c])[1] if Dl[p][:, c].sum() > 0 else 0.0 for c in range(K)])
         top = [int(c) for c in np.argsort(-w_all[p])[:a.top] if w_all[p][c] > 0]
         r["classes"] = [{"class": CLASSES[c], "w": float(w_all[p][c]), "library": float(lib_all[p][c]),
-                         "exact": float(ex_all[c]), "exact_se": float(dc_se[c]), "lz4": float(lz4[p][c]),
-                         **({"rich": float(rich_all[c])} if "rich" in runs else {})} for c in top]
+                         "exact": float(ex_all[p][c]), "exact_se": float(dc_se[c]), "lz4": float(lz4[p][c])}
+                        for c in top]
         out_sides[s] = r
-        L, E, Z = r["library_all"], r["exact_all"], r["lz4_all"]
-        print(f"  {s} ({role}): share over all flops: library {L:.4f}, exact {E[0]:.4f} +- {E[1]:.4f}, lz4 {Z:.4f}"
-              + (f", exact on the rich menu {r['rich_all'][0]:.4f} +- {r['rich_all'][1]:.4f}" if "rich" in runs else ""))
+        E = r["exact_all"]
+        print(f"  {s} ({r['role']}): share over all flops: library {L_all:.4f}, exact {E[0]:.4f} +- {E[1]:.4f}, lz4 "
+              f"{r['lz4_all']:.4f}")
         print(f"      on the {m} flops: library {r['library_sample'][0]:.4f}, exact {r['exact_sample'][0]:.4f}; library "
-              f"minus exact {dl[0]:+.4f} +- {dl[1]:.4f}" + (f"; rich minus library menu {r['rich_minus_exact'][0]:+.4f} "
-                                                            f"+- {r['rich_minus_exact'][1]:.4f}" if "rich" in runs else ""))
+              f"minus exact {dl[0]:+.4f} +- {dl[1]:.4f}")
         if "library_minus_exact_by_tree" in r:
             print("      library minus exact by the library's tree: " + "; ".join(
                 f"{t} ({x[2]} flops) {x[0]:+.4f} +- {x[1]:.4f}" for t, x in r["library_minus_exact_by_tree"].items()))
@@ -285,39 +253,89 @@ def cmd_compare(a):
         print(f"      per class, mean |error|: library vs lz4 {cm['library_vs_lz4']:.4f} (signed "
               f"{cs['library_vs_lz4']:+.4f}); exact vs lz4 {cm['exact_vs_lz4'][0]:.4f} +- {cm['exact_vs_lz4'][1]:.4f} "
               f"(signed {cs['exact_vs_lz4'][0]:+.4f} +- {cs['exact_vs_lz4'][1]:.4f}); library vs exact "
-              f"{cm['library_vs_exact'][0]:.4f} +- {cm['library_vs_exact'][1]:.4f}"
-              + (f"; rich vs lz4 {cm['rich_vs_lz4'][0]:.4f} +- {cm['rich_vs_lz4'][1]:.4f} (signed "
-                 f"{cs['rich_vs_lz4']:+.4f})" if "rich" in runs else ""))
+              f"{cm['library_vs_exact'][0]:.4f} +- {cm['library_vs_exact'][1]:.4f}")
         print("      " + "  ".join(f"{x['class']} {x['library']:.3f}/{x['exact']:.3f}/{x['lz4']:.3f}" for x in
                                    r["classes"][:8]) + "   (library/exact/lz4)")
+
+    # another menu or the rake, paired with the exact solves on the flops it has
+    for kind, d in (("rich", a.rich), ("raked", a.raked)):
+        if not d:
+            continue
+        sub = [f for f in flops if os.path.exists(os.path.join(d, f + ".json"))]
+        if not sub:
+            continue
+        ix = rows_of(sub)
+        Nx, Dx, infx = load(d, sub)
+        res[kind] = {"flops": sub, **summary(infx)}
+        q = len(sub)
+        bx = rng.integers(0, q, size=(a.boot, q))
+        print(f"  {kind}: {q} flops, {np.mean(res[kind]['iters']):.0f} iterations, exploitability "
+              f"{np.mean(res[kind]['expl_pct']):.3f}% (max {np.max(res[kind]['expl_pct']):.3f}), "
+              f"{sum(res[kind]['cpu_s']) / 3600:.2f} CPU hours, peak {max(max(x) for x in res[kind]['peak_rss_mb'])} MB")
+        if kind == "raked":
+            # each side's share of the pot, and the aggressor's fraction of what the rake leaves: the preflop engine
+            # scales every class's unraked share by the pot less the rake (pf_game._pot_eff), i.e. assumes this
+            # fraction is the unraked share
+            A, C = Nx[aggr].sum(1), Nx[1 - aggr].sum(1)
+            Dt = Dl[aggr][ix].sum(1)
+            frac = A.sum() / (A + C).sum()
+            base = Ne[aggr][ix].sum() / Dt.sum()
+            bsf = [A[b].sum() / (A[b] + C[b]).sum() - Ne[aggr][ix][b].sum() / Dt[b].sum() for b in bx]
+            kept = float((A + C).sum() / Dt.sum())
+            res[kind]["kept"] = kept
+            res[kind]["aggressor_fraction_minus_unraked"] = (float(frac - base), float(np.std(bsf)))
+            res[kind]["aggressor_share"] = float(A.sum() / Dt.sum())
+            res[kind]["caller_share"] = float(C.sum() / Dt.sum())
+            print(f"      the rake takes {1 - kept:.4f} of the pot; aggressor {A.sum() / Dt.sum():.4f}, caller "
+                  f"{C.sum() / Dt.sum():.4f}; the aggressor's fraction of what is left minus its unraked share "
+                  f"{frac - base:+.4f} +- {np.std(bsf):.4f}")
+            for p in (0, 1):
+                cls_x = (Nx[p].sum(0) / np.maximum(Dl[p][ix].sum(0), 1e-300)) / kept
+                cls_e = Ne[p][ix].sum(0) / np.maximum(Dl[p][ix].sum(0), 1e-300)
+                mask = w_all[p] > 0
+                d_ = float((w_all[p][mask] * (cls_x - cls_e)[mask]).sum() / w_all[p][mask].sum())
+                res[kind].setdefault("class_signed_vs_unraked", {})[sides[p]] = d_
+            continue
+        for p in (0, 1):
+            s = sides[p]
+            r = out_sides[s]
+            mask = w_all[p] > 0
+            dm = ratio_se(Nx[p].sum(1) - Ne[p][ix].sum(1), Dl[p][ix].sum(1))
+            r[kind + "_minus_exact"] = dm
+            r[kind + "_all"] = (r["exact_all"][0] + dm[0], float(np.hypot(r["exact_all"][1], dm[1])))
+            dr = (Nx[p] - Ne[p][ix]).sum(0) / np.maximum(Dl[p][ix].sum(0), 1e-300)
+            cls = ex_all[p] + dr
+            r["class_mae"][kind + "_vs_lz4"] = float((w_all[p][mask] * np.abs(cls - lz4[p])[mask]).sum() /
+                                                    w_all[p][mask].sum())
+            r["class_signed"][kind + "_vs_lz4"] = float((w_all[p][mask] * (cls - lz4[p])[mask]).sum() /
+                                                       w_all[p][mask].sum())
+            r["class_mae"][kind + "_vs_exact"] = float((w_all[p][mask] * np.abs(dr)[mask]).sum() / w_all[p][mask].sum())
+            for x in r["classes"]:
+                x[kind] = float(cls[CLASSES.index(x["class"])])
+            print(f"      {s} ({r['role']}): {kind} minus the library's menu {dm[0]:+.4f} +- {dm[1]:.4f}, so over all "
+                  f"flops {r[kind + '_all'][0]:.4f} +- {r[kind + '_all'][1]:.4f}; per class |{kind} - exact| "
+                  f"{r['class_mae'][kind + '_vs_exact']:.4f}, vs lz4 {r['class_mae'][kind + '_vs_lz4']:.4f} (signed "
+                  f"{r['class_signed'][kind + '_vs_lz4']:+.4f})")
     res["sides"] = out_sides
     # the out-of-position player's first action, deal-weighted, averaged over the flops
-    lib_root = {}
+    lib_root, ex_root = {}, {}
     for rf in roots:
         for k, v in rf.items():
             lib_root[k] = lib_root.get(k, 0.0) + v / m
-    ex_root = {}
-    for info in meta["exact"]:
+    for info in infos:
         dec = info["first_decisions"]["/"]
-        st = np.asarray(dec["strat"])
         dl0 = np.asarray(info["players"][0]["deal"])
-        fr = (st * dl0[None, :]).sum(1) / max(dl0.sum(), 1e-300)
+        fr = (np.asarray(dec["strat"]) * dl0[None, :]).sum(1) / max(dl0.sum(), 1e-300)
         for k, v in zip(dec["names"], fr):
             ex_root[k] = ex_root.get(k, 0.0) + float(v) / m
     res["oop_root"] = {"library": lib_root, "exact": ex_root}
     print("  oop's first action, deal-weighted mean over the flops: library " +
           ", ".join(f"{k} {v:.3f}" for k, v in lib_root.items()) + "; exact " +
           ", ".join(f"{k} {v:.3f}" for k, v in ex_root.items()))
-    per_flop = []
-    for i, f in enumerate(flops):
-        row = {"flop": f}
-        for k in N:
-            row[k] = float(N[k][aggr][i].sum() / max(Dl[aggr][i].sum(), 1e-300))
-        per_flop.append(row)
-    res["per_flop_aggressor"] = per_flop
-    print("  per flop, the aggressor's share (library / exact" + (" / rich" if "rich" in runs else "") + "): " +
-          "  ".join(f"{r_['flop']} {r_['library']:.3f}/{r_['exact']:.3f}" + (f"/{r_['rich']:.3f}" if "rich" in r_ else "")
-                    for r_ in per_flop))
+    res["per_flop_aggressor"] = [{"flop": f, "library": float(Nl[aggr][i].sum() / Dl[aggr][i].sum()),
+                                  "exact": float(Ne[aggr][i].sum() / Dl[aggr][i].sum())} for i, f in enumerate(flops)]
+    print("  per flop, the aggressor's share (library / exact): " +
+          "  ".join(f"{x['flop']} {x['library']:.3f}/{x['exact']:.3f}" for x in res["per_flop_aggressor"]))
     if a.json:
         with open(a.json, "w") as f:
             json.dump(res, f, indent=1)
@@ -337,13 +355,16 @@ def main():
     p.add_argument("--max-iters", type=int, default=800)
     p.add_argument("--workers", type=int, default=3)
     p.add_argument("--chunk", type=int, default=2)
+    p.add_argument("--rake", default="", help="rate,cap (e.g. 0.05,4: the published solves' rake)")
+    p.add_argument("--every", type=int, default=1, help="every k-th flop of the n-flop sample only")
     p.add_argument("--out", required=True)
     c = sub.add_parser("compare")
     c.add_argument("--lib", required=True)
     c.add_argument("--vals", required=True, help="W16's libvals.json (scripts/pf/library_values.py)")
     c.add_argument("--job", required=True)
     c.add_argument("--exact", required=True, help="flop_exact.py's output directory on the library's menu")
-    c.add_argument("--rich", default="", help="... and on the rich menu (the same flops)")
+    c.add_argument("--rich", default="", help="... and on the rich menu (paired on the flops it has)")
+    c.add_argument("--raked", default="", help="... and with the rake (the library's menu, paired likewise)")
     c.add_argument("--boot", type=int, default=1000)
     c.add_argument("--top", type=int, default=12)
     c.add_argument("--json", default="")

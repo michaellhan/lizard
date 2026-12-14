@@ -424,6 +424,21 @@ class FlopRoot(unittest.TestCase):
         np.testing.assert_allclose(g.average()[(3, g.lay.root.id)][0], ref.average()[""][0], atol=1e-9)
         g.close()
 
+    def test_rake_matches_the_board_game(self):
+        # 5% capped at 1.5: the cap binds once the pot passes 30 (pot 20, stack 14). Six iterations: at the seventh a
+        # regret within 1e-15 of zero falls on different sides in the two (sums in another order) and the
+        # trajectories part by 1e-6, growing (unraked, they stay together)
+        b, r = self.game("Ks 7s 2d")
+        ref = HUGame(Holdem(b, r), hu_tree(HUSpec(3, 20.0, 14.0, self.MENU)), Chips(0.05, 1.5))
+        DCFR(ref).run(6)
+        want = ref.gains(ref.average())
+        g = self.flop("Ks 7s 2d", 6, rake=(0.05, 1.5))
+        got = g.gains()
+        for k in ("value", "br"):
+            np.testing.assert_allclose(got[k], want[k], atol=1e-9)
+        self.assertLess(sum(got["value"]), -0.5)               # the rake leaves the table
+        g.close()
+
     def test_symmetry_and_workers_change_nothing(self):
         base = self.flop("Ks 7s 2s", 8, iso=False)
         v = base.root_values("avg")
