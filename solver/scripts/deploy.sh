@@ -64,7 +64,10 @@ if [ "${DRY_RUN:-0}" = "1" ]; then
   exit 0
 fi
 
-if [ -z "${BUILD_ONLY:-}" ]; then gh repo clone michaellhan/michaellhan.github.io "$WORK/site" -- -q --depth 1; fi
+if [ -z "${BUILD_ONLY:-}" ]; then
+  git clone -q --depth 1 --filter=blob:none --sparse https://github.com/michaellhan/michaellhan.github.io.git "$WORK/site"
+  git -C "$WORK/site" sparse-checkout set --no-cone /gto-solver/
+fi
 rm -rf "$WORK/site/gto-solver"
 mkdir -p "$WORK/site/gto-solver/gto"
 cp "$HERE/gto/static/index.html" "$HERE/gto/static/worker.js" "$HERE/gto/static/hh.js" "$HERE/gto/static/practice.js" "$HERE/gto/static/explain.js" "$HERE/gto/static/reports.js" "$HERE/gto/static/drills.js" "$HERE/gto/static/breakdown.js" "$HERE/gto/static/session.js" "$HERE/gto/static/study.js" "$HERE/gto/static/runouts.js" "$HERE/gto/static/simple.js" "$HERE/gto/static/multitable.js" "$HERE/gto/static/help.js" "$HERE/gto/static/store.js" "$HERE/gto/static/hands.js" "$HERE/gto/static/writeup.js" "$HERE/gto/static/sw.js" "$HERE/gto/static/health.json" "$WORK/site/gto-solver/"

@@ -154,6 +154,8 @@ export default defineConfig({
     },
   },
   test: {
+    // Limit contention between CPU-heavy solver tests and timed UI tests on the shared Mac.
+    maxWorkers: 2,
     environment: "jsdom",
     globals: false,
     setupFiles: ["./src/test/setup.ts"],

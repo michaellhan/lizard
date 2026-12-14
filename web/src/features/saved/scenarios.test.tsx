@@ -193,6 +193,8 @@ describe("starting one in Practice", () => {
   });
 
   it("restores the exploit profile", async () => {
+    // Inspect the restored setup while the solver is loading. The fold-only stub would redeal every SRP drill.
+    vi.spyOn(stub, "getSolver").mockImplementation(() => new Promise(() => {}));
     await putScenario(scenario("a", { opts: { ...OPTS, pot: "srp", exploit: exploitOf("maniac") } }));
     await practice("/practice?scenario=a");
     await screen.findByText("Started Scenario a.");
