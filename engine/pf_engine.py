@@ -252,18 +252,29 @@ def layers(inv: np.ndarray, active: Sequence[int]) -> List[Tuple[float, Tuple[in
     return out
 
 
+def _live(r: np.ndarray, f: np.ndarray) -> np.ndarray:
+    """A live player's reach (rows, K) given the folded seats: each class times the folded seats' mass against it (f,
+    their card removal: folds hold low cards, so the live hands hold more high ones), rescaled to the same total (the
+    folds' own chance is in the value's other factor). pf_full.py's `live`, the cross-seat removal there measured."""
+    tot = r.sum(1, keepdims=True)
+    mean = (r * f).sum(1, keepdims=True) / np.maximum(tot, 1e-300)
+    return r * np.where(mean > 1e-300, f / np.maximum(mean, 1e-300), 1.0)
+
+
 # ----------------------------------------------------------------------------- the game
 class Game(G.Game):
     """pf_game.Game on engine.pf_engine's tree: per-seat stacks (pot layers, each heads-up flop at its effective depth),
-    and the payoff. `model_at(depth)` gives the realization model at a stack depth (engine.pf_model.flop_model)."""
+    and the payoff. `model_at(depth)` gives the realization model at a stack depth (engine.pf_model.flop_model).
+    `cross` weighs each flop's live ranges by the folded seats' card removal (_live; off: lz4's games)."""
 
     def __init__(self, root: G.Node, positions: Sequence[str], model_at, stacks: Sequence[float],
                  rake: Optional[Tuple[float, Optional[float]]] = None, payoff=None, ante: float = 0.0,
-                 root_reach: Optional[np.ndarray] = None):
+                 root_reach: Optional[np.ndarray] = None, cross: bool = False):
         self.stacks = np.asarray(stacks, float)
         self.ante = float(ante)
         self.model_at = model_at
         self.payoff = payoff or ChipPayoff()
+        self.cross = bool(cross)
         self._models: Dict[float, G.EQRModel] = {}
         super().__init__(root, positions, self._model(float(self.stacks.min())), float(self.stacks.max()), rake,
                          root_reach)
@@ -313,7 +324,7 @@ class Game(G.Game):
                 elif nd.n_raises == 0:
                     a = max(act, key=lambda q: self.post_rank[q])
                     c = act[0] if act[1] == a else act[1]
-                    key = G.LIMP_KEY + (self.positions[a], self.positions[c])
+                    key = getattr(self.model, "limp_key", G.LIMP_KEY) + (self.positions[a], self.positions[c])
                 else:
                     a = nd.aggressor
                     c = act[0] if act[1] == a else act[1]
@@ -407,6 +418,9 @@ class Game(G.Game):
             ra, rc = RT[rows, a], RT[rows, c]
             ma, mc = m[rows, a], m[rows, c]
             ff = fold_f[rows]
+            if self.cross:
+                ra, rc = _live(ra, ff), _live(rc, ff)
+                ma, mc = G._live_mm(ra, G._compat), G._live_mm(rc, G._compat)
             win_a = G._live_mm(rc, lambda x: G._mm(x, S.T))           # (rows, K): a's class against c's range
             win_c = ma - G._live_mm(ra, lambda x: G._mm(x, S))
             out[rows, a] = (wa[:, None] * win_a + ka[:, None] * mc) * ff
@@ -428,15 +442,17 @@ class Game(G.Game):
             E = PAIR_COMPAT * equity_matrix()
             corr = G.three_way_corr()
             T3 = np.arange(len(rows))
-            er = np.stack([G._live_mm(RT[rows, act[:, k]], lambda x: G._mm(x, E.T)) for k in range(3)], 1)  # (T3,3,K)
-            ms = np.stack([m[rows, act[:, k]] for k in range(3)], 1)
             ff = fold_f[rows]
+            own = [RT[rows, act[:, k]] for k in range(3)]
+            if self.cross:
+                own = [_live(r, ff) for r in own]
+            er = np.stack([G._live_mm(own[k], lambda x: G._mm(x, E.T)) for k in range(3)], 1)  # (T3,3,K)
+            ms = np.stack([G._live_mm(own[k], G._compat) if self.cross else m[rows, act[:, k]] for k in range(3)], 1)
             shares, masses = [], []
             for k in range(3):
                 o = [j for j in range(3) if j != k]
                 shares.append(corr * er[:, o[0]] * er[:, o[1]])
                 masses.append(ms[:, o[0]] * ms[:, o[1]])
-            own = [RT[rows, act[:, k]] for k in range(3)]
             tot = sum((own[k] * shares[k]).sum(1) for k in range(3))
             mass = sum((own[k] * masses[k]).sum(1) for k in range(3)) / 3
             norm = np.where(tot > 1e-300, mass / np.maximum(tot, 1e-300), 1.0)[:, None]
