@@ -46,9 +46,11 @@ describe("what an answer can't condemn", () => {
       verdict: "Inaccuracy",
       capped: true,
       loss: 1.2,
-      capWhy: "The rule-based model is no solve, so it can't condemn a line: this grade stops at Inaccuracy, short of a clear blunder (20% of the pot past the noise).",
+      capWhy: "The rule-based model is no solve, so it can't condemn a line: this grade stops at Inaccuracy, however much it gives up.",
     });
-    expect(at({ source: "live", partial: true }).capWhy).toMatch(/^The solve was cut short before it measured how close it got/);
+    expect(at({ source: "live", partial: true }).capWhy).toBe(
+      "The solve was cut short before it measured how close it got, so it can't condemn a line: this grade stops at Inaccuracy, short of a clear blunder (20% of the pot past the noise).",
+    );
     expect(at({ source: "live", leans: true, exploitabilityPct: 0.2 }).capWhy).toMatch(/^This answer's ranges lean on the betting rules/);
     expect(at({ source: "live", band: "rough", exploitabilityPct: 3 }).capWhy).toMatch(/^The solve stopped 3\.00% of the pot from equilibrium, too far to trust/);
     expect(at({ source: "live", band: "approximate", exploitabilityPct: 1 }).capWhy).toMatch(/short of its target/);
@@ -64,18 +66,31 @@ describe("what an answer can't condemn", () => {
     expect(capReason({ source: "live", rough: [true, false] }, 1, true)).toBeNull();
   });
 
-  it("but a clear blunder, CLEAR_PCT of the pot or more past the noise, is a Blunder whatever answered, and says why", () => {
+  it("but a clear blunder, CLEAR_PCT of the pot or more past the noise, is a Blunder whatever solve answered, and says why", () => {
     const nuts = { freqs: [0, 1], evs: [0, 3], pot: 7.5 };
-    const g = gradeAnswer(nuts, 0, { source: "rules" });
+    const g = gradeAnswer(nuts, 0, { source: "live", leans: true });
     expect(g).toMatchObject({ verdict: "Blunder", loss: 3 });
     expect(g.capped).toBeUndefined();
-    expect(g.clearWhy).toBe("The rule-based model is no solve, but this gives up 39.5% of the pot past its noise, 20% or more: a clear blunder, graded as measured.");
-    expect(whyText(g, ["fold", "call"], nuts.freqs, "The rule-based model")).toMatch(/The rule-based model never plays this; its best by EV is call \(100\.0% of the time\)\. Graded on the 2\.96bb past .* a clear blunder, graded as measured\.$/);
+    expect(g.clearWhy).toBe("This answer's ranges lean on the betting rules, but this gives up 39.5% of the pot past its noise, 20% or more: a clear blunder, graded as measured.");
+    expect(whyText(g, ["fold", "call"], nuts.freqs)).toMatch(/The solver never plays this; its best by EV is call \(100\.0% of the time\)\. Graded on the 2\.96bb past .* a clear blunder, graded as measured\.$/);
     for (const b of [{ source: "live", leans: true, exploitabilityPct: 0.3 }, { source: "live", partial: true }, { source: "live", band: "rough", exploitabilityPct: 5 }, { source: "library-turn", approximate: true }])
       expect(gradeAnswer(nuts, 0, b).verdict).toBe("Blunder");
     // (just short of the line, on the page's precision: 19.9% past is capped, 20.0% isn't)
-    const at = (lossPct: number) => gradeAnswer({ freqs: [0, 1], evs: [0, ((lossPct + 0.5) / 100) * 10], pot: 10 }, 0, { source: "rules" });
+    const at = (lossPct: number) => gradeAnswer({ freqs: [0, 1], evs: [0, ((lossPct + 0.5) / 100) * 10], pot: 10 }, 0, { source: "live", leans: true });
     expect([at(19.9).verdict, at(CLEAR_PCT).verdict]).toEqual(["Inaccuracy", "Blunder"]);
+  });
+
+  it("a fallback from no solve never calls a clear blunder: the rules' EVs part from a solve's at any size of loss", () => {
+    // (docs/ACCURACY.md: the rule-based model's 4-way flop answers against the 4-way solve's at 1,000 iterations)
+    const nuts = { freqs: [0, 1], evs: [0, 3], pot: 7.5 };
+    for (const source of ["rules", "equity", "unknown"]) {
+      const g = gradeAnswer(nuts, 0, { source });
+      expect(g).toMatchObject({ verdict: "Inaccuracy", capped: true, loss: 3 });
+      expect(g.clearWhy).toBeUndefined();
+      expect(g.capWhy).toMatch(/is no solve, so it can't condemn a line: this grade stops at Inaccuracy, however much it gives up\.$/);
+    }
+    // (the loss past the noise is kept as measured: what the score counts)
+    expect(gradeAnswer(nuts, 0, { source: "rules" }).pastPct).toBeCloseTo(39.5, 1);
   });
 
   it("the heads-up preflop solve: it parts from the published solves past its noise, so it stops at Inaccuracy", () => {
