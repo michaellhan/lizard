@@ -61,8 +61,9 @@ def pot_gap(v: dict) -> float:
     up to 0.0013 of it): fit_ac gives half to each side, so the constant-sum pair meets both."""
     ro, ri = np.asarray(v["oop"]["range"], float), np.asarray(v["ip"]["range"], float)
     so, si = np.asarray(v["oop"]["share"], float), np.asarray(v["ip"]["share"], float)
-    wo = ro * (np.asarray(v["oop"]["w"]) > 0) * (PAIR_COMPAT @ ri)
-    wi = ri * (np.asarray(v["ip"]["w"]) > 0) * (PAIR_COMPAT @ ro)
+    with np.errstate(all="ignore"):     # (macOS Accelerate's spurious matmul warnings, as pf_classes.class_sums says)
+        wo = ro * (np.asarray(v["oop"]["w"]) > 0) * (PAIR_COMPAT @ ri)
+        wi = ri * (np.asarray(v["ip"]["w"]) > 0) * (PAIR_COMPAT @ ro)
     return 1.0 - float(wo @ so) / max(wo.sum(), 1e-12) - float(wi @ si) / max(wi.sum(), 1e-12)
 
 
