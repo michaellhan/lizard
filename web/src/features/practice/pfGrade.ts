@@ -39,7 +39,7 @@ export type HeldAnswer = SolveResult & { pf?: PfAsked };
 /** What every grade from the solve is labelled with: it's no full solve, and it's said at the table and at a retry alike. */
 export const PF_MODEL = "equilibrium of a simplified class-level preflop game, not a full solve";
 /** ...and a grade of a class the solve's range doesn't hold at the node (engine/offrange.py `off_range`), besides. */
-export const PF_OFF_PATH = "off the solve's path: it folds your hand's class before here, so these are that class's own EVs against the solve's play, its best response after (docs/ACCURACY.md section 40)";
+export const PF_OFF_PATH = "off the solve's path: it folds your hand's class before here, so these are that class's own EVs against the solve's play, its best response after (docs/ACCURACY.md section 41)";
 
 /** the size the engine calls one (pf_study.Solve.walk), and a chip's width in the pot */
 const SIZE_EPS = 0.051;

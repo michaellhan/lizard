@@ -21,7 +21,7 @@ The worker's preflop-solve request (worker-edits.mjs, scripts/qa/advserver.py) c
 engine/pf_solve.py's, with `off_range` added to a node's answer where the request names a hand (`hole`) whose class the
 node's grid doesn't hold: {"cls", "f", "ev", "evm", "w", "trained"} or {"cls", "none": why}. Nothing else changes, so a
 request without a hand, Study's, gets the same answer as before. Solving, the stored files and engine/pf_* are untouched.
-Measured against more iterations in docs/ACCURACY.md section 40 (scripts/pf/offrange_stability.py); tests
+Measured against more iterations in docs/ACCURACY.md section 41 (scripts/pf/offrange_stability.py); tests
 scripts/engine/test_offrange.py.
 """
 from __future__ import annotations

@@ -1,10 +1,12 @@
 // Analyze's sample hands, graded preflop before and after a game no stored solve answers is solved on demand (W17,
-// docs/ACCURACY.md section 40.3): the same path as the page's grade (prepare, gradeHands, GradingPanel's PfDemand on the
+// docs/ACCURACY.md section 41.3): the same path as the page's grade (prepare, gradeHands, GradingPanel's PfDemand on the
 // solver client), on the native advisor (advserver.py, the worker's routing) instead of the browser's worker. "Before" is
 // the grade with no demand (the stored games and the charts, as before W17); "after" solves each game the hands are
 // played in, once, with no time budget, and says what a browser run of the default 15-minute budget would have solved,
 // by the engine's own estimates scaled to Pyodide (pf_study.estimate_seconds: 0.21 s an iteration there against 0.12
 // natively). Run: node scripts/qa/run.mjs --pf-analyze [--only TEXT] [--out DIR] (--only: the sample files whose name has it).
+// (the browser's "lizard-pf" store, so a solve the advisor's restart dropped is handed back as the page's would be)
+import "fake-indexeddb/auto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { prepare } from "@/features/analyze/analyze";
@@ -13,6 +15,9 @@ import { PfDemand, type PfDemandStatus } from "@/grading/pfDemand";
 import type { DecisionRecord } from "@/data/db";
 import { SolverClient } from "@/solver/client";
 import { PyAdvisor, ROOT } from "./py";
+
+/** the words an off-path grade's label carries (pfGrade.ts PF_OFF_PATH) */
+const OFF = "off the solve's path";
 
 /** Pyodide's iteration against the native one (pf_study.estimate_seconds) */
 export const BROWSER_SLOWER = 0.21 / 0.12;
@@ -32,16 +37,14 @@ export interface PfAnalyzeRow {
   pos: string;
   action: string;
   before: { source: string; verdict: string; evLossBb: number | null; pfWhy?: string };
-  after: { source: string; verdict: string; evLossBb: number | null; pfWhy?: string; pfSolve?: string; version?: string; note?: string; approximate?: boolean };
+  after: { source: string; verdict: string; evLossBb: number | null; pfWhy?: string; pfSolve?: string; version?: string; note?: string; offPath?: boolean };
 }
 
 const brief = (d: DecisionRecord) => ({ source: d.source, verdict: d.verdict, evLossBb: d.evLossBb, ...(d.pfWhy ? { pfWhy: d.pfWhy } : {}) });
 
-export async function pfAnalyze(o: { out: string; log: (s: string) => void; only?: string }): Promise<{ rows: PfAnalyzeRow[]; games: PfDemandStatus[]; md: string }> {
-  // (the browser's "lizard-pf" store, so a solve the advisor's restart dropped is handed back as the page's would be)
-  await import("fake-indexeddb/auto");
+export async function pfAnalyze(o: { out: string; log: (s: string) => void; only?: string; files?: { name: string; text: string }[] }): Promise<{ rows: PfAnalyzeRow[]; games: PfDemandStatus[]; md: string }> {
   mkdirSync(o.out, { recursive: true });
-  const files = sampleTexts().filter((f) => !o.only || f.name.includes(o.only));
+  const files = (o.files ?? sampleTexts()).filter((f) => !o.only || f.name.includes(o.only));
   const prep = await prepare(files, { id: "sample", name: "Sample hands", at: 0 });
   const hands = prep.hands;
   o.log(`[pf-analyze] ${hands.length} sample hands\n`);
@@ -73,7 +76,7 @@ export async function pfAnalyze(o: { out: string; log: (s: string) => void; only
         pos: d.pos,
         action: d.action,
         before: b ? brief(b) : { source: "", verdict: "(none)", evLossBb: null },
-        after: { ...brief(d), ...(d.pfSolve ? { pfSolve: d.pfSolve } : {}), ...(d.version ? { version: d.version } : {}), ...(d.note ? { note: d.note } : {}), ...(d.approximate ? { approximate: true } : {}) },
+        after: { ...brief(d), ...(d.pfSolve ? { pfSolve: d.pfSolve } : {}), ...(d.version ? { version: d.version } : {}), ...(d.note ? { note: d.note } : {}), ...(d.label.includes(OFF) ? { offPath: true } : {}) },
       };
     });
     writeFileSync(resolve(o.out, "pfanalyze.json"), JSON.stringify({ rows, games }, null, 1));
@@ -87,7 +90,7 @@ export async function pfAnalyze(o: { out: string; log: (s: string) => void; only
 
 /** The games a browser run of `budgetS` would have solved, in the order the hands meet them, by the estimates scaled
  * to Pyodide (PfDemand.run: a game is started only while its estimate fits what's left; the run's spend is taken as
- * the estimate, Pyodide's measured time being near it: docs/ACCURACY.md section 40.3). */
+ * the estimate, Pyodide's measured time being near it: docs/ACCURACY.md section 41.3). */
 export function solvedWithin(games: readonly PfDemandStatus[], budgetS: number): Set<string> {
   const ok = new Set<string>();
   let used = 0;
@@ -114,7 +117,7 @@ export function pfAnalyzeMarkdown(rows: readonly PfAnalyzeRow[], games: readonly
     `- by EV before (a stored solve): ${pct(rows.filter((r) => ev(r.before.source)).length)}`,
     `- by EV after, no time budget: ${pct(rows.filter((r) => ev(r.after.source)).length)}`,
     `- by EV after, within the default ${DEFAULT_BUDGET_S / 60}-minute budget in a browser (estimates x${BROWSER_SLOWER.toFixed(2)}): ${pct(rows.filter((r) => ev(r.before.source) || (ev(r.after.source) && (!keyOf(r) || within.has(keyOf(r)!)))).length)}`,
-    `- of them off the solve's path (approximate): ${rows.filter((r) => ev(r.after.source) && r.after.approximate).length}`,
+    `- of them off the solve's path (the class's own EVs, engine/offrange.py): ${rows.filter((r) => ev(r.after.source) && r.after.offPath).length}`,
     ``,
     `| game | state | iterations | mbb | native s | estimate s (native) | browser estimate s |`,
     `|---|---|---:|---:|---:|---:|---:|`,
@@ -124,7 +127,7 @@ export function pfAnalyzeMarkdown(rows: readonly PfAnalyzeRow[], games: readonly
     `|---|---|---|---|---|---|`,
     ...rows.map(
       (r) =>
-        `| ${r.hand} | ${r.pos} | ${r.action} | ${r.before.source} ${r.before.verdict}${r.before.evLossBb != null ? ` (${r.before.evLossBb}bb)` : ""} | ${r.after.source} ${r.after.verdict}${r.after.evLossBb != null ? ` (${r.after.evLossBb}bb)` : ""}${r.after.approximate ? " approx." : ""} | ${ev(r.after.source) ? "" : (r.after.pfWhy ?? "").replace(/\|/g, "/").slice(0, 160)} |`,
+        `| ${r.hand} | ${r.pos} | ${r.action} | ${r.before.source} ${r.before.verdict}${r.before.evLossBb != null ? ` (${r.before.evLossBb}bb)` : ""} | ${r.after.source} ${r.after.verdict}${r.after.evLossBb != null ? ` (${r.after.evLossBb}bb)` : ""}${r.after.offPath ? " off-path" : ""} | ${ev(r.after.source) ? "" : (r.after.pfWhy ?? "").replace(/\|/g, "/").slice(0, 160)} |`,
     ),
   ];
   return lines.join("\n") + "\n";

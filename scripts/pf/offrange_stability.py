@@ -11,7 +11,7 @@ best move is the same; and the verdict at the preflop solve's noise (web/src/gra
 
     heavy .venv/bin/python -B scripts/pf/offrange_stability.py [--games hu50,3m40,6m100] [--out FILE.json]
 
-6-max takes about 6 minutes and ~0.8 GB natively; the others seconds. docs/ACCURACY.md section 40.
+6-max takes about 6 minutes and ~0.8 GB natively; the others seconds. docs/ACCURACY.md section 41.
 """
 from __future__ import annotations
 
