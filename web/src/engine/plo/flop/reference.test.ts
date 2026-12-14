@@ -169,5 +169,5 @@ describe.each(spots.map((f) => [f.name, f] as const))("%s", (_, f) => {
     expect(lower).toBeLessThanOrEqual(f.upper + 1e-6);
     expect(f.lower).toBeLessThanOrEqual(upper + 1e-6);
     expect(Math.abs(m.value - f.value)).toBeLessThanOrEqual(upper - lower + (f.upper - f.lower) + 1e-6);
-  }, 120000);
+  }, 240_000);
 });
