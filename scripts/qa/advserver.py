@@ -8,7 +8,7 @@ It mirrors solver/gto/static/worker.js as scripts/pyodide/worker-edits.mjs publi
   expl_target, first_look, the multiway street configs, mw_nway_max and the shared solve cache, in the THREADED variant
   (setup.threads >= 4, which a cross-origin isolated desktop browser gets) unless QA_THREADED=0;
 - both libraries (flop and 3-way) read from QA_LIBRARY, read only (FlopLibrary.from_dir opens files for reading);
-- `answer(st, pl)` as edited: a Study preflop-solve request goes to engine.pf_solve, a node lock to engine.study_lock,
+- `answer(st, pl)` as edited: a Study preflop-solve request goes to engine.pf_solve (through engine.offrange), a node lock to engine.study_lock,
   an opponent's move with a read to engine.exploit_play, everything else to Advisor.play / Advisor.advise; a request's
   `cache_mb` lowers the solves kept for it as the worker's edit does;
 - the answer goes out as json.dumps(...) with no `default`, as the worker's does: an answer the browser couldn't
@@ -158,7 +158,7 @@ def answer(st, pl):
     try:
         if st.get('study') and st.get('preflop_solve') and not pl and not str(st.get('board') or '') \
                 and not st.get('payouts') and not st.get('bounties'):
-            from engine.pf_solve import answer as pf_answer
+            from engine.offrange import answer as pf_answer
             return json.dumps(pf_answer(adv, st))
         if st.get('nodelock') and not pl:
             from engine.study_lock import answer as locked
