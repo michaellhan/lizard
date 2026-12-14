@@ -92,14 +92,16 @@ export const MISTAKE_PCT = 8;
  * band, 100% for the 3-way Quick small game, OK at most 2%; 92.5% for a cut-short solve (99% from 50 iterations on). The
  * lowest line where the first two hold 95% (at 15%, 94.7% and 95.4%). Between 8% and 20% leaning ranges are confirmed
  * 88.0% (OK 6.7%), cut-short solves 85.7%: that band stays an Inaccuracy. A rules or equity fallback never calls one: a
- * 4-way rule's 20%+ is a Mistake or worse 58.6% and OK 34.0% of the time, and no line does much better. */
+ * 4-way rule's 20%+ is a Mistake or worse 58.6% and OK 34.0% of the time, and no line does much better (docs/ACCURACY.md
+ * section 42). */
 export const CLEAR_PCT = 20;
 /** The least EV noise of any solved answer, % of the pot: the engine's own tie (advisor.py BR_TIE_MIN). Measured on Fast
  * live solves of 346 heads-up flop, turn and river decisions (single-raised and 3-bet pots, six board textures, both
  * seats, first in and facing a bet) and 42 3- and 4-way flops against 1,000-iteration solves (grade_noise.py,
  * 2026-12-14): per-combo EV gaps sit 0.05% of the pot off at the median, 0.54% at the 90th percentile, 0.86% at the
  * 95th (rivers 0.91%, 1.41%). At 0.5%, 4.8% of what Fast calls below Correct the reference finds OK, and Fast calls OK
- * 3.0% of what the reference finds below Correct (none of its Mistakes); 0.25% doubles the first, 0.75% the second. */
+ * 3.0% of what the reference finds below Correct (none of its Mistakes); 0.25% doubles the first, 0.75% the second
+ * (docs/ACCURACY.md section 42). */
 export const NOISE_FLOOR_PCT = 0.5;
 /** A measured answer's noise is this many times its distance from equilibrium (% of the pot). Re-solves cut at 10-500
  * iterations of the same spots (grade_noise.py) put per-combo EV gaps off a 1,000-iteration solve at 4.6 times their

@@ -1,4 +1,5 @@
-"""The grading scale's live noise and clear-blunder line, measured (W17; docs/ACCURACY.md section 27's method, wider).
+"""The grading scale's live noise and clear-blunder line, measured (W17; docs/ACCURACY.md section 42: section 27's
+method, wider).
 
 For each spot (a 6-max 100bb hand up to a decision: heads-up flops, turns and rivers in single-raised and 3bet pots,
 both players, first to act, after a check and facing a bet, on six boards; 3-way flops; 4-way flops) this asks the

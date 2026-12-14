@@ -1,6 +1,6 @@
-// The grading scale's live noise and clear-blunder line, from scripts/benchmarks/grade_noise.py's records (W17), every
-// combo and action graded through web/src/grading/grade.ts gradeAnswer, each answer's basis built as Practice builds it
-// (provenance.ts provenanceOf, grading/basis.ts basisOf).
+// The grading scale's live noise and clear-blunder line (docs/ACCURACY.md section 42), from
+// scripts/benchmarks/grade_noise.py's records (W17), every combo and action graded through web/src/grading/grade.ts
+// gradeAnswer, each answer's basis built as Practice builds it (provenance.ts provenanceOf, grading/basis.ts basisOf).
 //
 // Run from the repository root (seconds to a few minutes; one process, under 1 GB):
 //     node scripts/benchmarks/grade_noise_report.mjs grade_noise.jsonl [--json summary.json] [--rules all|current]
