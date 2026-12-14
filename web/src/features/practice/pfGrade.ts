@@ -298,7 +298,9 @@ export function pfPlayed(spot: PfSpot, m: Move, asked: PfAsked | undefined, res?
   if (!lineUp([m], same)) {
     // (your raise near the solve's one raise: read at its size, as the line's are)
     const near = m.action === "raise" && same.length === 1 && typeof m.to === "number" && typeof same[0]!.amount_bb === "number" && same[0]!.amount_bb > 0 ? { who: "you", want: m.to, to: same[0]!.amount_bb } : null;
-    if (!near || offBy(near) > PF_SIZE_TOL + 1e-9) return chart(`The solve has no such move here: you played ${sizes([m])}, and it has ${its()}${near ? `, past the ${Math.round(PF_SIZE_TOL * 100)}% a raise is read within` : ""}.`);
+    // (worded apart from the refusals kept before the tolerance, which a run asks again: grading.ts answeredIds)
+    if (!near) return chart(`The solve has no move of that kind here: you played ${sizes([m])}, and it has ${its()}.`);
+    if (offBy(near) > PF_SIZE_TOL + 1e-9) return chart(`The solve has no such move here: you played ${sizes([m])}, and it has ${its()}, past the ${Math.round(PF_SIZE_TOL * 100)}% a raise is read within.`);
     moved = [...moved, near];
   }
   const provenance = moved.length ? { ...read.provenance, approximateLabel: `${read.provenance.approximateLabel ?? PF_MODEL}; ${sizesRead(moved)}` } : read.provenance;

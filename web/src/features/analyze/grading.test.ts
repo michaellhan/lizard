@@ -741,6 +741,24 @@ describe("preflop by the stored solve", () => {
       expect(["later", "old"].filter((x) => !run.has(x))).toEqual(["later", "old"]);
       expect(["tried", "storedWhy", "flop"].every((x) => run.has(x))).toBe(true);
     });
+    it("asks again, in any run, a site's chart grade refused for a raise off the solve's size before a raise within 10% was read at it", () => {
+      const practice = { ...kept(table("BTN", OPEN), CHART_OPENED, NODES.opened, 2, BEHIND).rec, id: "practice" };
+      const site = { ...practice, id: "site", site: "PokerStars" };
+      const chart = (id: string, handId: string, pfWhy: string): DecisionRecord => ({ id, handId, street: "preflop", pos: "BTN", action: "raise to 11", verdict: "Correct", evLossBb: null, lossPct: null, source: "charts", label: "Preflop charts · approximate", gradedAt: 0, pfWhy });
+      const ds = [
+        chart("line", "site", "The line has left the solve's sizes: CO's raise to 2.6bb is played as the solve's size, 2.5bb."),
+        chart("own", "site", "The solve has no such move here: you played raise 11bb, and it has raise 10bb, call, fold."),
+        chart("far", "site", "The line has left the solve's sizes: CO's raise to 7bb is played as the solve's size, 5bb, past the 10% a raise is read within."),
+        chart("farOwn", "site", "The solve has no such move here: you played raise 9bb, and it has raise 7.5bb, call, fold, past the 10% a raise is read within."),
+        chart("kind", "site", "The solve has no move of that kind here: you played all-in, and it has raise 7.5bb, call, fold."),
+        chart("table", "practice", "The line has left the solve's sizes: BTN's raise to 9bb is played as the solve's size, 7.5bb."),
+      ];
+      for (const solving of [false, true]) {
+        const ids = answeredIds(ds, [practice, site], solving);
+        expect(["line", "own"].filter((x) => ids.has(x))).toEqual([]);
+        expect(["far", "farOwn", "kind", "table"].every((x) => ids.has(x))).toBe(true);
+      }
+    });
   });
 });
 

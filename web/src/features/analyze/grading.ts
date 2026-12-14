@@ -591,6 +591,10 @@ export async function gradeDecision(
 
 /** A chart's preflop grade kept from before Analyze asked the preflop solve: in a stored game the solve may read it. */
 const pfUnasked = (d: DecisionRecord) => d.street === "preflop" && d.source === "charts" && d.pfWhy === undefined;
+/** A site's preflop decision the charts graded for a raise off the solve's size, from before a raise within
+ * PF_SIZE_TOL was read at the solve's size (pfGrade.ts pfPlayed): its reason names no tolerance. A run asks it again. */
+const sizeRefused = (d: DecisionRecord, h: HandRecord | undefined) =>
+  !!h && h.site !== PRACTICE_SITE && d.street === "preflop" && d.source === "charts" && /^The (line has left the solve's sizes|solve has no such move here)/.test(d.pfWhy ?? "") && !/past the \d+%/.test(d.pfWhy ?? "");
 
 const games = new WeakMap<HandRecord, boolean>();
 /** Whether a hand's game is one the preflop solve is stored for, once for each hand, as a hand that reads no more isn't. */
@@ -637,6 +641,7 @@ export function answeredIds(ds: readonly DecisionRecord[], hands: readonly HandR
         // (a chart's grade where the last run's solve budget ran out or was off: a run that solves asks it again)
         if (d.pfSolve === "later" && solving) return false;
         const h = stored.get(d.handId);
+        if (sizeRefused(d, h)) return false;
         // (a chart's grade of a game no stored solve answers, from before runs solved them: a run that solves asks it again)
         if (solving && h && d.street === "preflop" && d.source === "charts" && d.pfWhy !== undefined && d.pfSolve === undefined && !pfStored(h) && pfOpen(h)) return false;
         if (!pfUnasked(d)) return true;
