@@ -9,7 +9,7 @@ import { describe, expect, it, vi } from "vitest";
 import { importHand, type ReplayedHand } from "@/hh/replay";
 import nodes from "@/test/fixtures/pf_nodes.json";
 import { practiceRecord } from "@/features/practice/history";
-import { gradedOn, PF_MODEL } from "@/features/practice/pfGrade";
+import { gradedOn, PF_MODEL, PF_SIZES_READ, type PfAsked } from "@/features/practice/pfGrade";
 import { decide, finish, newHand, setupOf, withVillain, type PracticeHand, type TournamentOptions } from "@/features/practice/practice";
 import { ALL_PRESETS, readDraft, stageDraft } from "@/features/practice/TournamentFields";
 // (every stored tournament spot taken as built: pfIcmBuilt.test.ts holds the real list to the files)
@@ -38,8 +38,14 @@ import {
   pfAnteNote,
   pfDepthAt,
   PF_DEPTH_TOL,
+  PF_NO_RAKE_SOLVED,
   pfOut,
+  pfOwnStacks,
   pfSiteGame,
+  pfSolvable,
+  pfSolvedNote,
+  PF_SOLVE_DEPTHS,
+  type PfOnDemand,
   roleOf,
   situationAt,
   type Ask,
@@ -505,6 +511,12 @@ describe("preflop by the stored solve", () => {
     expect(g.byEv).toBe(false);
     expect(g.pfWhy).toMatch(/no such move here.*raise 9bb.*raise 7\.5bb/);
   });
+  it("reads a site's raise near the solve's size at it, and the label says so", async () => {
+    const { ask } = pair(CHART_OPENED, NODES.opened);
+    const g = await gradeDecision({ id: "x", site: "PokerStars" }, site([...OPEN, { pos: "BTN", action: "raise", to: 8 }]), "preflop", 3, ask);
+    expect(g).toMatchObject({ source: "preflop-solve", byEv: true, matched: "raise" });
+    expect(g.label).toContain(`${PF_SIZES_READ}: your raise to 8bb as 7.5bb`);
+  });
   it("reads a site's hand at other stacks against the stored game nearest them, and says which", async () => {
     const even = (v: number) => Object.fromEntries(["UTG", "HJ", "CO", "BTN", "SB", "BB"].map((p) => [p, v]));
     const line = [...OPEN, { pos: "BTN", action: "raise", to: 7.5 } as Move];
@@ -619,6 +631,134 @@ describe("preflop by the stored solve", () => {
     expect([ds[1]!, ds[2]!, ds[3]!].every((x) => ids.has(x.id))).toBe(true);
     // (without the hands, as ever)
     expect(answeredIds(ds).has(ds[0]!.id)).toBe(true);
+  });
+
+  describe("a game no stored solve answers, solved in this browser (grading/pfDemand.ts)", () => {
+    // the node of a game run here: finished, not stored
+    const RUN = { ...NODES.opened, pf_solve: { ...(NODES.opened.pf_solve as object), key: "lz4_6max_s100-100-100-100-100-60_ch", stored: false, cached: false, done: true } } as AdvisorResponse;
+    const solving = (got: PfAsked & { later?: true }) => {
+      const asked: AdvisorState[] = [];
+      const demand: PfOnDemand = { node: async (s) => (asked.push(s), got) };
+      return { demand, asked };
+    };
+    const line = [...OPEN, { pos: "BTN", action: "raise", to: 7.5 } as Move];
+    const even = (v: number) => Object.fromEntries(["UTG", "HJ", "CO", "BTN", "SB", "BB"].map((p) => [p, v]));
+    const short = { UTG: 100, HJ: 100, CO: 100, BTN: 100, SB: 100, BB: 60 };
+
+    it("solves a site's hand too far from every stored game at its own stacks, and grades it by EV, said so", async () => {
+      const { ask, asked } = pair(CHART_OPENED, NODES.opened);
+      const s = solving(answer(RUN));
+      const g = await gradeDecision({ id: "x", site: "PokerStars" }, site(line, "BTN", short), "preflop", 3, ask, 0, "library", s.demand);
+      expect(asked).toHaveLength(1);
+      expect(s.asked).toHaveLength(1);
+      expect(s.asked[0]).toMatchObject({ study: true, preflop_solve: true, pf_tree: { sizing: "chart" }, stacks: pfOwnStacks(short), stack: 100 });
+      expect(s.asked[0]).not.toHaveProperty("triage");
+      expect(g).toMatchObject({ source: "preflop-solve", byEv: true, matched: "raise" });
+      expect(g.pfWhy).toBeUndefined();
+      expect(g.pfSolve).toBeUndefined();
+      expect(g.note).toContain(pfSolvedNote(null));
+      expect(g.note).toContain(PF_NO_RAKE_SOLVED);
+      expect(g.label).toContain("run in this browser");
+      expect(g.version).toBe("build:t+pf:lz4_6max_s100-100-100-100-100-60_ch:solved");
+    });
+    it("solves a site's game with an ante no stored game has at the nearest solve depth, as the stored games are met", async () => {
+      const anted = (stacks: Record<string, number>) => {
+        const r = site(line, "BTN", stacks);
+        return { ...r, hand: { ...r.hand, ante: 0.1 } } as ReplayedHand;
+      };
+      expect(pfOut({ site: "PokerStars" }, anted(even(90)))).toMatch(/^The preflop solve is stored for no ante, or a 0\.17bb ante a seat .*\.$/);
+      expect(pfOut({ site: "PokerStars" }, anted(even(90)))).not.toContain("Practice");
+      const s = solving(answer(RUN));
+      const g = await gradeDecision({ id: "x", site: "PokerStars" }, anted(even(90)), "preflop", 3, pair(CHART_OPENED, NODES.opened).ask, 0, "library", s.demand);
+      expect(s.asked[0]).toMatchObject({ preflop_solve: true, stack: 90, ante: 0.1 });
+      expect(s.asked[0]).not.toHaveProperty("stacks");
+      expect(g).toMatchObject({ source: "preflop-solve", byEv: true });
+      expect(g.note).toBe(PF_NO_RAKE_SOLVED);
+      // (87bb: the 90bb game, said how far)
+      const s2 = solving(answer(RUN));
+      const g2 = await gradeDecision({ id: "x", site: "PokerStars" }, anted(even(87)), "preflop", 3, pair(CHART_OPENED, NODES.opened).ask, 0, "library", s2.demand);
+      expect(s2.asked[0]).toMatchObject({ stack: 90 });
+      expect(g2).toMatchObject({ pfDepth: 90 });
+      expect(g2.note).toContain("read against the 90bb game solved in this browser, the nearest your stacks: you have 87bb effective, and every seat still in is within 3% of 90bb");
+      expect(PF_SOLVE_DEPTHS).toContain(90);
+    });
+    it("keeps the chart's grade where the game wasn't solved, and marks whether a run with more time can", async () => {
+      const later = await gradeDecision({ id: "x", site: "PokerStars" }, site(line, "BTN", short), "preflop", 3, pair(CHART_OPENED, NODES.opened).ask, 0, "library", solving({ unsolved: "past the budget", later: true }).demand);
+      expect(later).toMatchObject({ source: "charts", byEv: false, pfWhy: "past the budget", pfSolve: "later" });
+      const tried = await gradeDecision({ id: "x", site: "PokerStars" }, site(line, "BTN", short), "preflop", 3, pair(CHART_OPENED, NODES.opened).ask, 0, "library", solving({ unsolved: "too big" }).demand);
+      expect(tried).toMatchObject({ source: "charts", pfWhy: "too big", pfSolve: "tried" });
+      // (a node short of finished is no grade: pfGrade.ts readNode)
+      const part = await gradeDecision({ id: "x", site: "PokerStars" }, site(line, "BTN", short), "preflop", 3, pair(CHART_OPENED, NODES.opened).ask, 0, "library", solving(answer({ ...RUN, pf_solve: { ...(RUN.pf_solve as object), done: false } })).demand);
+      expect(part).toMatchObject({ source: "charts", pfSolve: "tried" });
+      expect(part.pfWhy).toMatch(/hasn't finished/);
+      // (a run with its budget off says so, and a run that solves asks it again)
+      const off = await gradeDecision({ id: "x", site: "PokerStars" }, site(line, "BTN", short), "preflop", 3, pair(CHART_OPENED, NODES.opened).ask, 0, "library", null);
+      expect(off).toMatchObject({ source: "charts", pfSolve: "later" });
+      expect(off.pfWhy).toMatch(/^The stacks are too far from the stored games' .* This run solves no preflop game \(its time budget is off\)\.$/);
+      // (a stop stops the run)
+      const stop: PfOnDemand = { node: async () => Promise.reject(new SolverError("cancelled", "cancelled")) };
+      await expect(gradeDecision({ id: "x", site: "PokerStars" }, site(line, "BTN", short), "preflop", 3, pair(CHART_OPENED, NODES.opened).ask, 0, "library", stop)).rejects.toThrow();
+    });
+    it("never solves a tournament's, and changes nothing where no demand is given", async () => {
+      const s = solving(answer(RUN));
+      const t = await gradeDecision({ id: "h1", tournament: "x" } as never, site(line, "BTN", short), "preflop", 3, pair(CHART_OPENED, NODES.opened).ask, 0, "library", s.demand);
+      expect(s.asked).toHaveLength(0);
+      expect(t.source).toBe("charts");
+      const plain = await gradeDecision({ id: "x", site: "PokerStars" }, site(line, "BTN", short), "preflop", 3, pair(CHART_OPENED, NODES.opened).ask);
+      expect(plain.pfSolve).toBeUndefined();
+      expect(pfSolvable({ tournament: "x" } as never, site(line))).toBe(false);
+      expect(pfSolvable({ setup: { sizes: { flop: [50] } } } as never, site(line))).toBe(false);
+      expect(pfSolvable({}, site(line))).toBe(true);
+    });
+    it("solves a Practice hand's own game as Practice asks it", async () => {
+      // (90bb: no stored game, as Practice keeps exact depths)
+      let h: PracticeHand = { ...newHand(6, 90, 0, 7, { pfSolve: true }), hero: "BTN" };
+      for (const m of OPEN) h = withVillain(h, m);
+      const { rec, replayed } = kept(h, CHART_OPENED, RUN, 2, BEHIND);
+      expect(pfOut(rec, replayed)).toMatch(/stored for stacks of/);
+      const s = solving(answer(RUN));
+      const g = await gradeDecision(rec, replayed, "preflop", yours(replayed), pair(CHART_OPENED, NODES.opened).ask, 0, "library", s.demand);
+      expect(s.asked[0]).toMatchObject({ preflop_solve: true, stack: 90, pf_tree: { sizing: "chart" } });
+      expect(g).toMatchObject({ source: "preflop-solve", byEv: true });
+      expect(g.note).toBeUndefined();
+    });
+    it("asks again, in a run that solves, a chart's grade its budget stopped, and one from before runs solved", () => {
+      let h: PracticeHand = { ...newHand(6, 90, 0, 7, { pfSolve: true }), hero: "BTN" };
+      for (const m of OPEN) h = withVillain(h, m);
+      const { rec } = kept(h, CHART_OPENED, RUN, 2, BEHIND);
+      const stored = { ...kept(table("BTN", OPEN), CHART_OPENED, NODES.opened, 2, BEHIND).rec, id: "stored" };
+      const chart = (id: string, handId: string, o: Partial<DecisionRecord> = {}): DecisionRecord => ({ id, handId, street: "preflop", pos: "BTN", action: "raise to 7.5", verdict: "Correct", evLossBb: null, lossPct: null, source: "charts", label: "Preflop charts · approximate", gradedAt: 0, ...o });
+      const ds = [
+        chart("later", rec.id, { pfWhy: "past the budget", pfSolve: "later" }),
+        chart("tried", rec.id, { pfWhy: "too big", pfSolve: "tried" }),
+        chart("old", rec.id, { pfWhy: "The preflop solve is stored for stacks of 20, 25 ... only; the nearest is 80bb." }),
+        chart("storedWhy", stored.id, { pfWhy: "The line has left the solve's sizes." }),
+        chart("flop", rec.id, { street: "flop", pfWhy: "x" }),
+      ];
+      const plain = answeredIds(ds, [rec, stored]);
+      expect(ds.every((d) => plain.has(d.id))).toBe(true);
+      const run = answeredIds(ds, [rec, stored], true);
+      expect(["later", "old"].filter((x) => !run.has(x))).toEqual(["later", "old"]);
+      expect(["tried", "storedWhy", "flop"].every((x) => run.has(x))).toBe(true);
+    });
+    it("asks again, in any run, a site's chart grade refused for a raise off the solve's size before a raise within 10% was read at it", () => {
+      const practice = { ...kept(table("BTN", OPEN), CHART_OPENED, NODES.opened, 2, BEHIND).rec, id: "practice" };
+      const site = { ...practice, id: "site", site: "PokerStars" };
+      const chart = (id: string, handId: string, pfWhy: string): DecisionRecord => ({ id, handId, street: "preflop", pos: "BTN", action: "raise to 11", verdict: "Correct", evLossBb: null, lossPct: null, source: "charts", label: "Preflop charts · approximate", gradedAt: 0, pfWhy });
+      const ds = [
+        chart("line", "site", "The line has left the solve's sizes: CO's raise to 2.6bb is played as the solve's size, 2.5bb."),
+        chart("own", "site", "The solve has no such move here: you played raise 11bb, and it has raise 10bb, call, fold."),
+        chart("far", "site", "The line has left the solve's sizes: CO's raise to 7bb is played as the solve's size, 5bb, past the 10% a raise is read within."),
+        chart("farOwn", "site", "The solve has no such move here: you played raise 9bb, and it has raise 7.5bb, call, fold, past the 10% a raise is read within."),
+        chart("kind", "site", "The solve has no move of that kind here: you played all-in, and it has raise 7.5bb, call, fold."),
+        chart("table", "practice", "The line has left the solve's sizes: BTN's raise to 9bb is played as the solve's size, 7.5bb."),
+      ];
+      for (const solving of [false, true]) {
+        const ids = answeredIds(ds, [practice, site], solving);
+        expect(["line", "own"].filter((x) => ids.has(x))).toEqual([]);
+        expect(["far", "farOwn", "kind", "table"].every((x) => ids.has(x))).toBe(true);
+      }
+    });
   });
 });
 

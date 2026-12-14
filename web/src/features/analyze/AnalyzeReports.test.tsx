@@ -303,6 +303,52 @@ describe("the frequencies and leaks", () => {
     expect(within(list).getAllByRole("listitem", { hidden: true })).toHaveLength(12);
     expect(within(list).getAllByRole("listitem", { hidden: true })[0]).toHaveTextContent("Mistake");
   });
+
+  it("splits the spot table by board when asked, each row under a spot opening its decisions, misses first", async () => {
+    // twelve flops of two hearts with a third heart on the turn, four rainbow flops with an undercard on the turn
+    const hs = [...Array.from({ length: 12 }, (_, i) => hand(T0 + i, { board: "Kh7h2c5h3d" })), ...Array.from({ length: 4 }, (_, i) => hand(T0 + 100 + i, { board: "Qs8d3c7d2s" }))];
+    const ok = { verdict: "Correct", evLossBb: 0, lossPct: 0 };
+    const ds = [
+      ...hs.map((h) => cbet(h, ok)),
+      ...hs.map((h, i) => cbet(h, { id: `${h.id}|turn|2`, street: "turn", ...(i === 13 ? { verdict: "Mistake", evLossBb: 0.6, past: 0.4 } : ok) })),
+    ];
+    await seed(hs, ds);
+    open();
+    await tab("Grades & leaks");
+    const rep = await screen.findByRole("region", { name: "Report" });
+    const details = within(rep).getByText("Your play at each node, by seat and by spot").closest("details")!;
+    details.open = true;
+    fireEvent(details, new Event("toggle"));
+    const nodes = await within(rep).findByRole("group", { name: "Your play at each node" });
+    expect(within(nodes).getByRole("table", { name: "After the flop, each spot", hidden: true })).toBeInTheDocument();
+    const split = (value: string) => fireEvent.change(within(nodes).getByRole("combobox", { name: "Split by board", hidden: true }), { target: { value } });
+
+    split("turn");
+    const byTurn = within(nodes).getByRole("table", { name: "After the flop, each spot by the turn card", hidden: true });
+    expect(within(nodes).getByRole("note", { name: "What the split reads", hidden: true })).toHaveTextContent(/Completes a flush: its suit's third card on the board, or more;.*Flop spots come before the turn card/);
+    // the flop spot isn't in it; the turn spot's own row, then its turn cards
+    expect(within(byTurn).queryByRole("row", { name: "Flop · SRP · IP · checked to", hidden: true })).toBeNull();
+    expect(within(byTurn).getByRole("row", { name: "Turn · SRP · IP · checked to", hidden: true })).toHaveTextContent("16");
+    expect(within(byTurn).getByRole("row", { name: "Turn · SRP · IP · checked to · Completes a flush", hidden: true })).toHaveTextContent("12");
+    expect(within(byTurn).queryByRole("row", { name: "Turn · SRP · IP · checked to · Pairs the board", hidden: true })).toBeNull();
+    const under = within(byTurn).getByRole("row", { name: "Turn · SRP · IP · checked to · Undercards", hidden: true });
+    expect(under).toHaveTextContent("0.1bb (4 by EV)");
+    fireEvent.click(within(under).getByRole("button", { name: "Turn · SRP · IP · checked to · Undercards, bet or raise: you 100%, the answer 40% for the same hands, 4 decisions, few", hidden: true }));
+    const list = within(nodes).getByRole("list", { name: "Turn · SRP · IP · checked to · Undercards (turn card)", hidden: true });
+    expect(within(list).getAllByRole("listitem", { hidden: true })).toHaveLength(4);
+    expect(within(list).getAllByRole("listitem", { hidden: true })[0]).toHaveTextContent("Mistake");
+
+    // by the flop's texture, every spot after the flop; the list the turn card split opened closes with it
+    split("flop");
+    expect(within(nodes).queryByRole("list", { name: "Turn · SRP · IP · checked to · Undercards (turn card)", hidden: true })).toBeNull();
+    fireEvent.change(within(nodes).getByRole("combobox", { name: "Flop texture by", hidden: true }), { target: { value: "suits" } });
+    const bySuits = within(nodes).getByRole("table", { name: "After the flop, each spot by the flop's suits", hidden: true });
+    expect(within(bySuits).getByRole("row", { name: "Flop · SRP · IP · checked to · Two-tone", hidden: true })).toHaveTextContent("12");
+    expect(within(bySuits).getByRole("row", { name: "Turn · SRP · IP · checked to · Rainbow", hidden: true })).toHaveTextContent("4");
+    expect(within(nodes).queryByRole("group", { name: "Left out of the split", hidden: true })).toBeNull();
+    split("");
+    expect(within(nodes).getByRole("table", { name: "After the flop, each spot", hidden: true })).toBeInTheDocument();
+  });
 });
 
 describe("the three measures", () => {

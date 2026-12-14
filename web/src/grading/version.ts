@@ -7,6 +7,10 @@
 //   library:*:<id>                           the whole library, for a stored turn: the engine's answer names no spot
 //   build:<solver build>+library:...         a read at once (Instant): the build that read it and the library spot it
 //                                            read, as either moving changes the answer
+//   build:<solver build>+pf:<game>:<how>     the preflop solve (since 2026-12-14): the build and the game it read
+//                                            (pf_study Spec.key, its model's tag first, lz4_...), "stored" or "solved"
+//                                            (run in this browser: grading/pfDemand.ts), so a grade of one model or
+//                                            game isn't silently counted with another's
 // A grade with no stamp was made before stamps were kept, on a local server (whose build the page can't see) or on a
 // development build: its version is unknown, and is said so. Nothing here works one out from when a grade was made.
 import type { Provenance } from "@/solver/types";
@@ -17,15 +21,17 @@ export function versionOf(p: Provenance | null | undefined): string | undefined 
   if (p.source === "library" || p.source === "library-turn") return p.libraryVersion;
   if (p.transport !== "worker" || !p.solverVersion || p.solverVersion === "dev") return undefined;
   const build = `build:${p.solverVersion}`;
+  if (p.source === "preflop-solve" && p.pfGame && partsOf(`pf:${p.pfGame}`)) return `${build}+pf:${p.pfGame}`;
   return p.source === "instant" && p.libraryVersion?.startsWith("library:") ? `${build}+${p.libraryVersion}` : build;
 }
 
-/** A stamp's build and library parts (a read at once has both). */
-export function stampParts(v: string | null | undefined): { build?: string; library?: string } {
-  const out: { build?: string; library?: string } = {};
+/** A stamp's build and library parts (a read at once has both), and a preflop solve's game ("<key>:<how>"). */
+export function stampParts(v: string | null | undefined): { build?: string; library?: string; pf?: string } {
+  const out: { build?: string; library?: string; pf?: string } = {};
   for (const x of v?.split("+") ?? []) {
     if (x.startsWith("build:") && x.length > 6) out.build = x.slice(6);
     else if (x.startsWith("library:")) out.library = x;
+    else if (x.startsWith("pf:")) out.pf = x.slice(3);
   }
   return out;
 }
@@ -51,6 +57,16 @@ function partsOf(v: string): Part[] | null {
     return each.length === 2 && each.every(Boolean) ? each.flatMap((x) => x!) : null;
   }
   if (v.startsWith("build:") && v.length > 6) return [{ key: "build", what: "solver build", id: v.slice(6) }];
+  if (v.startsWith("pf:")) {
+    // (the model's tag first, as the build's own part says the rest; then the game, stored or run in the browser)
+    const [, game, how] = v.split(":");
+    if (!game || (how !== "stored" && how !== "solved")) return null;
+    const model = /^(lz\d+)_/.exec(game)?.[1] ?? "upstream";
+    return [
+      { key: "pf-model", what: "preflop solve model", id: model },
+      { key: `pf:${game}`, what: `preflop game ${game}`, id: how },
+    ];
+  }
   const [kind, spot, id, flop, entry] = v.split(":");
   if (kind !== "library" || !spot || !id) return null;
   if (spot === "*") return [{ key: "library", what: "library as a whole", id }];

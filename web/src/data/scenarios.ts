@@ -6,7 +6,7 @@
 import { describeSetup, LIMITS, setupProblems, SIZE_STREETS, type SizeStreet } from "@/features/solve/setup";
 import { assumedWords, exploitOf, exploitNumbers, isProfile } from "@/features/practice/exploit";
 import { handFits, handLabel } from "@/features/practice/handFilter";
-import { carries, gameLabel, handWorks, isPotDrill, MAX_STACK, MIN_STACK, pfBlocked, POT_DRILLS, PUSH_FOLD_MAX, type SessionOptions, type Sizes, type TournamentOptions } from "@/features/practice/practice";
+import { carries, gameLabel, handWorks, isPotDrill, MAX_STACK, MIN_STACK, pfBlocked, pfSolvable, POT_DRILLS, PUSH_FOLD_MAX, type SessionOptions, type Sizes, type TournamentOptions } from "@/features/practice/practice";
 import { flopsLike, isTextureFilter, TEXTURE_GROUPS, type TextureFilter } from "@/features/practice/texture";
 import { draftOf, readDraft } from "@/features/practice/TournamentFields";
 import { MAX_PLAYERS, MIN_PLAYERS, seatLabel, seatsOf } from "@/poker/seats";
@@ -103,8 +103,9 @@ function readOpts(o: unknown, players: number, stack: number): SessionOptions | 
     // (the form offers live opponents and More action outside a kind of pot only)
     ...((opponents === "live" || opponents === "loose") && !pot ? { opponents } : {}),
   };
-  // (the option exists only where a stored solve does: one set anywhere else was never the form's)
-  if (pfSolve && pfBlocked(players, stack, setup)) return null;
+  // (the option exists only where a stored solve does, or one can be run in this browser: one set anywhere else was never
+  // the form's)
+  if (pfSolve && pfBlocked(players, stack, setup) && !pfSolvable(players, stack, setup)) return null;
   // (chosen off is kept off: left out, a session takes the default, the solve where it's stored)
   return pfSolve ? { ...setup, pfSolve: true, ...(pfSizes ? { pfSizes: true } : {}) } : o.pfSolve === false ? { ...setup, pfSolve: false } : setup;
 }

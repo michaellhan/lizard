@@ -2,7 +2,7 @@
 // real worker. Scenario 1 (every route and deep link, refreshed) is routes.e2e.ts. These are long flows, so they run at
 // one width: routes.e2e.ts and content.e2e.ts carry the three widths of scenario 14.
 import { readFileSync } from "node:fs";
-import { expect, overflow, test, type Problems, openGame, openScoreNotes } from "./fixtures";
+import { expect, overflow, test, type Problems, noPreflopSolves, openGame, openScoreNotes } from "./fixtures";
 import type { Page } from "@playwright/test";
 
 const hh = (name: string) => readFileSync(new URL(`../../solver/tests/data/hh/${name}`, import.meta.url), "utf8");
@@ -239,6 +239,7 @@ test("10. A session graded, and its biggest mistake opened in Study", async ({ p
   await page.getByRole("button", { name: "Import pasted hands" }).click();
   await page.getByRole("tab", { name: "Grades & leaks" }).click();
   await page.locator("select").filter({ has: page.locator('option[value="library"]') }).selectOption("library");
+  await noPreflopSolves(page);
   await page.getByRole("button", { name: /^Grade \d/ }).click();
   const report = page.getByRole("region", { name: "Report" });
   await expect(report).toBeVisible({ timeout: 180_000 });
@@ -527,10 +528,12 @@ test("7g. Preflop graded by the stored solve where it's that very spot, by the c
   // The charts grade where no game is stored. They are met in a session of their own (6 players at 250bb, past the
   // stored depths) rather than waited for inside the stored one: since the grade asks the games stored at the charts'
   // own raise sizes, a stored game answers 98% of its spots (6-max 100bb playing the charts, ACCURACY section 18.12), so
-  // a chart fallback there is too rare to wait on.
+  // a chart fallback there is too rare to wait on. (Since 2026-12-14 such a game can be solved in this browser first,
+  // its box unticked by default: 7l.)
   await session(page, "preflop", async () => {
     await page.getByLabel("Stack in big blinds").fill("250");
-    await expect(page.getByLabel("Grade preflop by the preflop solve")).toHaveCount(0);
+    await expect(page.getByLabel("Grade preflop by the preflop solve")).not.toBeChecked();
+    await expect(page.getByText("(solved in this browser first)")).toBeVisible();
   });
   let byChart = 0;
   for (let i = 0; i < 80 && !byChart; i += 1) {
@@ -653,7 +656,8 @@ for (const f of FORMATS) {
       }
       const box = page.getByLabel("Grade preflop by the preflop solve");
       if (f.file) await expect(box).toBeChecked();
-      else await expect(box).toHaveCount(0);
+      // (a game no stored solve is of: solved in this browser first only where its box is ticked, never by default: 7l)
+      else await expect(box).not.toBeChecked();
     });
     const next = page.getByRole("button", { name: "Next hand" });
     const last = page.getByRole("region", { name: "Last decision" });
@@ -690,6 +694,63 @@ for (const f of FORMATS) {
     await clean(page, problems);
   });
 }
+
+test("7l. A game no stored solve is of, its box ticked: solved in this browser beside the table, then graded by that solve, by EV", async ({ page, problems }) => {
+  test.slow();
+  const fetched: string[] = [];
+  page.on("request", (r) => {
+    if (/\/solver\/pf\//.test(r.url())) fetched.push(r.url());
+  });
+  // (heads-up at 33bb: between the stored depths, and a tree the browser solves in seconds)
+  await session(page, "preflop", async () => {
+    await page.getByLabel("Players", { exact: true }).selectOption("2");
+    await page.getByLabel("Stack in big blinds").fill("33");
+    const box = page.getByLabel("Grade preflop by the preflop solve");
+    await expect(box).not.toBeChecked();
+    await expect(page.getByText(/No stored solve is of this game\. Ticked, Practice solves its preflop in this browser/)).toBeVisible();
+    await box.check();
+  });
+  const status = page.getByRole("status", { name: "Preflop solve" });
+  await expect(status).toBeVisible({ timeout: 120_000 });
+  await expect(status).toContainText(/Solving this game’s preflop in this browser|preflop is solved in this browser/);
+  const next = page.getByRole("button", { name: "Next hand" });
+  const last = page.getByRole("region", { name: "Last decision" });
+  const solve = page.getByRole("button", { name: /Preflop solve \(class-level model\)/ }).first();
+  let bySolve = 0;
+  let byChart = 0;
+  for (let i = 0; i < 80 && !bySolve; i += 1) {
+    await expect(options(page).first().or(next)).toBeVisible({ timeout: 120_000 });
+    if (await next.isVisible()) {
+      await next.click();
+      continue;
+    }
+    await options(page).first().click();
+    await expect(next.or(options(page).first())).toBeVisible({ timeout: 120_000 });
+    if (await solve.isVisible()) bySolve += 1;
+    else if (await last.getByText(/Preflop charts/).first().isVisible()) byChart += 1;
+  }
+  expect(bySolve, `graded by the solve run here (${byChart} by the charts while it ran)`).toBeGreaterThan(0);
+  await expect(status).toContainText("This game’s preflop is solved in this browser (");
+  // (named for what it is: the class-level model, run in this browser, not a stored file)
+  await expect(last.getByTitle(/run in this browser/).first()).toBeVisible();
+  await expect(last.getByTitle(/not a full solve/).first()).toBeVisible();
+  expect(fetched, "no stored file is of this game").toEqual([]);
+  // (kept in this browser's own store for next time, under the solver's build and the game)
+  const kept = await page.evaluate(
+    () =>
+      new Promise<string[]>((res) => {
+        const q = indexedDB.open("lizard-pf");
+        q.onsuccess = () => {
+          const k = q.result.transaction("solves").objectStore("solves").getAllKeys();
+          k.onsuccess = () => res(k.result.map(String));
+          k.onerror = () => res([]);
+        };
+        q.onerror = () => res([]);
+      }),
+  );
+  expect(kept.some((k) => /lz\d_2max_33bb_ch$/.test(k)), kept.join(", ")).toBe(true);
+  await clean(page, problems);
+});
 
 test("7i. A link that lands on a hand under way asks first, with keeping it the focused answer", async ({ page, problems }) => {
   await session(page, "preflop", async () => {});
@@ -838,6 +899,7 @@ test("10b. The filters narrow every report, in the URL, and a breakdown's row op
   await page.getByRole("button", { name: "Import pasted hands" }).click();
   await page.getByRole("tab", { name: "Grades & leaks" }).click();
   await page.locator("select").filter({ has: page.locator('option[value="library"]') }).selectOption("library");
+  await noPreflopSolves(page);
   await page.getByRole("button", { name: /^Grade \d/ }).click();
   const report = page.getByRole("region", { name: "Report" });
   await expect(report).toBeVisible({ timeout: 180_000 });
@@ -893,6 +955,7 @@ test("10c. Review's plan starts empty, reads what's graded, and its practice ste
   await page.getByRole("button", { name: "Import pasted hands" }).click();
   await page.getByRole("tab", { name: "Grades & leaks" }).click();
   await page.locator("select").filter({ has: page.locator('option[value="library"]') }).selectOption("library");
+  await noPreflopSolves(page);
   await page.getByRole("button", { name: /^Grade \d/ }).click();
   await expect(page.getByRole("region", { name: "Report" })).toBeVisible({ timeout: 180_000 });
 
@@ -933,12 +996,100 @@ test("10c. Review's plan starts empty, reads what's graded, and its practice ste
   await clean(page, problems);
 });
 
+test("10e. Two hands of a game no stored solve is of: the game solved once in this browser, with its progress, and both graded by it, by EV", async ({ page, problems }) => {
+  test.slow();
+  // (4 players at 100bb with the small blind on 62.4bb, still in at the button's 3bet: too far from 100bb for the stored
+  // game, so the game at its own stacks, a tree the browser solves in under a minute; two hands of it, one solve)
+  const one = hh("stars_run_twice.txt").replace("Seat 3: sb_guy ($100 in chips)", "Seat 3: sb_guy ($62.40 in chips)");
+  const two = one.replace(/Hand #(\d+)/, (_m, n: string) => `Hand #${Number(n) + 1}`);
+  await page.goto("/lizard/analyze/");
+  await page.getByLabel("Paste hand histories").fill([one, two].join("\n\n\n"));
+  await page.getByRole("button", { name: "Import pasted hands" }).click();
+  await expect(page.getByRole("status", { name: "Import result" })).toContainText(/2/);
+  await page.getByRole("tab", { name: "Grades & leaks" }).click();
+  await page.locator("select").filter({ has: page.locator('option[value="preflop"]') }).selectOption("preflop");
+  await expect(page.getByLabel("Solve preflop games")).toHaveValue("900");
+  await page.getByLabel("Solve preflop games").selectOption("300");
+  // (the progress line can come and go between two looks: every text it showed is kept)
+  await page.evaluate(() => {
+    const seen: string[] = [];
+    (window as unknown as { pfSeen: string[] }).pfSeen = seen;
+    new MutationObserver(() => {
+      const t = document.querySelector('[aria-label="Preflop solve progress"]')?.textContent;
+      if (t && seen.at(-1) !== t) seen.push(t);
+    }).observe(document.body, { subtree: true, childList: true, characterData: true });
+  });
+  await page.getByRole("button", { name: /^Grade \d/ }).click();
+  const done = page.getByRole("status").filter({ hasText: /^Done: / });
+  await expect(done).toBeVisible({ timeout: 240_000 });
+  await expect(done).toContainText(/Preflop: solved [^;]+ in this browser\./);
+  const seen = await page.evaluate(() => (window as unknown as { pfSeen: string[] }).pfSeen);
+  expect(seen.length, "the solve's progress shown while it ran").toBeGreaterThan(0);
+  expect(seen[0]).toMatch(/^Solving this game’s preflop in this browser \(.+\): \d+%/);
+  // Every preflop decision of both hands graded by that one solve, by EV, its grade stamped with the game solved here
+  const ds = await page.evaluate(
+    () =>
+      new Promise<{ street: string; source: string; byEv?: boolean; version?: string; evLossBb: number | null }[]>((res, rej) => {
+        const q = indexedDB.open("lizard");
+        q.onsuccess = () => {
+          const all = q.result.transaction("decisions").objectStore("decisions").getAll();
+          all.onsuccess = () => res(all.result);
+          all.onerror = () => rej(all.error);
+        };
+        q.onerror = () => rej(q.error);
+      }),
+  );
+  const pre = ds.filter((d) => d.street === "preflop");
+  expect(pre.length).toBeGreaterThanOrEqual(2);
+  for (const d of pre) {
+    expect(d.source, JSON.stringify(d)).toBe("preflop-solve");
+    expect(d.evLossBb).not.toBeNull();
+    expect(d.version).toMatch(/\+pf:lz\d_4max_s100-100-62\.5-100_ch:solved$/);
+  }
+  expect(new Set(pre.map((d) => d.version)).size, "one game, one solve").toBe(1);
+  await clean(page, problems);
+});
+
+test("10f. A site's 3bet near the solve's size is read at it, by EV, and the label says so", async ({ page, problems }) => {
+  // (the big blind's 3bet to 11bb over a 2.5bb open, where the stored game's is 10bb: 10% off, read at 10bb; nothing
+  // solved here)
+  await page.goto("/lizard/analyze/");
+  await page.getByLabel("Paste hand histories").fill(hh("stars_3bet_pot.txt"));
+  await page.getByRole("button", { name: "Import pasted hands" }).click();
+  await expect(page.getByRole("status", { name: "Import result" })).toContainText(/1/);
+  await page.getByRole("tab", { name: "Grades & leaks" }).click();
+  await page.locator("select").filter({ has: page.locator('option[value="preflop"]') }).selectOption("preflop");
+  await noPreflopSolves(page);
+  await page.getByRole("button", { name: /^Grade \d/ }).click();
+  await expect(page.getByRole("status").filter({ hasText: /^Done: / })).toBeVisible({ timeout: 180_000 });
+  const ds = await page.evaluate(
+    () =>
+      new Promise<{ street: string; source: string; byEv?: boolean; label: string; evLossBb: number | null; action: string }[]>((res, rej) => {
+        const q = indexedDB.open("lizard");
+        q.onsuccess = () => {
+          const all = q.result.transaction("decisions").objectStore("decisions").getAll();
+          all.onsuccess = () => res(all.result);
+          all.onerror = () => rej(all.error);
+        };
+        q.onerror = () => rej(q.error);
+      }),
+  );
+  const three = ds.find((d) => d.street === "preflop" && /raise/.test(d.action));
+  expect(three, JSON.stringify(ds.map((d) => [d.street, d.action, d.source]))).toBeDefined();
+  expect(three!.source).toBe("preflop-solve");
+  expect(three!.byEv).toBe(true);
+  expect(three!.evLossBb).not.toBeNull();
+  expect(three!.label).toContain("read at the solve's raise sizes: your raise to 11bb as 10bb");
+  await clean(page, problems);
+});
+
 test("10d. A decision missed in Analyze goes to Review by a press, comes back graded with nothing solved, and can be deleted", async ({ page, problems }) => {
   await page.goto("/lizard/analyze/");
   await page.getByLabel("Paste hand histories").fill(hh("stars_6max_srp.txt"));
   await page.getByRole("button", { name: "Import pasted hands" }).click();
   await page.getByRole("tab", { name: "Grades & leaks" }).click();
   await page.locator("select").filter({ has: page.locator('option[value="library"]') }).selectOption("library");
+  await noPreflopSolves(page);
   await page.getByRole("button", { name: /^Grade \d/ }).click();
   await expect(page.getByRole("region", { name: "Report" })).toBeVisible({ timeout: 180_000 });
   // Marked as missed in the browser's own store, as the fixtures grade clean

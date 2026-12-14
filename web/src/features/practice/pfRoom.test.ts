@@ -126,3 +126,67 @@ describe("a table graded by the preflop solve", () => {
     expect(d.provenance!.source).toBe("preflop-solve");
   });
 });
+
+describe("a table of a game no stored solve is of, solved beside it (grading/pfDemand.ts)", () => {
+  const ninety = (): PracticeHand => ({ ...newHand(6, 90, 0, 7, { pfSolve: true }), hero: "UTG" });
+  const KEY = "lz4_6max_90bb_ch";
+  // a worker as engine/pf_solve.py answers: unsolved, {"run"} chunks, {"export"}, then the game's node
+  function worker() {
+    const w = { held: false, runs: [] as number[], exports: 0 };
+    const node = { ...NODE, pf_solve: { ...(NODE.pf_solve as object), key: KEY, stored: false, cached: false, done: true } } as AdvisorResponse;
+    const pf = async (req: SolveRequest): Promise<SolveResult> => {
+      const p = req.state.preflop_solve as boolean | { run?: number; export?: boolean };
+      const res = (data: AdvisorResponse) => ({ data, provenance: provenanceOf(data, ctx) });
+      if (typeof p === "object" && p.run !== undefined) {
+        w.runs.push(p.run);
+        w.held = true;
+        return res({ study: "pf_progress", pf_solve: node.pf_solve });
+      }
+      if (typeof p === "object" && p.export) {
+        w.exports++;
+        return res({ study: "pf_export", blob: "UEZTMQ==", key: KEY, iterations: 1000, mbb: 1 });
+      }
+      return res(w.held ? node : { study: "pf_unsolved", key: KEY, game: "6 players, 90bb", estimate_s: 40, estimate_mb: 60, max_mb: 2048 });
+    };
+    return { w, pf };
+  }
+
+  it("grades by the charts while it solves, says so, and by EV once it's done", async () => {
+    const { w, pf } = worker();
+    const { room } = table(ninety(), pf);
+    await settled();
+    room.choose(1);
+    const d = room.snapshot().tables[0]!.last!;
+    expect(d.grade!.byEv).toBe(false);
+    expect(d.provenance!.source).toBe("charts");
+    expect(d.pfWhy).toMatch(/^This game's preflop \(6 players, 90bb\) is being solved in this browser \(\d+% of the way\); until it finishes the charts grade\.$/);
+    await vi.waitFor(() => expect(room.snapshot().pfSolve).toMatchObject({ key: KEY, state: "ready", how: "solved" }));
+    // (short chunks, so the table's own requests wait little behind one; kept in this browser after)
+    expect(w.runs).toEqual([1.5]);
+    expect(w.exports).toBe(1);
+    // the game's node from then on: a table asking now is graded by it
+    const next = table(ninety(), pf);
+    await settled();
+    next.room.choose(1);
+    const t = next.room.snapshot().tables[0]!.last!;
+    expect(t.grade!.byEv).toBe(true);
+    expect(t.provenance!.source).toBe("preflop-solve");
+    expect(t.provenance!.pfGame).toBe(`${KEY}:solved`);
+    expect(next.room.snapshot().pfSolve).toBeNull();
+  });
+  it("starts none for a stored game, nor past what a table waits for", async () => {
+    const stored = table(yours(true), solved);
+    await settled();
+    expect(stored.room.snapshot().pfSolve).toBeNull();
+    const long = async (req: SolveRequest): Promise<SolveResult> => {
+      // (another game's key than the one above, which this browser now keeps)
+      const data: AdvisorResponse = { study: "pf_unsolved", key: `${KEY}_r5c3`, game: "6 players, 90bb", estimate_s: 3600, estimate_mb: 60, max_mb: 2048 };
+      return typeof req.state.preflop_solve === "object" ? Promise.reject(new Error("never run")) : { data, provenance: provenanceOf(data, ctx) };
+    };
+    const { room } = table(ninety(), long);
+    await settled();
+    await vi.waitFor(() => expect(room.snapshot().pfSolve).toMatchObject({ state: "skipped" }));
+    room.choose(1);
+    expect(room.snapshot().tables[0]!.last!.pfWhy).toMatch(/is being solved|past the 20 min this solves beside a table; Study can solve it/);
+  });
+});

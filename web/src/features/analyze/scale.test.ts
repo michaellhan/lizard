@@ -11,7 +11,9 @@ import { importHand } from "@/hh/replay";
 import { filterHands, lostByHand, recordOf } from "./analyze";
 import { BREAKDOWNS, breakdown } from "./breakdown";
 import { buildPlan } from "@/features/plan/plan";
+import { spotTable } from "./nodes";
 import { lostByKind, report } from "./report";
+import { splitSpots } from "./spotBoards";
 import { answersOf, tallies, trendOf } from "./trend";
 import { sessionsOf } from "./sessions";
 import { handStats, readStats, tallyStats, type HandStats } from "./stats";
@@ -93,6 +95,18 @@ describe("Analyze at 50,000 hands", () => {
     expect(rp.all.n).toBe(N * 3);
     expect(rp.freqs.length).toBeGreaterThan(0);
     timed("solver EV lost by kind", () => lostByKind(decisions, byId));
+  });
+
+  it("splits the spot table by board, once a split is chosen", { timeout: 60_000 }, () => {
+    const spots = timed("the spot table", () => spotTable(decisions));
+    for (const by of ["flop", "turn", "river"] as const) {
+      const s = timed(`the spot table split by ${by}`, () => splitSpots(decisions, byId, by, "suits"));
+      // (each spot's rows and what's left out add up to the spot's own row)
+      const all = s.spots.reduce((n, x) => n + x.spot.n, 0);
+      expect(s.spots.reduce((n, x) => n + x.rows.reduce((m, r) => m + r.n, 0), 0) + s.left.reduce((n, l) => n + l.n, 0), by).toBe(all);
+      if (by !== "river") expect(s.spots.length, by).toBeGreaterThan(0);
+    }
+    expect(spots.length).toBeGreaterThan(0);
   });
 
   it("builds the plan, once, as the Plan page does", { timeout: 60_000 }, () => {

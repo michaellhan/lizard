@@ -7,7 +7,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { DecisionRecord } from "@/data/db";
 import { addHands, PRACTICE_SITE, putDecisions } from "@/data/hands";
 import { deleteDrill, listDrills } from "@/data/saved";
@@ -89,6 +89,9 @@ const paste = async (text: string) => {
 };
 
 describe("AnalyzePage", () => {
+  // (these grade with no preflop game solved on demand, as before 2026-12-14: "solves a game no stored solve is of"
+  // below turns it on)
+  beforeEach(() => localStorage.setItem("lizard.kept.v1.pfSolveBudget", "0"));
   it("imports pasted hands, says what it skipped, and keeps a hand imported twice once", async () => {
     open();
     // nothing kept: the import box alone

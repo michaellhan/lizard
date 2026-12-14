@@ -3125,7 +3125,9 @@ answer, built from the answer's provenance by `basisOf` (`web/src/grading/basis.
   its noise, 20% or more: a clear blunder, graded as measured") and shown in Practice, the drills, Review, Analyze's
   miss cards and tables, the leak drill and PLO. 20% was set by judgment, not measured: it is well past the gaps
   measured between a quick answer and a reference (below: under 1.4% of the pot at the 95th percentile; a rough EV's
-  mean error, 6% at 100 iterations).
+  mean error, 6% at 100 iterations). Since 2026-12-14 it is measured (section 42.6: the lowest line where the capped
+  answers Practice grades are confirmed Mistake or worse 95% of the time), and a rules or equity fallback no longer
+  calls a clear blunder: its grade stops at Inaccuracy however much it gives up.
 - **Leaning on the rules: one test.** `provenance.ts` `leansOnRules`, kept on the provenance and read by `basisOf`: an
   opponent's rare line the rules read and nothing resolved, a range the rules widened, an earlier street narrowed by the
   rules, or one narrowed by a solve followed under half the time (`LEAN_TRUST`, 50); the answer's notes are read where it
@@ -3223,11 +3225,15 @@ Measured after the fixes (`web/src/grading` tests; the scratch scripts graded th
 **Not established.**
 - The live noise is measured on four heads-up turn spots at Fast, all within 0.3% of equilibrium. Solves further out
   (the fair band, 3-10%, where twice the distance is 6-20% of the pot), rivers, 3-way pots and Quick are unmeasured; the
-  factor and the floor are tuned on those four spots, not derived.
+  factor and the floor are tuned on those four spots, not derived. (Since 2026-12-14 measured on 462 spots, flops,
+  turns and rivers, 3- and 4-way flops, Quick and solves cut short: section 42. Both stay.)
 - The library's two steps are measured on 4-5 flops a spot, and facing a bet a fold the library itself plays 0.5-10% is
   still past two steps 23-35% of the time.
 - The clear-blunder line (20% of the pot past the noise) is set by judgment, not derived; between 8% and 20% an answer
-  that can't condemn a line still stops at Inaccuracy (62 of the 73 picks above short of Blunder).
+  that can't condemn a line still stops at Inaccuracy (62 of the 73 picks above short of Blunder). (Since 2026-12-14
+  both measured, section 42.6: 20% stays, and the 8-20% band stays Inaccuracy, as a solve confirms only 86-88% of those
+  picks as Mistakes. The "20% or more: 10 → 89 of 89" above counted the fallback's picks, which are Inaccuracies again;
+  the recorded decisions aren't in the repo to count again.)
 - A rough move's error is measured on single-raised heads-up turns (`solver/docs/cfr_research.md`); 3-bet pots ran
   lower (0.2-0.6% of the pot), rivers and the flop library's stored rare moves are unmeasured, and the allowance calls
   141 of the reference's 1,183 Mistakes among rough moves Correct.
@@ -4676,6 +4682,492 @@ spot. The library has no spot below 40bb (20bb is upstream's factor), where most
 **On the mini** (`~/projects/poker/lizard/library-build/runs/`): `w16-libvals` (the library's class values, 0.5 MB),
 `w16-eval` (every preflop solve above, `runs*.jsonl`), `w16-resolve` (40.7's ranges and flop solves, 14 MB). About 2
 CPU hours of the mini in all.
+
+## 41. Preflop graded by EV wherever a solve can be had: games solved on demand, and EVs off the solve's path (2026-12-14)
+
+Before this, a preflop decision was graded by EV only where a stored preflop solve (`engine/pf/*.bin`,
+`web/src/solver/pfStored.ts`) held that game and the solve's range reached the decision. Everywhere else the charts
+graded it by frequency, with no EV lost counted: any game off the stored grid (a depth between its steps, a forced-bet
+set it doesn't have), a site's hand whose stacks sit more than 15% from every stored depth (section 18.12), and a hand
+class the solve folds before the decision. This section adds two things, and measures what they cover. Neither changes
+the preflop engine (`engine/pf_*`) or the stored game list: both go through the worker's existing preflop-solve request,
+so they pick up whatever model the worker serves (lz4 today; section 40's lz5 isn't shipped).
+
+### 41.1 Games solved on demand for the grade [V]
+
+Where no stored game answers a cash game's preflop decision, the grade solves that game in the browser's solver worker
+and reads the decision off it once the solve has finished (`web/src/grading/pfDemand.ts`, loaded only when a game needs
+it). It is Study's Solver source, the same requests (`features/study/pfSolve.ts`): `preflop_solve` with `{run}` chunk
+after chunk, then `{export}` into the browser's `lizard-pf` store (IndexedDB, `features/study/pfStore.ts`, now shared by
+Study and the grade, keyed by the solver build and the game, the 12 most recent kept), and `{load}` to hand a kept solve
+back to a worker that no longer holds it (it holds 3). The game is solved at the charts' raise sizes
+(`pf_tree: {sizing: "chart"}`), as the stored games the grade asks are, to the engine's own target (1.5 mbb/hand a seat
+or 2,000 iterations, its stall rule).
+
+- **Analyze.** Beside Grade, "Solve preflop games": none, up to 5 minutes, up to 15 (the default) or up to an hour. Each
+  game is solved once for every hand played in it, and kept, so a later run or Study's Solver reads it with no solve. A
+  game is started only while its estimate (the engine's, at Pyodide's pace) fits what's left of the budget; one it can't
+  fit, or that the budget stops part way, keeps the chart's grade and says why ("… stopped at this run's time budget of
+  15 min, 40% of the way; it goes on from there next time"), and a run with budget asks it again (`answeredIds`,
+  `pfSolve: "later"`). The run's status line shows the solve's progress ("Solving this game's preflop in this browser
+  (<the game>): <share>"), and its end line how many games were solved.
+- **Which game a site's hand is solved in.** Its table size, ante and straddle, no rake (a history doesn't say its rake,
+  and the decision says so), and a depth: the nearest of 29 steps from 10 to 250bb (about a tenth apart,
+  `grading.ts` `PF_SOLVE_DEPTHS`) where every seat still in is within 15% of it, the stored games' tolerance; else the
+  hand's own stacks, each capped at the deepest other and rounded to the half big blind (`pfOwnStacks`). So a session's
+  hands share a few games, and a hand with a short stack in it is solved at its own stacks.
+- **Practice.** A cash game no stored solve is of (2 to 9 players; not a tournament, carried chips or your own postflop
+  sizes) offers "Grade preflop by the preflop solve (solved in this browser first)", unticked by default for such a game.
+  Ticked, the session solves its game beside the table in 1.5-second chunks (the table's own requests wait behind one at
+  most), and the charts grade your preflop until it's done, said under the table ("Solving this game's preflop in this
+  browser for the grade (<the game>): <share>, <time> in of about <estimate>. Until it's done your preflop is graded by the
+  charts; it's kept in this browser for next time."). A game whose estimate passes 20 minutes is left to Study
+  (`PRACTICE_PF_MAX_S`). Kept as Analyze's are, so the next session of the same game reads it at once.
+- **What it says.** The decision is the preflop solve's, the class-level model as before ("Preflop solve (class-level
+  model) … run in this browser, not a full solve"), approximate. Its version is the build and the game
+  (`build:<v>+pf:<game key>:solved`, a stored game's `…:stored`; `grading/version.ts`), kept with the decision and in the
+  report's CSV and JSON. The game key starts with the model's tag (`lz4_…`), and the version reads it as a part of its
+  own, so a leak, report row or comparison whose preflop grades span models says so, as one spanning solver builds
+  already did; different games are different spots, not versions, as the library's spots are.
+- **What still goes to the charts.** A site's hand with a raise more than 10% off the charts' sizes (the solve's tree
+  raises at the charts' sizes; one within 10% is read at the solve's size, 41.5); tournaments (prize equity is W18's
+  stored presets); Practice with your own postflop sizes or carried chips; a game the worker can't solve in a tab (its
+  memory estimate past the worker's cap); and, as before, a decision the solve's own tree or training can't answer
+  (41.3). Solving each hand at its own raise sizes was not done: the tree's size options
+  don't cover every raise (the big blind's 3bet against the small blind is fixed), and it would be a game per size
+  combination.
+
+Tests: `pfDemand.test.ts` (solved chunk by chunk and kept, one solve for many decisions, a kept one handed back and a
+broken one dropped, the budget not started and stopped part way, too big for a tab, Practice's way), `pfRoom.test.ts`
+(Practice grades by the charts while it solves, by EV once done; none for a stored game), `GradePanel.pfSolve.test.tsx`
+(Analyze solves within the budget and says how far; with the budget off nothing is solved and a run that solves asks
+again), `grading.test.ts`, `version.test.ts`, `provenance.test.ts`, `SetupForm.test.tsx`. In a browser on the real
+worker, headless (`web/e2e/qa.e2e.ts`): **7l**, Practice at 2 players 33bb with the box ticked, the game solved beside the
+table and a decision graded by "Preflop solve (class-level model)", its title "run in this browser", nothing fetched from
+the stored games and the game kept in `lizard-pf`; **10e**, two Analyze hands of a 4-player table with the small blind on
+62.40 of 100bb, the game solved once at its own stacks (`lz4_4max_s100-100-62.5-100_ch`) with its progress shown, every
+preflop decision graded by the solve with an EV lost and one version between them.
+
+### 41.2 EVs off the solve's path [M]
+
+A node's answer lists the hand classes its range holds (`pf_study` `LIVE_W`). A class the solve folds earlier (the charts
+open K9o from the hijack, the solve doesn't) had no row, so its decision went to the charts. The worker now adds that
+class's own EVs where they stand (`engine/offrange.py`, routed in `scripts/pyodide/worker-edits.mjs` and
+`scripts/qa/advserver.py`; a request without a hand, Study's, is answered as before). They are the class-level game's
+counterfactual values, which the solve already works out for every class at every node: the move, then the class's best
+response after (`engine/pf_offpath.py`), against the other seats' strategies, which see only the betting. That stands
+only where those strategies were trained against this line: the node isn't one the solve rarely plays (its rough), and
+every seat still in reached it by moves each made by at least `pf_offpath.UNTRAINED_SHARE` of its range; a move the solve
+never trained there leaves the node to the charts (`pfGrade.ts`). Such a grade is labelled "off the solve's path: it
+folds your hand's class before here, so these are that class's own EVs against the solve's play, its best response
+after" (`pfGrade.ts` `PF_OFF_PATH`), approximate.
+
+**Stability [M].** `scripts/pf/offrange_stability.py` solved three games fresh with the worker's solver and read every
+class's EV of every move at every node where `offrange.py` answers, at 250, 500, 1,000 and 2,000 iterations, on the
+path (the classes the range holds) and off it (the ones this adds), each against the 2,000-iteration read: the EV gap of
+each move to the class's best in % of the pot (what the grade reads), the verdict at the preflop solve's noise, and
+whether the best move is the same. On the mini under `heavy`, about 2 minutes (`library-build/runs/w17-offrange/offrange.json`).
+
+| Game (distance at 2,000, mbb/hand a seat) | Iterations | Pairs on / off | Gap p95 on / off | Verdict same on / off | Best same on / off |
+|---|---:|---:|---:|---:|---:|
+| Heads-up 50bb (0.06) | 250 | 1,976 / 728 | 2.36 / 2.17 | 94.3 / 94.2 | 94.9 / 97.9 |
+| | 500 | 2,152 / 890 | 1.17 / 1.52 | 97.5 / 96.2 | 96.7 / 99.2 |
+| | 1,000 | 2,152 / 890 | 0.55 / 0.87 | 98.8 / 98.3 | 96.6 / 99.7 |
+| | stored | 2,152 / 890 | 0.33 / 0.41 | 99.2 / 99.2 | 97.8 / 99.7 |
+| 3 players 40bb (0.54) | 250 | 4,211 / 1,704 | 1.21 / 0.93 | 97.5 / 97.4 | 98.4 / 99.5 |
+| | 500 | 4,211 / 1,704 | 0.66 / 0.61 | 98.8 / 98.1 | 98.8 / 99.9 |
+| | 1,000 | 4,211 / 1,704 | 0.37 / 0.23 | 99.5 / 99.5 | 99.1 / 99.9 |
+| | stored | 4,211 / 1,704 | 0.18 / 0.73 | 99.6 / 99.0 | 99.1 / 99.8 |
+| 6-max 100bb (0.86) | 250 | 50,640 / 71,378 | 18.0 / 5.53 | 93.1 / 95.0 | 96.5 / 99.5 |
+| | 500 | 62,310 / 120,379 | 11.1 / 4.40 | 95.2 / 95.2 | 97.4 / 99.8 |
+| | 1,000 | 70,417 / 162,972 | 4.31 / 2.50 | 97.1 / 97.1 | 98.1 / 99.8 |
+| | stored | 73,649 / 184,414 | 1.87 / 1.38 | 98.4 / 98.2 | 98.4 / 99.9 |
+
+(All in %. "Stored" is the stored game's solve, made separately, against the fresh one at 2,000 iterations: two solves of
+one game. The 6-max game's distances were 5.07, 1.82 and 1.09 mbb/hand at 250, 500 and 1,000; it has 34,001 class-node
+pairs on the path and 109,987 off it, the heads-up game 817 and 366. Fewer pairs at fewer iterations: nodes still rough
+there are left out, as the grade leaves them.)
+
+- **Off the path is as stable as on it.** At every iteration count and in every game the verdict off the path agrees with
+  2,000 iterations within 1.3 points of the verdict on it. Its EV gaps' 95th percentile is no larger at any iteration
+  count in the 3- and 6-player games, and up to 1.6 times larger heads-up (0.87% against 0.55% at 1,000). Two separate
+  solves of a game (the stored one and a fresh one) agree on 98.2-99.2% of off-path verdicts against 98.4-99.6% on the
+  path (95th percentiles 0.41, 0.73 and 1.38% off it against 0.33, 0.18 and 1.87% on it).
+- **Graded Mistake or worse where 2,000 iterations calls it OK,** off the path: none in the heads-up and 3-player games
+  at any count; in the 6-max game 0.07% of pairs at 1,000 iterations (0.21% on the path), 0.07% between the two solves.
+- **The best move off the path is almost always the same** (99.2-99.9% from 500 iterations), as most of these classes'
+  best is plain (the fold that took them off the path).
+- What this doesn't measure: whether the class-level model's values are right (section 18's references measure the
+  model on the path; nothing measures it off it), and a class's best response after the node is the class-level game's,
+  not a full solve's.
+
+### 41.3 What's graded by EV now: Practice [M]
+
+`scripts/pf_practice_coverage.py` (`--off-range`, `--fresh`) plays 10,000 hands as Practice's table does, at the charts'
+sizes, and asks of the solve's node what `pfGrade.ts` asks: once playing the charts' mix ("chart"), once every option
+the table offers evenly ("uniform", who leaves the solve's lines most). "Fresh" solves the game as Practice now does
+for a game no stored solve is of. On the mini under `heavy` (`library-build/runs/w17-coverage/run.log`), about 30 minutes.
+
+| Game | Policy | Before: by EV | Now: by EV (on the path + off it) | Hands with a decision not by EV, before → now |
+|---|---|---:|---:|---:|
+| 6-max 100bb (stored) | chart | 98.3% | 98.8% (98.3 + 0.5) | 177 → 127 |
+| | uniform | 90.2% | 97.8% (90.2 + 7.6) | 1,013 → 227 |
+| Heads-up 50bb (stored) | chart | 98.2% | 100% (98.2 + 1.8) | 182 → 0 |
+| | uniform | 96.1% | 100% (96.1 + 3.9) | 402 → 0 |
+| 3 players 40bb (stored) | chart | 98.9% | 100% (98.9 + 1.1) | → 7 |
+| | uniform | 95.2% | 99.9% (95.2 + 4.7) | → 11 |
+| 6-max 90bb (not stored) | chart | 0% (charts) | 98.9% (98.4 + 0.5) | all → 110 |
+| | uniform | 0% | 97.7% (90.1 + 7.6) | all → 244 |
+| Heads-up 33bb (not stored) | chart | 0% | 100% (97.2 + 2.8) | all → 0 |
+| | uniform | 0% | 100% (96.2 + 3.8) | all → 0 |
+| 4 players 70bb (not stored) | chart | 0% | 100.0% (99.2 + 0.8) | all → 5 |
+| | uniform | 0% | 99.7% (92.9 + 6.8) | all → 33 |
+
+(The 3-player game's before is its on-path share from the same run. The 6-max 90bb game was solved here to 600 iterations,
+1.32 mbb/hand, the run's cap; the heads-up 33bb game to 2,000, 0.05 mbb/hand, in 1 s; the 4-player 70bb game to 2,000,
+0.81 mbb/hand, in 10 s. Hands with a decision: about 9,100-9,800 of each 10,000.)
+
+- **Facing a 3bet** at 6-max 100bb playing the charts: 84.5% by EV before, 88.0% now (3.5 points off the path; the rest
+  of what's left is moves the solve never plays there, 9.5%, and the tree lacking a flat, 1.7%). Facing a 4bet: 65.8% →
+  89.5%. (The EV-loss row's "facing a 3bet is still 21.1% answered" dated from before the charts-sized games of section
+  18.12, which took it to 83.2%.)
+- **What's left at a stored game** (6-max 100bb, charts): 0.9% a move the solve never plays at the node (its EV is
+  untrained), 0.2% a node the tree has no such option at (a flat where it only raises or folds), 0.2% a node the solve
+  rarely plays (rough), 0.1% a class off the path where `offrange.py` doesn't stand.
+- **Not stored, solved in the browser:** a game Practice solves beside its table grades like a stored one once it's done
+  (6-max 90bb: 98.9% against the stored 100bb game's 98.8%; 4 players 70bb facing a 3bet 99.7%, a 4bet 96.9%); before,
+  none of it was graded by EV.
+- **Playing every option evenly** leaves the solve's lines most: facing a 3bet at 6-max 100bb 44.4% → 89.0%, a 4bet
+  10.3% → 85.8%. What's still left there is a move the solve never trains (8.0% facing a 3bet) and nodes it rarely plays.
+
+### 41.4 What's graded by EV now: Analyze's sample hands [M]
+
+`scripts/qa/run.mjs --pf-analyze` (`scripts/qa/pfanalyze.ts`) grades Analyze's sample hands (`features/analyze/samples.ts`:
+8 hands, 10 preflop decisions of the hero's) as the page does (`prepare`, `gradeHands`, the panel's `PfDemand` on the
+solver client), on the native advisor (`scripts/qa/advserver.py`, the worker's routing) instead of the browser's worker:
+once with nothing solved, once solving each game the hands are played in with no budget, and it says what a browser run
+of the default 15-minute budget would have solved (the engine's estimates ×1.75). Run on this Mac under `heavy`, about
+4 minutes (the mini's two slots were held all day by W18's and W16b's builds).
+
+| | Preflop decisions by EV |
+|---|---:|
+| Before W17: stored solves only, a line at the solve's own sizes only | 1 of 10 |
+| Games solved on demand, sizes read as before | 2 of 10 |
+| Now: solved on demand, and a raise within 10% of the solve's read at it (41.5) | 6 of 10 (4 on a stored game, 2 on a game solved here) |
+| Now, within the default 15-minute budget at a browser's pace | 6 of 10 |
+
+Two games were solved, both 6-max, both to the engine's target: the small blind on 62.5bb (600 iterations, 1.29 mbb/hand
+a seat, 78 s natively against an estimate of 60 s, about 105 s in a browser by the estimate), and one hand's own stacks,
+102.5/100/67/102.5/96/100 (800 iterations, 1.45 mbb, 131 s against 66 s; 116 s in a browser). Native times on a busy
+machine ran 1.3 to 2 times the estimate (119 and 166 s on the loaded mini earlier the same day). None of the six is off
+the solve's path. Of the four left to the charts, three are raises past 10% (heads up, the small blind's 2.5bb open
+against the solve's 3bb, 16.7% off; a straddled pot's 7bb open against 5bb; a 9bb 3bet against 7.5bb, 20% off) and one
+is the tree (a limped 4-way pot: the solve lets at most three players see a single-raised flop). Every decision is Best
+before and after (the sample's hero plays near the charts), so this measures coverage, not verdicts. Output:
+`out/pfanalyze.md` and `.json` from the run.
+
+### 41.5 A site's raise near the solve's size [M]
+
+A site's raises are seldom the charts' (a 2.2bb or 2.6bb open, an 11bb 3bet where the charts' is 10bb), and the solve's
+tree raises at the charts' sizes. The worker's walk follows such a line by kind, each raise at the solve's size ("SB's
+raise to 2.5bb is played as the solve's size, 3bb"), and until now the grade left every decision after one, and your own
+raise at another size, to the charts: 7 of the sample's 10 preflop decisions once games were solved on demand (41.4).
+Now `pfGrade.ts` `pfPlayed` (a site's hand only) reads the decision where every raise on the line is within
+`PF_SIZE_TOL`, 10%, of the solve's size, and grades your own raise within 10% of the solve's one raise as that raise.
+The chips are checked as far off (each level of chips in the pot, the bet you face and your own, within that share of
+the tree's, besides the walk's own 0.05bb). The label says so ("read at the solve's raise sizes: CO's raise to 2.2bb as
+2.5bb, your raise to 11bb as 10bb, each within 10% of it"). A raise farther off leaves the decision with the charts, and
+the reason says how far is read. Practice's table plays the solve's own sizes and reads none. A site's decision kept
+from before with the charts' grade for a size is asked again by the next run (`grading.ts` `answeredIds`). Tests:
+`pfGrade.test.ts` ("a site's raise near the solve's size"), `grading.test.ts`; in a browser, `web/e2e/qa.e2e.ts` 10f (a
+3bet to 11bb over the stored game's 10bb, graded by EV, its label naming it).
+
+**How far [M].** `scripts/pf/size_tolerance.py` solves a game at the charts' sizes (the base: what the grade reads) and
+variants with one size moved, each fresh to 1,000 iterations with the worker's solver (`pf_engine` tree sizing, the
+charts' rule but for its rounding). It plays 4,000 hands on each variant's tree, every raise at the variant's size: the
+other seats' moves' kinds from the charts as Practice's table plays them, the hero's once from the charts' mix
+("chart") and once every option evenly ("uniform"). At each of the hero's decisions it reads the variant's solve (the
+game the hand was played in: the truth) and the base's (the line walked at its sizes) as `pfGrade.ts` reads a node, and
+grades the move on each as `grade.ts` grades the preflop solve. A decision's deviation is the largest |hand's size /
+solve's size − 1| over the line's raises and the hero's own. Variants: heads-up 100bb, small-blind opens of 2.5, 2.75,
+2.85 and 3.3bb (the solve's 3bb) and 4bets of 2.0, 2.2 and 2.6x (2.3x); heads-up 50bb, the same opens; 6-max 100bb,
+opens of 2.2, 2.4, 2.75 and 3.0bb (2.5bb), in-position 3bets of 2.6, 3.15 and 3.5x (3x), blind 3bets of 3.4 and 4.6x
+(4x), 4bets of 2.0, 2.2 and 2.6x (2.3x). On this Mac under `heavy`, about 50 minutes (`sizetol.json`).
+
+| Game | Deviation | Decisions (chart / uniform) | Same verdict | OK alike | Two grades or more apart | Mistake+ where the played game says OK | Mean \|loss difference\| (% of pot) |
+|---|---|---:|---:|---:|---:|---:|---:|
+| Heads-up 100bb | 0 (same sizes) | 19,122 / 20,181 | 96.4 / 94.4 | 99.4 / 98.2 | 0.07 / 0.47 | 0.05 / 0.39 | 0.18 / 0.72 |
+|  | 0-5% | 2,396 / 1,899 | 96.1 / 88.9 | 98.7 / 95.7 | 0.00 / 0.00 | 0.00 / 0.00 | 0.16 / 0.71 |
+|  | 5-10% | 4,737 / 3,746 | 93.5 / 84.7 | 98.8 / 94.7 | 0.00 / 0.24 | 0.00 / 0.00 | 0.24 / 0.99 |
+|  | 10-15% | 49 / 50 | 89.8 / 76.0 | 100.0 / 90.0 | 0.00 / 4.00 | 0.00 / 0.00 | 0.48 / 1.34 |
+|  | 15-20% | 2,368 / 1,871 | 88.6 / 73.4 | 97.9 / 91.2 | 0.89 / 3.96 | 0.72 / 0.80 | 0.47 / 2.02 |
+| Heads-up 50bb | 0 (same sizes) | 5,994 / 8,030 | 91.3 / 90.8 | 97.1 / 97.0 | 0.75 / 1.16 | 0.72 / 0.46 | 0.31 / 1.18 |
+|  | 0-5% | 2,545 / 1,924 | 94.9 / 90.2 | 99.3 / 96.8 | 0.00 / 0.00 | 0.00 / 0.00 | 0.17 / 0.57 |
+|  | 5-10% | 5,088 / 3,847 | 92.6 / 85.1 | 98.8 / 96.4 | 0.00 / 0.68 | 0.00 / 0.21 | 0.24 / 0.89 |
+|  | 15-20% | 2,522 / 1,906 | 88.3 / 78.0 | 96.8 / 91.9 | 1.43 / 3.15 | 0.48 / 0.73 | 0.52 / 1.77 |
+|  | >30% | 19 / 27 | 68.4 / 59.3 | 78.9 / 77.8 | 21.05 / 11.11 | 0.00 / 3.70 | 2.94 / 2.69 |
+| 6-max 100bb | 0 (same sizes) | 38,000 / 34,481 | 99.3 / 97.4 | 99.9 / 99.4 | 0.01 / 0.05 | 0.01 / 0.03 | 0.03 / 0.38 |
+|  | 0-5% | 2,551 / 3,066 | 96.6 / 94.9 | 99.9 / 98.5 | 0.00 / 0.16 | 0.00 / 0.07 | 0.10 / 0.83 |
+|  | 5-10% | 2,396 / 3,054 | 96.1 / 89.6 | 99.5 / 97.7 | 0.08 / 0.65 | 0.08 / 0.07 | 0.17 / 1.43 |
+|  | 10-15% | 2,977 / 4,091 | 90.4 / 86.3 | 98.7 / 96.0 | 0.40 / 1.54 | 0.13 / 0.71 | 0.34 / 2.41 |
+|  | 15-20% | 2,555 / 3,197 | 93.8 / 84.2 | 99.3 / 96.3 | 0.12 / 2.35 | 0.08 / 0.50 | 0.24 / 2.53 |
+
+(Each cell is playing the charts / playing evenly. "Mistake+ where the played game says OK": the base's verdict is Mistake
+or Blunder where the variant's is Best or Correct. "0 (same sizes)" is the baseline: decisions with no size moved,
+read on two solves of games that differ elsewhere in the tree. The 10-15% bucket is the 6-max 3bets and 4bets of 2.6x
+and 3.4x and heads-up's 4bets; heads-up 50bb has none there, and >30% is a few lines where two moved sizes compound.)
+
+Pooled, every game and both ways of playing:
+
+| | Decisions | Same verdict | Two grades or more apart | Mistake+ where the played game says OK |
+|---|---:|---:|---:|---:|
+| Same sizes | 125,808 | 86.1-99.3% by game and play | 268 (0.21%) | 182 (0.14%) |
+| Within 10% | 37,249 | 86.1-96.4% | 62 (0.17%) | 14 (0.04%) |
+| Past 10% | 21,632 | 73.5-92.0% | 353 (1.63%) | 110 (0.51%) |
+
+- **Within 10%** reading the line at the solve's sizes calls a Mistake or worse where the game played calls the move OK
+  on 0 to 0.14% of decisions in each game and play (none heads-up playing the charts), no more often than decisions
+  with no size moved, and puts the verdict two grades or more apart as rarely.
+- **Past 10%** both rise: Mistake or worse where the played game says OK on 0.11-0.78% (13 times the rate within 10%),
+  two grades or more apart on 0.27-3.96%, and the EV lost read differs about twice as much (0.29-2.46% of the pot on
+  average, against 0.13-1.13% within 10%).
+- **Within 10% is still not the same sizes:** the verdict moves one grade more often (Best and Correct trade places, or
+  Correct and Inaccuracy) playing evenly, 86.1-92.3% the same against 90.8-97.4%, less playing the charts (93.3-96.4%
+  against 91.3-99.3%), and the EV lost read differs by 0.13-1.13% of the pot on average (0.03-1.18% at the same sizes).
+  So such a grade carries its label and stays approximate.
+- **So 10%, inclusive.** A 3.3bb small-blind open against the solve's 3bb, an 11bb 3bet against 10bb and an 18bb
+  3bet against 20bb are exactly 10% and read; a 2.5bb small-blind open against 3bb (16.7%) and a 9bb 3bet against 7.5bb
+  (20%) are not.
+- What this doesn't measure: one size moved at a time (a hand with several raises near the solve's compounds them; the
+  grade takes the largest, as the deviation here does); three games; hands played by the charts and evenly, not real
+  players' mix of sizes; and the class-level model on both sides (the truth here is its solve of the game played, not
+  a full solve).
+
+### 41.6 Time in a browser [M]
+
+The engine estimates a game's solve at 0.12 s an iteration natively and 0.21 s in Pyodide (1.75 times; `pf_study`
+`estimate_seconds`, what Study's Solver shows and what the grade's budgets go by). Measured natively: a heads-up game
+about a second, the 4-player game of 41.1 15 s (2,000 iterations, estimate 8 s), a 6-max game at its own stacks
+(100, 143.5, 100, 100, 62.5, 100) 66 s estimated, so about 2 minutes in a browser. In headless Chromium on the real
+worker, Analyze's test 10e (the 4-player game, page load and the worker's boot included) took 22.7 s in all, and
+Practice's 7l (heads-up 33bb) 4.3 s.
+
+### 41.7 Not established
+
+- **Site hands far from the charts' sizes.** A site's raise more than 10% off the solve's size (a 2.5bb small-blind raise
+  heads up, 16.7% off the solve's 3bb; a 9bb 3bet over a 2.5bb open, 20% off its 7.5bb) still goes to the charts at a
+  stored game and a solved one alike. The 10% is measured on three games with the charts' play and even play (41.5), not
+  on real site hands' mix of sizes.
+- **The model off the path** is measured for stability, not against a reference (41.2).
+- **Browser times** beyond the two tests above, and the 6-max game at its own stacks in a browser, are the engine's
+  estimates, not measured.
+- **Tournaments** (W18) and the decisions the solve's tree or training can't answer (41.3) still go to the charts.
+- **Grades kept before 2026-12-14** have no game in their version (`build:<v>` alone). The build still tells them
+  apart from grades of another build, but not which game or model they read; within one build that's the same model.
+
+## 42. The grading scale's noise and clear-blunder line, measured (2026-12-14)
+
+Section 27 set the live noise on four heads-up turn spots and the clear-blunder line by judgment. This section measures
+both on a wider set. Every grade below comes from `gradeAnswer` itself, with each answer's basis built as Practice
+builds it.
+
+**42.1 Method [M].**
+- **Harness.** `scripts/benchmarks/grade_noise.py` runs the browser worker's Advisor natively
+  (`scripts/qa/advserver.py`, Fast's config: 8 s budget, 3 s prior). It uses `QA_NOLIB=1`, so flops are solved live
+  rather than read from the library.
+- **Heads-up spots.** 420 spots: 5 preflop lines × 6 boards × 14 decisions.
+  - Lines: single-raised BTN v BB, SB v BB, CO v BTN; 3-bet BB v BTN, BTN v CO.
+  - Boards: Kd7c2h dry, Th9h7c wet, As8d4c ace-high, 8s8d3c paired, 9h6h3h monotone, 5c4d2s low, each with a fixed turn
+    and river.
+  - Decisions: 4 on the flop, 5 on the turn, 5 on the river. Each is first to act, after a check, facing a bet after
+    checking, or facing a lead. Earlier streets are bet-and-called or checked through, each bet at its bettor's most
+    played size. The 74 lines the solve plays under `RARE_LINE` are left out.
+- **3-way spots.** 18: CO opens, BTN and BB call; each player's first flop decision on the six boards.
+- **4-way spots.** 24: CO, BTN, SB and BB. SB, BB and CO first to act or after checks; BTN facing a bet.
+- **Recorded per spot:**
+  - Fast's answer: the whole range, every combo's mix and per-action EV, unrounded, plus Practice's own answer for its
+    provenance;
+  - the same game solved again from scratch and read at 10, 25, 50, 100, 200, 300 and 500 iterations (answers further
+    out);
+  - that solve run on to 1,000 iterations as the reference (0.00–0.05% of the pot from equilibrium, median 0.01%);
+  - Quick's Practice answer, on its own tree, with the earlier streets narrowed by the betting rules;
+  - for 4-way spots, the betting rules' answer for 30 hands drawn by reach.
+- **Fast's distance from equilibrium:**
+
+  | Game | Iterations | Distance from equilibrium (median) |
+  |---|---|---|
+  | Heads-up | 300–400 | 0.00–0.20% (0.08%) |
+  | 3-way | 400–700 | 0.03–0.09% (0.04%) |
+  | 4-way | 100–400 | 0.03–0.09% (0.04%) |
+
+- **Report.** `scripts/benchmarks/grade_noise_report.mjs` grades every combo and action.
+- **Cost.** 462 spots on the Mac mini under `heavy`, about 4–5 CPU hours, up to 1.5 GB per process. The data is on the
+  mini in `library-build/runs/w17-noise/` (`grade_noise.jsonl`, `run.log`), the report from `grade_noise_report.mjs`.
+
+**42.2 EV-gap error [M].** The table shows Fast's EV gap from each action to the best, off the reference's, per combo,
+in % of the pot. "÷ distance" divides by the solve's distance from equilibrium, pooled; spots near 0% inflate it.
+"Played" means actions Fast plays 0.5% or more. Rows exclude moves marked rough.
+
+| Answers | Spots | Pairs | p50 | p90 | p95 | p90 ÷ distance (per-spot median) | Played p90 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Fast, all heads-up | 346 | 314,607 | 0.05 | 0.54 | 0.86 | 8.0 (4.2) | 0.13 |
+| flops | 97 | 95,989 | 0.05 | 0.36 | 0.52 | 3.4 (2.7) | 0.15 |
+| turns | 124 | 114,151 | 0.04 | 0.40 | 0.62 | 3.5 (3.0) | 0.09 |
+| rivers | 125 | 104,467 | 0.08 | 0.91 | 1.41 | 20.9 (19.0) | 0.19 |
+| single-raised | 214 | 255,461 | 0.06 | 0.56 | 0.90 | 7.3 | 0.14 |
+| 3-bet | 132 | 59,146 | 0.03 | 0.43 | 0.72 | 11.8 | 0.09 |
+| out of position / in position | 225 / 121 | | 0.04 / 0.06 | 0.51 / 0.59 | 0.80 / 0.97 | | 0.10 / 0.17 |
+| first to act / after a check / facing a bet | 90 / 78 / 178 | | 0.01 / 0.06 / 0.07 | 0.31 / 0.60 / 0.60 | 0.48 / 1.01 / 0.94 | | 0.11 / 0.18 / 0.10 |
+| boards (dry, wet, ace, paired, mono, low) | 50–63 each | | 0.04–0.06 | 0.44–0.62 | 0.67–1.00 | | 0.11–0.17 |
+| Quick heads-up flops (uncapped: Fast's solve) | 92 | 91,102 | 0.04 | 0.35 | 0.51 | 3.2 | 0.14 |
+| Fast, 3-way flops | 18 | 17,706 | 0.03 | 0.24 | 0.34 | 5.0 | 0.08 |
+| Fast, 4-way flops | 24 | 11,892 | 0.01 | 0.27 | 0.39 | 5.8 | 0.05 |
+
+Including rough moves, all heads-up is p90 0.85% and p95 1.57%.
+
+The same games read further out (not rough, heads-up):
+
+| Distance from equilibrium | Pairs | p50 | p90 | p95 | p90 ÷ distance | Played p90 |
+|---|---:|---:|---:|---:|---:|---:|
+| 0.25–0.5% | 207,753 | 0.17 | 1.55 | 2.50 | 4.6 | 0.66 |
+| 0.5–1% | 227,260 | 0.31 | 2.48 | 4.12 | 3.3 | 1.41 |
+| 1–2% | 130,536 | 0.52 | 3.57 | 5.96 | 2.8 | 2.15 |
+| 2–3% | 93,521 | 1.22 | 8.52 | 13.30 | 3.6 | 6.63 |
+| 3–10% | 323,724 | 1.11 | 9.02 | 14.83 | 1.7 | 7.73 |
+| 10%+ | 549,367 | 3.64 | 23.08 | 31.30 | 0.9 | 22.07 |
+
+**42.3 Grades against the reference [M].** Each answer is graded at its own noise. "The reference" is the
+1,000-iteration solve graded under the same rule. "Truth" is that solve graded under the current rule. "Low picks" are
+picks Fast plays 0.5–10% (13,844 here).
+
+Fast, heads-up, not rough (314,607 pairs):
+
+| Rule | Below Correct | of them, the reference OK | OK, the reference below | Played picks below Correct | Low picks below Correct (of them truth OK) | Below Correct, truth OK | OK, truth below Correct | OK, truth Mistake+ |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Before (0.011bb) | 49.1% | 4.8% | 2.1% | 3.4% | 40.0% (74.3%) | 14.5% | 0.9% | 0.0% |
+| 2×, floor 0.25% | 46.4% | 4.5% | 1.7% | 2.0% | 23.0% (60.3%) | 9.9% | 1.3% | 0.0% |
+| **2×, floor 0.5% (now)** | **43.2%** | **4.8%** | **1.3%** | **1.0%** | **12.1% (39.6%)** | **4.8%** | **3.0%** | **0.0%** |
+| 3×, floor 0.5% | 43.1% | 4.8% | 1.3% | 1.0% | 11.9% (39.1%) | 4.8% | 3.1% | 0.0% |
+| 4×, floor 0.5% | 42.7% | 4.3% | 1.5% | 0.9% | 11.0% (37.5%) | 4.3% | 3.6% | 0.0% |
+| 2×, floor 0.75% | 40.1% | 4.5% | 1.0% | 0.5% | 6.2% (25.1%) | 2.1% | 7.4% | 0.0% |
+| 2×, floor 1% | 37.5% | 4.2% | 0.9% | 0.3% | 3.6% (19.1%) | 1.0% | 12.4% | 0.1% |
+
+Other checks at the current rule:
+- **Disagreement with the reference.** The verdict differs on 5.2% of pairs (6.5% before). Of the reference's 89,674
+  Mistake-or-worse grades, Fast grades 1.9% under Mistake and none OK.
+- **By street** (below Correct with truth OK / OK with truth below Correct / low picks below Correct):
+
+  | Street | Truth OK | Truth below | Low picks |
+  |---|---:|---:|---:|
+  | Flops | 6.7% | 3.9% | 17.1% |
+  | Turns | 4.4% | 1.8% | 4.0% (§27 measured 4.3%) |
+  | Rivers | 3.8% | 3.3% | 19.1% |
+
+- **Multiway, Fast.** 3-way: 1.6% and 1.3%. 4-way: 1.4% and 1.4%. Neither grades any of the reference's Mistakes OK, and
+  the factor changes nothing there.
+
+Answers 0.25–2% from equilibrium (not rough, 565,549 pairs), floor 0.5%:
+
+| Factor | Below Correct, truth OK | OK, truth Mistake+ | OK, truth below Correct |
+|---|---:|---:|---:|
+| 1× | 10.3% | 2.9% | 13.2% |
+| **2× (now)** | **6.5%** | **4.4%** | **19.6%** |
+| 3× | 4.0% | 7.4% | 26.9% |
+| 4× | 2.6% | 11.3% | 33.1% |
+
+By distance, false condemnation against Mistakes graded OK:
+- 0.25–0.5%: 2× 7.5% / 1.3%; 3× 4.7% / 1.5%.
+- 0.5–1%: 2× 6.3% / 3.9%; 3× 3.7% / 6.1%.
+- 1–2%: 2× 4.8% / 10.0%; 1× 9.1% / 5.3%.
+
+**42.4 Decision: the noise stays [M].**
+- **The floor.** For Fast, the 0.5% floor sits at Fast's p90 error (0.54%). It keeps false condemnation (4.8%) and
+  missed below-Correct (3.0%) both under 5%, with no missed Mistakes. 0.25% doubles the first; 0.75% more than doubles
+  the second. 0.5% minimizes their sum (11.2, 7.8, 9.5 and 13.4 points at 0.25, 0.5, 0.75 and 1%).
+- **The factor.** `NOISE_K` only matters for answers past 0.25%. There the binding trade is false condemnation against
+  missed Mistakes, and 2× sits between 1× and 3×, with the per-distance crossing running from about 3–4 down to 1.5.
+  Missed Inaccuracies inside a wide noise are the rule working: an answer that noisy can't resolve them.
+- Neither constant moves.
+
+**42.5 Capped answers against the reference [M].** These are answers whose error can't be measured (`capReason`). Each
+pick they would grade Mistake or Blunder uncapped is binned by its loss past the noise. A pick of a bet size the
+reference lacks is read between the reference's two sizes either side; a size with only one neighbor is left out (the
+rules' "bet 66%"). The kinds:
+- **Leaning ranges:** Quick heads-up turns and rivers whose ranges lean on the betting rules.
+- **Approximate:** reads over 2% from equilibrium, which the advisor bands approximate.
+- **Cut short:** reads at 10–100 iterations, graded as `partial`.
+- **Small game:** Quick's 3-way flop.
+- **4-way rules:** the betting rules' own answers.
+
+Picks past the 20% line, and in the 8–20% band (both columns are the reference's verdict; intervals are 95%, by spot):
+
+| Kind | Picks 20%+ (spots) | Blunder (interval) | Mistake+ | OK | Picks 8–20% | Mistake+ (interval) | Blunder | OK |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Leaning ranges (Quick heads-up) | 30,305 (203) | 89.0% (85.5–92.8) | 95.8% | 2.0% | 31,276 | 88.0% (85.5–90.6) | 66.1% | 6.7% |
+| Approximate (over 2%) | 50,821 (244) | 90.9% (86.6–95.3) | 95.2% | 1.9% | 36,685 | 93.6% (92.0–95.3) | 80.8% | 2.8% |
+| Cut short (10–100 iterations) | 182,748 (331) | 85.4% (83.1–87.8) | 92.5% | 3.9% | 163,633 | 85.7% (84.1–88.2) | 63.2% | 7.1% |
+| 3-way Quick small game | 192 (4) | 75.5% (42–100) | 100% | 0% | 1,602 (6) | 98.4% (96.5–99.8) | 36.3% | 0.1% |
+| 4-way rules | 326 (22) | 44.8% (24.4–58.6) | 58.6% | 34.0% | 296 | 36.1% (24.4–49.7) | 20.9% | 57.4% |
+
+Mistake-or-worse confirmation as the line moves (picks past the line):
+
+| Kind | 8% | 12% | 15% | **20%** | 30% | 40% | 60% |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Leaning ranges | 91.8 | 94.0 | 94.7 | **95.8** | 97.3 | 98.8 (Blunder 94.9) | 99.0 (Blunder 98.3) |
+| Approximate | 94.5 | 95.0 | 95.4 | **95.2** | 95.8 | 95.8 | 97.3 (Blunder 95.6) |
+| Cut short | 89.3 | 90.6 | 91.4 | **92.5** | 94.8 | 95.8 | 96.8 (Blunder 94.3) |
+| 4-way rules | 47.9 | 52.0 | 54.0 | **58.6** | 64.3 | 67.6 | 58.9 |
+
+- **Leaning ranges, just past the line.** In the bins just past 20%, leaning ranges are confirmed 92–94% (20–25%: 94.0%;
+  25–30%: 92.4%; 30–40%: 94.2%). The 40%+ tail is 98–99%.
+- **Cut short, by iterations** (Blunder / Mistake+ / OK at 20%+): 10 iterations 65.9% / 82.0% / 9.7%; 25 iterations
+  91.4% / 96.2% / 1.6%; 50 iterations 99.3% / 99.8% / 0%; 100 iterations 100%.
+- **By street.** Leaning ranges at 20%+: rivers 94.0% Mistake+ (2.9% OK), turns 99.0% (0.5% OK). Approximate at 20%+:
+  rivers 91.5%, turns 99.7%, flops 99.5%.
+- **By action.** A leaning check at 20%+ is OK 12.3% of the time.
+- **4-way rules, by seat.** BTN facing a bet is confirmed (20%+: Blunder 69.1%, OK 12.3%). The first-to-act seats are
+  mostly refuted (OK 66–82%).
+- **4-way rules, by action** (OK at 20%+): bets 79.5%, checks 65.4%, folds 21.6%, raises 10.2%.
+
+**42.6 Decision: the clear-blunder line [M].**
+- **The line.** `CLEAR_PCT` stays at 20. It is the lowest line where the capped kinds Practice grades are confirmed
+  Mistake-or-worse at least 95% of the time (leaning ranges 95.8%, approximate 95.2%, small game 100%), with at most 2%
+  refuted. Cut-short reads, which only other surfaces grade, are 92.5% confirmed and 3.9% refuted; from 25 iterations
+  on, 96% or more.
+  - The criterion is "the reference agrees it is at least a Mistake", because the cap's alternative is an Inaccuracy.
+  - A strict 95% Blunder line would need 40% for leaning ranges and 60% for approximate answers, and cut-short reads
+    never reach it. Raising the line that far would turn into Inaccuracies picks the reference calls Mistake-or-worse
+    92–94% of the time.
+- **The 8–20% band** stays Inaccuracy. The reference confirms a Mistake only 88.0% of the time for leaning ranges (6.7%
+  OK) and 85.7% for cut-short reads. The approximate band (93.6%) and the small game (98.4% on 6 spots) come closer, but
+  not across the kinds.
+- **A rules or equity fallback** no longer calls a clear blunder (`grade.ts clearable`). Against a solve, its EVs are
+  refuted 24–34% of the time at every line, and no line reaches two-thirds confirmed. Its grade stops at Inaccuracy
+  "however much it gives up", and its loss past the noise is kept as measured.
+
+**42.7 Side findings [M].**
+- **Rough-move allowance.** Fast grades OK 4.7% of what the reference calls Mistake-or-worse on rough moves (2,773 of
+  58,529; flops 2.9%), and answers 0.25–2% from equilibrium 30.5% (of 71,431). Overall, 21.6% of the reference's
+  Mistake-or-worse on rough moves is graded under Mistake. `ROUGH_ERR` is set wide.
+- **Unplayed actions on rivers.** River EVs of actions Fast doesn't play are the noisiest (p90 0.91%, p95 1.41%). Played
+  actions stay at 0.19%.
+- **Low picks on flops and rivers.** A pick Fast plays 0.5–10% is graded below Correct 17–19% of the time on flops and
+  rivers (4% on turns). About 37–40% of those the reference finds OK.
+- **Memory.** The harness's RSS reaches 1.5 GB on single-raised SB-vs-BB turns.
+
+**42.8 Not established.**
+- **Equity and 5+-way fallbacks.** The equity fallback and 5+-way rules answers are unmeasured; their exclusion is
+  inferred from the 4-way rules.
+- **Thin samples.**
+  - The small game: 6 spots, BB first to act only.
+  - 3-way: no turns, and none facing a bet.
+  - 4-way rules: 24 spots.
+- **Not measured at all:** the flop library's noise (§27's two steps stand), Accurate, PLO, and the preflop solve's caps
+  and noise.
+- **Distance-dependent factor.** A factor that varies with distance (about 3 near 0.3%, 1.5 near 1.5%) would fit better
+  than a flat 2; not tried.
+- **Old decisions.** Decisions kept before 2026-11-18 still count all their loss. Fallback decisions kept with a
+  `clearWhy` before this change keep their stored Blunder.
 
 ## 44. Tournaments (W18): the stored set's memory, a wider set, the bounty model, multiway pots, on-demand solves, rooms' payouts and hand histories (2026-12-14)
 

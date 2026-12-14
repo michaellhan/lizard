@@ -5,7 +5,7 @@ import { classOf } from "@/engine/nlhe/cards";
 import { seatsOf } from "@/poker/seats";
 import { legal, recordOf } from "@/poker/table";
 import { worthPlaying } from "./live";
-import { chipsAfter, dealNext, finish, following, newHand, pfState, phaseOf, setupOf, simOf, stateFor, withVillain, type DealOptions, type PracticeHand } from "./practice";
+import { chipsAfter, dealNext, finish, following, newHand, pfRunsHere, pfState, phaseOf, setupOf, simOf, stateFor, withVillain, type DealOptions, type PracticeHand } from "./practice";
 
 const BASE: DealOptions = { seat: "moves", preflopOnly: false, pot: null, ante: 0, straddle: false, carry: false, sizes: null, rake: 0, rakeCap: 0 };
 type State = ReturnType<typeof stateFor> & { rake?: number; rake_cap?: number; sizes?: unknown; stacks?: Record<string, number> };
@@ -41,12 +41,16 @@ describe("each Practice setting", () => {
       }
   });
 
-  it("ante: in the pot and the request; no preflop solve (none stored)", () => {
+  it("ante: in the pot and the request; a preflop solve only run in this browser (none stored)", () => {
     const h = newHand(6, 100, 0, 7, { ...BASE, ante: 0.25 });
     expect(simOf(h).pot).toBeCloseTo(1.5 + 6 * 0.25, 9);
     expect(stateFor(h).ante).toBe(0.25);
     expect(h.pfSolve).toBeFalsy();
-    expect(newHand(6, 100, 0, 7, { ...BASE, ante: 0.25, pfSolve: true }).pfSolve).toBeFalsy();
+    // (no stored game has a 0.25bb ante a seat: ticked, Practice solves it beside the table, at the charts' sizes)
+    const solved = newHand(6, 100, 0, 7, { ...BASE, ante: 0.25, pfSolve: true });
+    expect(solved.pfSolve).toBe(true);
+    expect(pfRunsHere(solved)).toBe(true);
+    expect((pfState(solved) as Record<string, unknown>).pf_tree).toEqual({ sizing: "chart" });
   });
 
   it("straddle: 2bb to call, the seat after it first; asked; none heads-up", () => {
@@ -107,7 +111,13 @@ describe("each Practice setting", () => {
     // (the full-ring games: 7 to 9 players at the grid's depths, at the charts' sizes too)
     const ring = newHand(9, 100, 0, 7, { ...BASE, pfSolve: true });
     expect([!!ring.pfSolve, (pfState(ring) as Record<string, unknown>).pf_tree]).toEqual([true, { sizing: "chart" }]);
-    for (const [p, s] of [[7, 90], [6, 37], [9, 65]] as const) expect(newHand(p, s, 0, 7, { ...BASE, pfSolve: true }).pfSolve, `${p} players, ${s}bb`).toBeFalsy();
+    // (elsewhere it's a solve run in this browser: practice.ts pfRunsHere; never with carried chips)
+    for (const [p, s] of [[7, 90], [6, 37], [9, 65]] as const) {
+      const off = newHand(p, s, 0, 7, { ...BASE, pfSolve: true });
+      expect([!!off.pfSolve, pfRunsHere(off)], `${p} players, ${s}bb`).toEqual([true, true]);
+      expect(newHand(p, s, 0, 7, { ...BASE, pfSolve: true, carry: true }).pfSolve, `${p} players, ${s}bb, carried`).toBeFalsy();
+    }
+    expect(pfRunsHere(h)).toBe(false);
   });
 
   it("seat: the one chosen, or each seat in turn", () => {

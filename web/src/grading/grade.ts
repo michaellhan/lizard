@@ -11,7 +11,8 @@
 //  - where the error can't be measured (`capReason`: a fallback, a cut-short solve, ranges from the betting rules, a rough or
 //    approximate band, a read of another solution, the heads-up preflop solve), the verdict stops at Inaccuracy and says
 //    why;
-//  - except a clear blunder: past the noise, CLEAR_PCT of the pot or more is a Blunder whatever answered.
+//  - except a clear blunder: past the noise, CLEAR_PCT of the pot or more is a Blunder whatever solve answered (a rules or
+//    equity fallback's never is: no line on its EVs held against a solve's).
 // The words (`whyText`, `lossWords`) use the page's own precision: one decimal of a percent, two of a big blind, and name
 // the top-EV action wherever they say what a loss is measured against.
 
@@ -84,16 +85,30 @@ export const FREQ_TIE = 0.005;
 /** EV lost in % of the pot: under INACCURACY_PCT an Inaccuracy, under MISTAKE_PCT a Mistake, else a Blunder. */
 export const INACCURACY_PCT = 2;
 export const MISTAKE_PCT = 8;
-/** Past the noise, a loss of this much of the pot (% of it) is a clear blunder: graded a Blunder even by an answer whose
- * error can't be measured (capReason), where anything less stops at Inaccuracy. Two and a half times the Blunder line:
- * folding trips to a 3-way flop bet (44% of the pot) or calling off half the pot with a hand that never wins is a blunder
- * on any ranges a rule could give. The recorded Practice decisions of the 2026-11-18 audit: docs/ACCURACY.md section 27. */
+/** Past the noise, a loss of this much of the pot (% of it) is a clear blunder: graded a Blunder even by a solve whose
+ * error can't be measured (capReason), where anything less stops at Inaccuracy. Measured (scripts/benchmarks/grade_noise.py,
+ * 2026-12-14): of the picks such answers put 20% or more past their noise, a 1,000-iteration solve of the same spot calls
+ * a Mistake or worse 95.8% for ranges leaning on the betting rules (Quick heads-up), 95.2% for a slow solve's approximate
+ * band, 100% for the 3-way Quick small game, OK at most 2%; 92.5% for a cut-short solve (99% from 50 iterations on). The
+ * lowest line where the first two hold 95% (at 15%, 94.7% and 95.4%). Between 8% and 20% leaning ranges are confirmed
+ * 88.0% (OK 6.7%), cut-short solves 85.7%: that band stays an Inaccuracy. A rules or equity fallback never calls one: a
+ * 4-way rule's 20%+ is a Mistake or worse 58.6% and OK 34.0% of the time, and no line does much better (docs/ACCURACY.md
+ * section 42). */
 export const CLEAR_PCT = 20;
-/** The least EV noise of any solved answer, % of the pot: the engine's own tie (advisor.py BR_TIE_MIN). */
+/** The least EV noise of any solved answer, % of the pot: the engine's own tie (advisor.py BR_TIE_MIN). Measured on Fast
+ * live solves of 346 heads-up flop, turn and river decisions (single-raised and 3-bet pots, six board textures, both
+ * seats, first in and facing a bet) and 42 3- and 4-way flops against 1,000-iteration solves (grade_noise.py,
+ * 2026-12-14): per-combo EV gaps sit 0.05% of the pot off at the median, 0.54% at the 90th percentile, 0.86% at the
+ * 95th (rivers 0.91%, 1.41%). At 0.5%, 4.8% of what Fast calls below Correct the reference finds OK, and Fast calls OK
+ * 3.0% of what the reference finds below Correct (none of its Mistakes); 0.25% doubles the first, 0.75% the second
+ * (docs/ACCURACY.md section 42). */
 export const NOISE_FLOOR_PCT = 0.5;
-/** A measured answer's noise is this many times its distance from equilibrium (% of the pot). Fast live solves of three
- * heads-up turns (170-305 iterations, 0.09-0.28% from equilibrium) put per-combo EV gaps 0.11-0.18% of the pot off a
- * 1,000-iteration solve at the median and 0.3-1.1% at the 90th percentile (docs/ACCURACY.md section 27). */
+/** A measured answer's noise is this many times its distance from equilibrium (% of the pot). Re-solves cut at 10-500
+ * iterations of the same spots (grade_noise.py) put per-combo EV gaps off a 1,000-iteration solve at 4.6 times their
+ * distance at the 90th percentile at 0.25-0.5%, 3.3 at 0.5-1%, 2.8 at 1-2%. Graded with 2 times it, 6.5% of what they
+ * call below Correct the reference finds OK and they call OK 4.4% of the reference's Mistakes or worse; with 3 times,
+ * 4.0% and 7.4%; the two balance near 3 times at 0.25-0.5%, 2.5 at 0.5-1%, 1.5 at 1-2%: 2 holds (docs/ACCURACY.md
+ * section 27's three turns first set it). For Fast (300-400 iterations, 0.2% or less) the floor is the larger. */
 export const NOISE_K = 2;
 /** The flop library stores each action's EV as a drop from the best in steps of this share of the entry's pot
  * (solver/gto/flop_library.py EV_STEP: 0.055bb in a 5.5bb pot, 0.2bb in a 3-bet pot). */
@@ -281,7 +296,7 @@ export const CHART_PARTS = "they part here by more than the solve's noise, and n
  * model's where it made a chart's raise an all-in. A rules or equity fallback's are no chart's. */
 export const CHART_SOURCES: ReadonlySet<string> = new Set(["charts", "push-fold"]);
 
-/** Sources whose numbers come from no solve. */
+/** Sources whose numbers come from no solve: they can't condemn a line, nor call a clear blunder (CLEAR_PCT). */
 const UNSOLVED = new Set(["rules", "equity", "unknown"]);
 
 /** The EV gap, bb, an answer can't tell from none at a decision with this pot: the preflop solve's measured noise
@@ -333,8 +348,12 @@ const chartOf = (b: AnswerBasis, a: number): number | null => {
 export function capReason(b: AnswerBasis, a: number, byEv: boolean, f = 0): string | null {
   const gist = capGist(b, byEv, a, f);
   const who = gist?.endsWith(CHART_PARTS) ? "the solve can't condemn it" : "it can't condemn a line";
-  return gist ? `${gist}, so ${who}: this grade stops at Inaccuracy, short of a clear blunder (${CLEAR_PCT}% of the pot past the noise).` : null;
+  const short = clearable(b) ? `short of a clear blunder (${CLEAR_PCT}% of the pot past the noise)` : "however much it gives up";
+  return gist ? `${gist}, so ${who}: this grade stops at Inaccuracy, ${short}.` : null;
 }
+
+/** Whether an answer can call a clear blunder (CLEAR_PCT): any but a fallback from no solve (UNSOLVED). */
+const clearable = (b: AnswerBasis): boolean => !(b.source && UNSOLVED.has(b.source));
 
 /** The EV noise a verdict allows action `a`, bb: the answer's (answerNoise), and where the engine marks the action's EV
  * rough, its measured error at the solve's iterations on top (roughErrPct), so a rough move is graded on what's past both. */
@@ -346,7 +365,8 @@ export function actionNoise(b: AnswerBasis, pot: number, a: number): { noise: nu
 
 /** Action `a` graded against an answer: the one entry point every surface grades through. The noise is the answer's,
  * with a rough EV's error on top (actionNoise); where its error can't be measured (capReason) the verdict stops at
- * Inaccuracy, its EV as measured, unless the loss past the noise is a clear blunder (CLEAR_PCT of the pot or more). */
+ * Inaccuracy, its EV as measured, unless the loss past the noise is a clear blunder (CLEAR_PCT of the pot or more) and a
+ * solve answered (clearable). */
 export function gradeAnswer(spot: Pick<DecisionSpot, "freqs" | "evs" | "pot">, a: number, b: AnswerBasis = {}): Grade {
   const { noise, extra } = actionNoise(b, spot.pot, a);
   const g = grade({ freqs: spot.freqs, evs: spot.evs, pot: spot.pot, source: b.source, noise, extra }, a);
@@ -355,7 +375,7 @@ export function gradeAnswer(spot: Pick<DecisionSpot, "freqs" | "evs" | "pot">, a
   const gist = capGist(b, g.byEv, a, f);
   if (!gist) return g;
   const pastPct = pct1(g.pastPct ?? 0);
-  if (g.verdict === "Blunder" && pastPct >= CLEAR_PCT)
+  if (g.verdict === "Blunder" && pastPct >= CLEAR_PCT && clearable(b))
     return { ...g, clearWhy: `${gist}, but this gives up ${pastPct.toFixed(1)}% of the pot past its noise, ${CLEAR_PCT}% or more: a clear blunder, graded as measured.` };
   return { ...g, verdict: "Inaccuracy", capped: true, capWhy: capReason(b, a, g.byEv, f)! };
 }
@@ -377,9 +397,9 @@ export const GRADE_RULES: readonly { verdict: Verdict; rule: string }[] = [
     verdict: "Correct",
     rule: `an action the hand plays ${MIX * 100}% of the time or more, or one within the answer's noise of the best: ${NOISE_FLOOR_PCT}% of the pot at least, ${NOISE_K} times a solve's distance from equilibrium, two stored EV steps (2% of the flop's pot) for the flop library, and for the preflop solve about 5% of the pot first in, 8% facing an open, 11% facing a 3-bet; a move the range almost never takes, whose EV is rough, has that EV's measured error on top (6% of the pot at 100 iterations, 2.4% at 300, 0.6% at 1,000); past the noise only the excess is graded`,
   },
-  { verdict: "Inaccuracy", rule: `gives up under ${INACCURACY_PCT}% of the pot past the noise; without EVs, played ${RARE * 100}–${MIX * 100}% of the time; the most an answer whose error can't be measured gives, or the heads-up preflop solve, or the preflop solve to a move the charts play ${MIX * 100}% of the time or more, short of a clear blunder` },
+  { verdict: "Inaccuracy", rule: `gives up under ${INACCURACY_PCT}% of the pot past the noise; without EVs, played ${RARE * 100}–${MIX * 100}% of the time; the most an answer whose error can't be measured gives, or the heads-up preflop solve, or the preflop solve to a move the charts play ${MIX * 100}% of the time or more, short of a clear blunder; the most a rules or equity fallback gives, however much` },
   { verdict: "Mistake", rule: `gives up ${INACCURACY_PCT}–${MISTAKE_PCT}% of the pot past the noise; without EVs, played under ${RARE * 100}% of the time` },
-  { verdict: "Blunder", rule: `gives up ${MISTAKE_PCT}% of the pot or more past the noise (graded by EV only); ${CLEAR_PCT}% or more is a clear blunder, a Blunder even where the answer's error can't be measured` },
+  { verdict: "Blunder", rule: `gives up ${MISTAKE_PCT}% of the pot or more past the noise (graded by EV only); ${CLEAR_PCT}% or more is a clear blunder, a Blunder even where a solve's error can't be measured (not a rules or equity fallback's)` },
 ];
 
 /** Whose numbers a grade is against, by the answer's source (provenance.ts): the solver, or what answered in its place

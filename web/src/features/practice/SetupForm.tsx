@@ -35,6 +35,7 @@ import {
   MAX_STACK,
   MIN_STACK,
   pfBlocked,
+  pfSolvable,
   POT_DRILLS,
   PUSH_FOLD_MAX,
   REBUY,
@@ -144,6 +145,9 @@ export function SetupForm({
   const [action, setAction] = useState(opts.opponents === "loose");
   // (on unless chosen off: the solve is preflop's default grade wherever the game is stored)
   const [pfSolve, setPfSolve] = useState(opts.pfSolve ?? true);
+  // (a game with no stored solve is solved in this browser only once its box is ticked for it, or the session already
+  // does: never carried over from a stored game's default)
+  const [pfRunTicked, setPfRunTicked] = useState(opts.pfSolve === true && pfSolvable(players, stack, opts));
   const [pfSizes, setPfSizes] = useState(!!opts.pfSizes);
   // (the note is said once a box is changed: ticked by default, it would put your move below the first screen)
   const [pfSaid, setPfSaid] = useState(false);
@@ -240,13 +244,13 @@ export function SetupForm({
     : null;
   // (null with the form unfinished, as there's no game yet to say anything of)
   const pfNo = game && pfBlocked(p, n, game);
-  // (chosen off is said, so the session keeps it off: an option left out is read as the default)
-  const setup =
-    game && !pfNo
-      ? pfSolve
-        ? { ...game, pfSolve: true, ...(pfSizes ? { pfSizes: true } : {}) }
-        : { ...game, pfSolve: false }
-      : game;
+  // (no stored solve, but one can be run in this browser: grading/pfDemand.ts from the room)
+  const pfRun = !!game && !!pfNo && pfSolvable(p, n, game);
+  const pfOn = pfRun ? pfRunTicked : pfSolve;
+  // (chosen off is said, so the session keeps it off: an option left out is read as the default; a game solved here is
+  // the box ticked or nothing, so a stored game after it keeps its own default)
+  const on = game && { ...game, pfSolve: true, ...(pfSizes ? { pfSizes: true } : {}) };
+  const setup = game && !pfNo ? (pfSolve ? on : { ...game, pfSolve: false }) : pfRun && pfRunTicked ? on : game;
   // (only a change of yours applies, never the form as first drawn; a typed field once you've paused, so a stack typed as
   // 1, 15, 150 doesn't start three games)
   const changed = useRef(false);
@@ -644,7 +648,7 @@ export function SetupForm({
           {action ? LOOSE_NOTE : LIVE_NOTE}
         </p>
       )}
-      {game && !pfNo && (
+      {game && (!pfNo || pfRun) && (
         <>
           <label
             className="flex items-center gap-1.5"
@@ -654,18 +658,25 @@ export function SetupForm({
               type="checkbox"
               aria-label="Grade preflop by the preflop solve"
               aria-describedby="pf-note"
-              checked={pfSolve}
+              checked={pfOn}
               onChange={(e) => {
-                setPfSolve(e.target.checked);
+                if (pfRun) setPfRunTicked(e.target.checked);
+                else setPfSolve(e.target.checked);
                 setPfSaid(true);
               }}
             />
             <span className="text-muted">
-              Grade preflop by the preflop solve
+              Grade preflop by the preflop solve{pfRun ? " (solved in this browser first)" : ""}
             </span>
           </label>
+          {pfRun && (
+            <p className="basis-full text-xs text-muted">
+              No stored solve is of this game. Ticked, Practice solves its preflop in this browser beside the table (minutes
+              at 6-max, kept for next time), and the charts grade your preflop until it&rsquo;s done.
+            </p>
+          )}
           {/* (the rest said once a box is changed: the form is above the table, and your move should stay on the first screen) */}
-          {pfSolve && (
+          {pfOn && (
             <label className="flex items-center gap-1.5">
               <input
                 type="checkbox"
@@ -684,7 +695,7 @@ export function SetupForm({
           )}
           <p
             id="pf-note"
-            hidden={!pfSolve || !pfSaid}
+            hidden={!pfOn || !pfSaid}
             className="basis-full text-xs text-muted"
           >
             Not a full solve.{" "}
@@ -698,7 +709,7 @@ export function SetupForm({
           </p>
         </>
       )}
-      {game && pfNo && (
+      {game && pfNo && !pfRun && (
         <p className="basis-full text-xs text-muted">
           Preflop is graded by the charts here. {pfNo}
         </p>

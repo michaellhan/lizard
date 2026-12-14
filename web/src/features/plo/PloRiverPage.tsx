@@ -18,7 +18,7 @@ import { byClass } from "./classes";
 import { StructureGrid } from "./StructureGrid";
 import { spotsFromHistory, type HistoryRead, type HistorySpot } from "./fromHistory";
 import { deal, EMPTY_TALLY, gradeAt, mixAt, potAt, tallied, toCall, type DrillSpot, type DrillTally, type PloBasis } from "./drill";
-import { CAPPED_WORDS, lossBrief, SCORE_LOSS_WORDS, type Grade } from "@/grading/grade";
+import { CAPPED_WORDS, CLEAR_PCT, lossBrief, SCORE_LOSS_WORDS, type Grade } from "@/grading/grade";
 import { DEFAULT_SPOT, NO_RAKE_FORM, NO_SAMPLE, requestOf, spotFromParams, spotToParams, type PloSpot } from "./spot";
 import { MIN_SAMPLE } from "@/engine/plo/sample";
 
@@ -734,7 +734,7 @@ function Drill({ result, basis }: { result: RiverResult; basis: PloBasis }) {
     <section aria-label="Practice this solve" className="space-y-2 rounded border border-border p-3 text-sm">
       <h2 className="font-semibold">Practice this solve</h2>
       <p className="text-xs text-muted">
-        Graded against this solve&apos;s mix and EVs{band === "rough" || band === "approximate" ? "; not converged, so no verdict past Inaccuracy short of a clear blunder (20% of the pot past the noise)" : ""}.
+        Graded against this solve&apos;s mix and EVs{band === "rough" || band === "approximate" ? `; not converged, so no verdict past Inaccuracy short of a clear blunder (${CLEAR_PCT}% of the pot past the noise)` : ""}.
       </p>
       <button type="button" className={buttonClass} onClick={next}>
         {spot ? "Next hand" : "Deal a hand"}

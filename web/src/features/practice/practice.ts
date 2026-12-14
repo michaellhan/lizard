@@ -340,12 +340,19 @@ export const playsOn = (o: HandOptions & GameOptions) => !!o.tournament && !!o.c
 
 export { PF_STORED_RAKE } from "@/solver/pfStored";
 
-/** Why a session can't be graded by the preflop solve, in words; null where it can. It can only where the worker already
- * holds a stored solve of this very game (pf_study.STORED and Lizard's grid, `@/solver/pfStored`; a tournament's, the
- * presets stored in prize equity, `./pfIcmStored`), as Practice never starts one. */
+/** What a game no stored solve answers is said with: Practice can solve it, beside the table (`pfSolvable`). */
+export const PF_SOLVE_FIRST = "This game needs a solve first: ticked, Practice runs it in this browser beside the table, and the charts grade until it's done.";
+
+/** Why a session can't be graded by a stored preflop solve, in words; null where it can: where the worker holds a
+ * stored solve of this very game (pf_study.STORED and Lizard's grid, `@/solver/pfStored`; a tournament's, the presets
+ * stored in prize equity, `./pfIcmStored`). A cash game that isn't stored can still be solved in this browser
+ * (`pfSolvable`: the reason ends PF_SOLVE_FIRST). */
 export function pfBlocked(players: number, stack: number, o: Pick<HandOptions, "pot" | "ante" | "straddle" | "carry" | "seat" | "preflopOnly" | "sizes" | "rake" | "rakeCap"> & GameOptions): string | null {
   const stored = "The preflop solve is stored for";
-  const solveFirst = "This game would need a solve first, and Practice doesn't start one: Study can.";
+  // (a tournament's isn't solved here: prize equity is the stored presets' alone, W18; nor is one whose stacks move from
+  // hand to hand, or priced by your own postflop sizes: `pfSolvable`)
+  const notHere = o.tournament ? "a tournament" : carries(o as HandOptions & GameOptions) ? "carried chips" : o.sizes && Object.keys(o.sizes).length ? "your own bet sizes" : null;
+  const solveFirst = notHere ? `This game would need a solve first, and Practice doesn't start one with ${notHere}: Study can.` : PF_SOLVE_FIRST;
   if (o.pot) return "One kind of pot plays your preflop for you, so there's no preflop decision to grade.";
   if (o.tournament?.model === "icm") {
     // (a stored tournament preset, engine/pf_icm_stored.py: solved in prize equity, as Practice sends the preset)
@@ -396,6 +403,25 @@ export function pfBlocked(players: number, stack: number, o: Pick<HandOptions, "
   if (o.sizes && Object.keys(o.sizes).length) return "The preflop solve prices its flops by the engine's bet sizes, not your own.";
   return null;
 }
+
+/** Whether a session's game, not stored, can be graded by a preflop solve run in this browser (grading/pfDemand.ts,
+ * from the room as the hands are played): a cash game of 2 to 9 players whose only bar is that no stored solve is of it.
+ * Never on by default: a solve takes minutes of this device's time, so it's the box ticked. */
+export const pfSolvable = (players: number, stack: number, o: Parameters<typeof pfBlocked>[2]): boolean =>
+  players >= 2 &&
+  players <= 9 &&
+  !o.tournament &&
+  // (carried chips make each hand a game of its own; own postflop sizes aren't what the solve prices its flops by)
+  !carries(o as HandOptions & GameOptions) &&
+  !(o.sizes && Object.keys(o.sizes).length) &&
+  pfBlocked(players, stack, o)?.endsWith(PF_SOLVE_FIRST) === true;
+
+/** Whether a hand graded by the preflop solve is of a game no stored solve is of, so its solve is run in this browser
+ * (room.ts, grading/pfDemand.ts): `newHand` marks one only where `pfSolvable` says it can be. */
+export const pfRunsHere = (h: Pick<PracticeHand, "pfSolve" | "players" | "stack" | "ante" | "straddle" | "rake" | "sizes" | "tournament" | "stacks">): boolean =>
+  !!h.pfSolve &&
+  !h.tournament &&
+  pfBlocked(h.players, h.stack, { ante: h.ante ?? 0, straddle: !!h.straddle, rake: h.rake?.pct ?? 0, rakeCap: h.rake?.cap ?? 0, sizes: h.sizes ?? null, carry: false, seat: "moves", preflopOnly: false, pot: null }) !== null;
 
 /** A session's options with the preflop solve as preflop's grade where the game is stored, unless it was chosen off
  * (`pfSolve: false`): the default wherever Practice starts a session the setup didn't say. */
@@ -480,7 +506,7 @@ export function newHand(players: number, stack: number, n: number, seed: number,
     ...(opts.tournament ? (table?.tournament ? { tournament: table.tournament, stacks: table.stacks } : tournamentHand(opts.tournament)) : {}),
     ...(opts.exploit ? { exploit: opts.exploit } : {}),
     ...(othersPlay(opts) ? { opponents: othersPlay(opts)! } : {}),
-    ...(opts.pfSolve && !pfBlocked(players, stack, opts)
+    ...(opts.pfSolve && (!pfBlocked(players, stack, opts) || pfSolvable(players, stack, opts))
       ? { pfSolve: true as const, ...(opts.pfSizes ? { pfSizes: true as const } : {}), ...(opts.tournament && pfIcmStage(players, stack, opts.ante, opts.tournament) ? { pfOptions: true as const } : {}) }
       : {}),
   };
@@ -699,7 +725,10 @@ export function adviceState(h: PracticeHand, sim: Sim = simOf(h)): AdvisorState 
 /** The request of the preflop solve at your spot. The engine drops your seat and cards (Advisor.study): a retry reads them. */
 export const pfState = (h: PracticeHand): AdvisorState => {
   const st = stateFor(h);
-  return { ...st, ...(chipStored(h) ? { payouts: [1] } : {}), study: true, preflop_solve: true, ...pfGradeSizes(st) };
+  // (a cash game no stored set has, solved in this browser: at the charts' raise sizes too, as the table plays them)
+  const sizes = pfGradeSizes(st);
+  const own = !sizes.pf_tree && !h.tournament ? { pf_tree: { sizing: "chart" as const } } : {};
+  return { ...st, ...(chipStored(h) ? { payouts: [1] } : {}), study: true, preflop_solve: true, ...sizes, ...own };
 };
 
 /** The request that answers a decision again: what it was graded on. */

@@ -74,6 +74,7 @@ import { aheadJobs, ASK_AHEAD, habit, NO_METER, noteBad, onward, readHabits, sav
 import { tallyRead } from "./exploit";
 import { adviceKey, chartDraw, moveOf, needOf, type Need } from "./flow";
 import { gradedOn, type HeldAnswer, type PfAsked } from "./pfGrade";
+import type { PfDemand, PfDemandStatus } from "@/grading/pfDemand";
 import { practiceRecord } from "./history";
 import { KEPT_KEY, keptTables, MAX_TABLES, sameKept, type KeptTable, type KeptTables, type LastHand } from "./keep";
 import {
@@ -289,7 +290,19 @@ export interface RoomSnapshot {
   underWay: boolean;
   /** a setup changed in the form waits for the hands you've acted in to finish (`applySetup`) */
   pending: boolean;
+  /** the session's preflop game being solved in this browser for the grade, where no stored solve is of it
+   * (grading/pfDemand.ts), or where that came to; null where none was needed */
+  pfSolve: PfDemandStatus | null;
 }
+
+/** The longest a preflop solve Practice runs beside the table may be expected to take, seconds (the engine's estimate);
+ * a longer one is left to Study. */
+export const PRACTICE_PF_MAX_S = 20 * 60;
+/** seconds a chunk of it runs: the table's own requests wait behind one */
+const PRACTICE_PF_CHUNK = 1.5;
+
+/** A preflop-solve answer that finds its game unsolved, or not finished. */
+const pfNeedsSolve = (r: AdvisorResponse) => r.study === "pf_unsolved" || (r.study === "node" && (r.pf_solve as { done?: unknown } | undefined)?.done === false);
 
 /** A wait: the seconds from your turn to its buttons. `table`: from 1. */
 export interface Wait {
@@ -497,6 +510,9 @@ export class Room {
   private recheckTimer: ReturnType<typeof setTimeout> | undefined;
   private habits: Habits;
   private meter: AheadMeter = NO_METER;
+  /** the session's preflop solves run in this browser, one per solver client, stopped on leaving */
+  private pfDemand: { client: RoomClient; ctl: AbortController; d: Promise<PfDemand> } | null = null;
+  private pfStatus: PfDemandStatus | null = null;
   private restarts = 0;
   private stops = 0;
   private readonly waits: Wait[] = [];
@@ -606,6 +622,8 @@ export class Room {
     clearTimeout(this.recheckTimer);
     for (const t of this.tables) this.clearTimer(t);
     this.stopFlight();
+    this.pfDemand?.ctl.abort();
+    this.pfDemand = null;
   }
 
   /** From a layout effect, as settings load after the first render. A new solver lets the flight go at once: an HTTP
@@ -759,6 +777,10 @@ export class Room {
 
   private begin(players: number, stack: number, opts: SessionOptions): void {
     this.pending = null;
+    // (a new session's game is its own: the last one's solve stops, and the worker keeps what it had of it)
+    this.pfDemand?.ctl.abort();
+    this.pfDemand = null;
+    this.pfStatus = null;
     if (this.persist && !this.fixed) saveLastSetup({ players, stack, opts });
     this.session = atTables(freshSession(players, stack, opts), this.tables.length);
     this.spare = [];
@@ -1439,7 +1461,7 @@ export class Room {
       }
       r = need.kind !== "chart" && need.play ? await client.play(need.state, need.play, { mode, signal }) : await client.solve({ state: need.state, mode, signal });
       if (need.kind === "you" && need.pf && !r.data.error) {
-        const held: HeldAnswer = { ...(r as SolveResult), pf: await this.askPf(client, need.pf, mode, signal) };
+        const held: HeldAnswer = { ...(r as SolveResult), pf: await this.askPf(client, need.pf, mode, signal, !!need.pfRun) };
         r = held;
       }
     } catch (e) {
@@ -1451,13 +1473,48 @@ export class Room {
 
   /** The stored preflop solve's node, held with the chart's answer it grades beside. It's read, never run: a request with
    * no `run` can't start a solve (Advisor._study_pf). Anything but our own stop leaves the chart's grade, with why. */
-  private async askPf(client: RoomClient, state: AdvisorState, mode: SolveMode, signal: AbortSignal): Promise<PfAsked> {
+  private async askPf(client: RoomClient, state: AdvisorState, mode: SolveMode, signal: AbortSignal, run: boolean): Promise<PfAsked> {
     try {
-      return await client.solve({ state, mode, signal, untimed: true });
+      const r = await client.solve({ state, mode, signal, untimed: true });
+      // (only a game no stored solve is of, `run` (flow.ts pfRun): a stored one that won't read says why, as ever)
+      if (!run || !pfNeedsSolve(r.data)) return r;
+      // (a game no stored solve is of, which the session chose to grade by one: solved in this browser beside the table,
+      // the charts grading until it's done; never waited for here)
+      return await (await this.demandFor(client)).nodeOrStart(state);
     } catch (e) {
       if (signal.aborted) throw e;
       return { failed: message(e) };
     }
+  }
+
+  /** The session's solves on demand for this client (grading/pfDemand.ts, loaded the first time one is needed). */
+  private demandFor(client: RoomClient): Promise<PfDemand> {
+    if (this.pfDemand?.client !== client) {
+      this.pfDemand?.ctl.abort();
+      const ctl = new AbortController();
+      const d = import("@/grading/pfDemand").then(
+        ({ PfDemand }) =>
+          new PfDemand((st) => client.solve({ state: st, mode: "fast", signal: ctl.signal, untimed: true }), {
+            budgetS: Infinity,
+            maxEstimateS: PRACTICE_PF_MAX_S,
+            chunkS: PRACTICE_PF_CHUNK,
+            signal: ctl.signal,
+            onStatus: (s) => {
+              if (this.pfDemand?.ctl !== ctl) return;
+              this.pfStatus = s;
+              this.redraw();
+            },
+          }),
+      );
+      this.pfDemand = { client, ctl, d };
+    }
+    return this.pfDemand.d;
+  }
+
+  /** The snapshot drawn again with nothing of the session's changed (a background solve's progress). */
+  private redraw(): void {
+    this.snap = this.build();
+    for (const fn of this.listeners) fn();
   }
 
   /** A new client starts from nothing: what the last one's answers were keyed to has gone with it. */
@@ -1803,6 +1860,7 @@ export class Room {
       holding: this.holding,
       underWay: this.keptRead === "waiting" || this.session.hands > 0 || this.tables.some((t) => t.hand.decisions.length > 0),
       pending: !!this.pending,
+      pfSolve: this.pfStatus,
     };
   }
 
