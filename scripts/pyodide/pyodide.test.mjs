@@ -260,6 +260,14 @@ test("engine/ goes into the bundle the same way twice, and a change in it is a n
   assert.notEqual(appended({ ...sources, "nodelock.py": "y = 3\n" }).sha, a.sha);
 });
 
+test("lz5's flop values, measured and not shipped, stay out of the bundle", () => {
+  const sources = { "__init__.py": "", "pf_engine.py": "x = 1\n", "pf_flopvals.py": "y = 2\n", "pf_flopvals_data.py": "z = 3\n" };
+  const a = appended(sources);
+  assert.equal(a.status, 0, a.err);
+  assert.ok(a.bytes.includes("engine/pf_engine.py"));
+  assert.ok(!a.bytes.includes("engine/pf_flopvals"));
+});
+
 test("an engine folder nothing could import fails the build", () => {
   assert.notEqual(appended({ "study_lock.py": "x = 1\n" }).status, 0);
 });

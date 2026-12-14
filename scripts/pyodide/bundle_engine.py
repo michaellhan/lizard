@@ -14,12 +14,16 @@ import zipfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+# engine/ modules the browser never runs, kept out of the bundle: lz5's flop values (docs/ACCURACY.md section 40,
+# measured and not shipped; 44 KB compressed). Nothing the worker imports reaches them.
+NOT_BUNDLED = frozenset({"pf_flopvals.py", "pf_flopvals_data.py"})
+
 
 def append(path: str, engine: str) -> str:
-    """Adds engine/*.py to the zip at path; returns its sha1."""
+    """Adds engine/*.py (less NOT_BUNDLED) to the zip at path; returns its sha1."""
     if not os.path.exists(path):
         raise SystemExit(f"{path}: build_bundle.py hasn't written it")
-    sources = sorted(glob.glob(os.path.join(engine, "*.py")))
+    sources = sorted(p for p in glob.glob(os.path.join(engine, "*.py")) if os.path.basename(p) not in NOT_BUNDLED)
     if not any(os.path.basename(p) == "__init__.py" for p in sources):
         raise SystemExit(f"{engine} has no __init__.py: nothing could import it")
     with zipfile.ZipFile(path, "a", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
