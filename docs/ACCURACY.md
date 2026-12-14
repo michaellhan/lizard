@@ -4387,3 +4387,292 @@ graded overcalls added two small Blunders of the chart's main move at 8 players 
 and a call, 1.76bb; the button's 99 flat of a CO open, 1.22bb); the chart's main move was graded Mistake or worse 1, 4 and
 2 times in 9,358, 9,384 and 9,371 graded decisions. EV lost a graded decision, playing the charts: 0.021, 0.020 and
 0.014bb. **[M]**
+
+## 40. Preflop on solved flop values (lz5): built, measured, not shipped (2026-12-14)
+
+**Not shipped.** The site, the stored games (`engine/pf/lz4_*.bin`) and every answer still come from lz4
+(`engine/pf_solve.py`, `pf_calib`'s calibrated flop values). lz5 values each heads-up flop of the class-level game from
+the flop library's own solves, with nothing fitted to preflop references. Against the published 6-max 100bb solves it
+is much further off than lz4: 3.19 points against 1.96, 17 spots out of 26 against 5, and 21 hands out of order facing
+a 3bet against 1. Neither the tree's pot sizes (40.4), one level per pot type (40.6) nor the move to the preflop solve's
+own ranges explains it: solved again at those ranges, the library's spots pay the aggressor still more (40.7). The ship
+bar (at least as close as lz4 on the published solves, with flop values that truly come from solves) is not met.
+Nothing in `web/` changed. The code stays, measured and unused: `engine/pf_flopvals.py` (model),
+`engine/pf_flopvals_data.py` (generated, 64.5 KB), `scripts/pf/library_values.py`, `build_flopvals.py`,
+`flopvals_transfer.py`, `eval_flopvals.py`, `resolve_at_game.py`, and `scripts/engine/test_pf_flopvals.py` (9 tests).
+
+### 40.1 What the library holds
+
+Every entry stores each combo's EV for each action at the stored flop decisions (chips relative to folding there,
+later bets included, no rake) and the strategies. Upstream's reader (`solver/scripts/pf_library_values.py`
+`spot_values`) turns that into each hand class's mean share of the pot at the flop root, weighted by how often each combo
+meets each flop, at the ranges the spot was solved for (the charts' ranges entering the flop). A class outside a range
+has no value. `scripts/pf/library_values.py` read all 53 heads-up spots of the library's build stage on the mini
+(48,825 flop entries, about 5 minutes): **[M]**
+
+| Game | Single-raised | 3bet | 4bet | Flops a spot |
+|---|---:|---:|---:|---|
+| 6-max 100bb | 13 | 13 | 9 | 1,755 (9 SRP, 13 3bet), 552 (3 SRP, 4bet), 294-318 (5 3bet on the river-blind tree) |
+| 6-max 40bb | 3 | 1 | — | 184 |
+| 6-max 200bb | 3 | 1 | — | 184 |
+| 8-max 100bb | 8 | — | — | 552 |
+| Heads-up 100bb | 1 (+ the limped pot) | — | — | 1,755 |
+
+None for: limped pots at 3 or more players, three-way flops (the 3-way library stores check lines only, section 36),
+7- and 9-max, depths other than 40, 100 and 200bb, and the ante and straddle games. Each spot's two ranges' shares add
+up to the pot to within 0.0013 (the solves' own leftover).
+
+### 40.2 The model
+
+- **Per spot, a pair fit.** S[i, j] = eq[i, j] + a[i] - c[j]: all-in equity plus the aggressor's and the caller's excess,
+  a constant-sum pair. a and c are solved so every class in the spot's ranges meets the other range with exactly its
+  solved share (`pf_game.LibraryModel`'s fit; the leftover split between the sides): all 53 fits meet the library to
+  7e-5 of the pot. A class outside the range gets lz4's `ext = 2` extrapolation (the lower of upstream's edge join and
+  the smooth fit on hand shape, section 18.6). Nothing is fitted to preflop references.
+- **Which spot values a terminal** (`pf_flopvals.choose`): the same pot type, position and seats at this table size
+  ("exact"); else the same seats counted from the button at another table size ("seats": a 9-max UTG2 open reads 8-max
+  UTG1's, a 7-max LJ open reads 6-max UTG's); else the nearest seat pair ("near"). A heads-up game reads heads-up spots
+  first; a bigger table never reads heads-up ones. A limped pot reads heads-up's limped spot, else the single-raised spot
+  of the same seats ("limp"). No spot: lz4's value ("model"). Three-way flops keep lz4's model.
+- **Depths.** A spot's own depths are interpolated. Past them the excess over equity is scaled by a depth factor fitted on
+  the spots solved at several depths, on the same flops (`build_flopvals.py`, upstream's `pf_depth_values` method):
+  single-raised 0.994 at 40bb and 0.951 at 200bb, 3bet 0.768 and 0.861 (upstream's `DEPTH_SCALE`: 0.977 and 0.956, 0.762
+  and 1.034); 20bb takes upstream's 20bb/40bb ratio; 4bet pots take the 3bet factors and limped pots the single-raised
+  ones. The 3bet pots' 40bb factor leaves 10.6% of the spread unexplained, single-raised pots under 1%. **[M]**
+- **Provenance.** Each terminal's source is recorded (`SolvedModel.source`: spot, how, depth). In the 6-max 100bb solve
+  at the references' rake (700 iterations), of the hands that see a heads-up flop or an all-in: exact 86.6%, near 6.4%,
+  all-in 4.0%, three-way (model) 3.0%. At 9-max 100bb: seats 60%, near 34%, all-in 5%, three-way 0.5%. **[M]**
+- **Cost.** The same tree and arrays as lz4: building the model takes 0.06-0.15 s, an iteration costs what lz4's does
+  (6-max 1.22 s for 10 against 1.30; 9-max 0.62 against 0.62, natively), and the model and its data would add 44 KB
+  (compressed) to the worker's `solver.zip`, nothing to the first script. While lz5 isn't shipped,
+  `scripts/pyodide/bundle_engine.py` keeps both files out of the bundle (`NOT_BUNDLED`). **[M]**
+
+### 40.3 Moving a value to other ranges
+
+The library's values are at the charts' ranges; the preflop solve meets each flop with its own. lz5 moves a value by the
+pair fit: a class keeps its excess over equity and its equity follows the range it meets. Measured by leaving each 100bb
+spot out and predicting its class shares, against its own ranges, from the nearest other spot that `choose` would pick
+(`flopvals_transfer.py`, 44 spots): mean absolute error per class, in pot shares, with the signed mean (positive: the
+aggressor given too much). **[M]**
+
+| Method | All 44 | Single-raised (22) | 3bet (13) | 4bet (9) | Same seats, another table (10) | Another seat pair (34) |
+|---|---:|---:|---:|---:|---:|---:|
+| All-in equity alone | 0.157 | 0.135 | 0.173 | 0.187 | 0.162 | 0.156 |
+| Copy the other spot's shares | 0.042 | 0.029 | 0.052 | 0.057 | 0.009 | 0.051 |
+| Scale the excess | 0.047 | 0.028 | 0.062 | 0.072 | 0.010 | 0.058 |
+| **Pair fit (lz5)** | **0.028** (+0.000) | 0.021 | 0.034 | 0.036 | 0.009 | 0.033 |
+| lz4's calibrated model | 0.045 (-0.029) | 0.034 | 0.049 | 0.066 | 0.026 | 0.051 |
+
+The pair fit moves values best and without a lean. lz4 leans one way everywhere: the library gives the aggressor's range
+more of the pot than lz4 does (deal-weighted, lz4 against each spot's own values): 1.3 points of the pot in
+single-raised pots with the aggressor in position and 4.7 out of position, 0.5 and 4.0 in 3bet pots, 3.0 and 5.8 in
+4bet pots. Read on the same flops, the spots on
+the river-dealt tree give the aggressor about 0.6 points more than the river-blind tree's. **[M]**
+
+### 40.4 Against the published solves
+
+Measured as section 18.4: the 6-max 100bb game at the references' rake (5% capped at 4bb) on the stored games' tree,
+`pf_equilibrium.report` over the 26 certain spots of `solver/tests/preflop_refs.py` and the 15 hand facts, the opener
+facing a 3bet by `scripts/pf/vs3bet.py` (hands out of order; the per-hand gap to PokerData's 6-max 100bb reference, in
+points). Halves are `calibrate.fold_of`'s split. `scripts/pf/eval_flopvals.py`, every solve on the mini under `heavy`
+(`library-build/runs/w16-eval`). **[M]**
+
+| Model | Iterations | Mean error (halves 0 / 1) | Spots out / 26 | Facts off / 15 | Out of order vs 3bet | Gap vs 3bet | mbb/hand a seat |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| **lz4** (shipped) | 700 | **1.96** (2.08 / 1.81) | **5** | 11 | **1** | 25.6 | 0.92 |
+| lz4 | 1,500 | 2.02 (2.10 / 1.93) | 8 | 9 | 5 | 26.2 | 0.39 |
+| **lz5** | 700 | **3.19** (3.36 / 2.99) | **17** | 10 | **21** | 29.3 | 1.64 |
+| lz5 | 1,500 | 3.25 (3.42 / 3.05) | 15 | 11 | 17 | 29.8 | 0.44 |
+| lz5, removal across seats | 700 | 3.30 (3.40 / 3.18) | 15 | 12 | 19 | 29.6 | 2.11 |
+| lz5, removal across seats | 1,500 | 3.37 (3.55 / 3.16) | 15 | 11 | 20 | 30.1 | 0.61 |
+| lz5 with lz4's 3bet and 4bet smoothing (s2 = s3 = 0.5) | 700 | 3.29 (3.52 / 3.03) | 16 | 12 | 7 | 28.3 | 1.85 |
+| lz4, removal across seats | 700 | 1.87 (2.01 / 1.71) | 4 | 11 | 1 | 25.9 | 0.92 |
+
+**In sample and held out.** lz4's ten corrections were fitted to these 26 spots, so 1.96 is in sample; its held-out
+error (each half scored in the solve fitted on the other) was 2.26 for the same parameters on the old equity table
+(lz3, section 18.7), not measured again. lz5 has nothing fitted to them: its 3.19 is a held-out figure as it stands.
+Either way lz5 is the further.
+
+**Which pot type moves it.** lz5's values for one pot type at a time, lz4's for the rest (700 iterations): **[M]**
+
+| Solved values for | Mean error | Spots out | Facts off | Out of order vs 3bet |
+|---|---:|---:|---:|---:|
+| none (lz4) | 1.96 | 5 | 11 | 1 |
+| single-raised and limped pots | 2.38 | 9 | 10 | 2 |
+| 3bet pots | 3.04 | 13 | 8 | 16 |
+| 4bet pots | 1.88 | 6 | 12 | 1 |
+| all (lz5) | 3.19 | 17 | 10 | 21 |
+
+The 3bet pots carry most of it and the single-raised pots the rest; the 4bet pots' solved values alone are no worse
+than lz4's.
+
+**How the strategy moves**, lz5 against lz4 at 700 iterations, published share in brackets where it says more:
+
+- The opener facing a 3bet calls less and 4bets more: CO against the BTN's 3bet calls 7 points under the published
+  share (lz4: 1 over) and 4bets 6 over (lz4: 2); CO against the BB's 3bet, 8 under and 7 over (lz4: 3 and 3); HJ against
+  the CO's 3bet, 10 under and 6 over (lz4: 6 and 5).
+- The big blind facing a UTG, HJ or CO open calls 4-6 points under the published share and 3bets 2-3 over (lz4: within
+  2); against the SB's open it calls 6 under and 3bets 7 over (lz4: 5 over and 1 over).
+- First-in raises: the SB raises 49.3% (lz4 45.0%), the CO 27.4% (29.1%), the HJ 20.5% (21.3%).
+- Hand facts: two come in, the BTN opens A4o (lz4 19%, lz5 100%) and UTG flats QQ facing the BTN's 3bet (3% → 73%); one
+  goes out, the BTN calls AQs facing the SB's 3bet (100% → 65%). Two that were off go further: the BTN opens A2o 100%
+  (26%; A2o is past the BTN range's edge, valued by extrapolation) and UTG opens KTo 100% (44%).
+
+All of it is what a postflop that pays the aggressor more does: raising gains and calling loses.
+
+**EV against lz4** (the hero's classes at each reference node, reach-weighted mean |EV difference|, bb): 0.02-0.07 at
+first-in raises, 0.05-0.10 for the big blind facing an open (0.10 against the SB), 0.02-0.04 at cold calls and 3bets,
+and 0.18-0.46 for the opener facing a 3bet (CO against the BTN 0.46, HJ against the CO 0.42, UTG against the BTN 0.39,
+SB against the BB 0.38, CO against the BB 0.31, BTN against the SB 0.28, BTN against the BB 0.18). Each seat's EV moves
+by at most 0.006bb a hand except the SB's, which gains 0.020bb (-0.197 against -0.216). **[M]**
+
+**On the library's own pots.** The stored games' tree 3bets to 12bb from the blinds where the library's spots (and the
+charts) 3bet to 10bb, so lz5 reads a 20.5bb pot's values for a 24.5bb pot. On the tree at the charts' raise sizes
+(`Spec(chart=True)`, `eval_flopvals.py --chart`), whose pots are the library's, both models are further from the
+published solves and lz5 is still the further: lz4 2.84 points (2.94 / 2.73), 8 spots out, 4 hands out of order facing a
+3bet; lz5 3.77 (3.74 / 3.81), 17 out, 22 out of order (700 iterations). The pot sizes don't explain the gap. **[M]**
+
+### 40.5 The preflop solve's ranges against the library's
+
+The library solved each spot at the charts' ranges entering the flop; the preflop solve reaches the same flop with its
+own. How far apart they are, per 6-max 100bb spot at 700 iterations (total variation distance between the two ranges'
+combos, 0 the same range and 1 none in common; mean over the spots of each pot type): **[M]**
+
+| Pot type (spots) | Aggressor, lz5 | Caller, lz5 | Aggressor, lz4 | Caller, lz4 |
+|---|---:|---:|---:|---:|
+| Single-raised (13) | 0.14 | 0.68 | 0.11 | 0.61 |
+| 3bet (13) | 0.41 | 0.62 | 0.39 | 0.54 |
+| 4bet (9) | 0.43 | 0.79 | 0.43 | 0.58 |
+
+The opening ranges are close to the charts'; every range after a call or a 3bet is far from them, under lz4 as much as
+under lz5 (the BTN's flat against the CO's open: 0.79 under lz5, 0.81 under lz4). So the transfer of 40.3 is not a small
+step here: the pair fit carries each class's excess to ranges about half made of other hands.
+
+Where a class the solve plays is outside the spot's range, its value is the pair fit's extrapolation (`ext = 2`), not a
+solve's. Share of each range's mass on such classes, with each pot type's share of the heads-up flops: **[M]**
+
+| Pot type | Share of the flops | Aggressor's mass extrapolated | Caller's mass extrapolated |
+|---|---:|---:|---:|
+| Single-raised and limped | 80.3% | 3.4% | 10.7% |
+| 3bet | 16.1% | 23.8% | 9.0% |
+| 4bet | 3.6% | 23.3% | 33.3% |
+
+About 9% of the hands that reach a heads-up flop are valued by extrapolation, and a quarter of the 3bettor's: the 3bet
+pots, which carry most of lz5's error (40.4), are also where the most is extrapolated.
+
+### 40.6 Is it a level? Five shifts fitted on top (a diagnostic, not shipped)
+
+If lz5's distance from the published solves were one level per pot type (the library paying the aggressor a constant too
+much), moving a constant share of the pot from the aggressor to the caller per pot type and position would close it. Five
+shifts with lz4's names (single-raised and 3bet pots in and out of position, 4bet pots), on lz5 with lz4's 3bet and 4bet
+smoothing (3.29 points as it stands), linearised from one solve per shift at -2 points (`eval_flopvals.py --fit`, ridge
+1), then each fit verified by a solve at it (700 iterations): **[M]**
+
+| Fitted on | Shifts (points of the pot to the aggressor: SRP in / out of position, 3bet in / out, 4bet) | Predicted | Solved at the fit | Spots out |
+|---|---|---:|---:|---:|
+| All 26 | -0.8 / -1.3, -1.7 / -0.7, +0.7 | 2.67 | 2.71 (2.68 / 2.74) | 14 |
+| Half 0 | -0.9 / -1.2, -2.0 / -1.0, +0.9 | 2.48 | 2.63 (2.57 / **2.69**) | 13 |
+| Half 1 | -0.7 / -1.0, -0.6 / -0.5, +0.7 | 2.79 | 2.82 (**2.86** / 2.78) | 14 |
+
+Held out (each half scored in the solve fitted on the other half): **2.78 points**, 14 spots out, against lz4's 1.96 in
+sample and 2.26 held out (lz3). The shifts the published solves ask for are 1-2 points, a fraction of how far lz4 sits
+from the library (1-6 points, 40.3), and even fitted they leave lz5 0.8 points further than lz4. So the gap isn't one
+level per pot type. These shifts are global fitted corrections, which is what lz5 was meant to replace, so they are a
+diagnostic only.
+
+### 40.7 The library's spots solved again at the preflop solve's own ranges
+
+40.3 measured the transfer between the charts' ranges of different spots. The transfer lz5 really makes is to the preflop
+solve's own ranges, which are much further away (40.5), so it was measured directly on eight 6-max 100bb spots
+(`scripts/pf/resolve_at_game.py`, `library-build/runs/w16-resolve`). The ranges are lz5's own at 700 iterations, each
+spot's line walked on the stored games' tree; classes the line reaches with under 2% of their combos are left out (at most
+4.4% of a range, in the 4bet caller's). Each spot's representative flops (92, or 46 for the single-raised pots) were
+solved as the library's builder does (200 iterations and then 100 at a time until under 0.15% of the pot) twice: at those
+ranges and at the charts' ranges. The library's current tree (the river dealt) needs 1.4 GB a process for a 3bet pot
+whatever the ranges, so both solves are on its older river-blind tree (0.3 GB for a 3bet pot, 0.9 GB for a single-raised
+one), which pays the aggressor about 0.6 points less (40.3). 1,288 solves, every one under 0.15% of the pot, 0.8 CPU
+hours. **[M]**
+
+Per side, over the preflop solve's range at the flop (each class weighted by its deals there): the mean absolute error
+per class in pot shares of (a) the pair fit of the same flops' chart-range solve (the transfer alone: same tree, same
+flops), and the signed error of the aggressor's range share, positive when the values give the aggressor too much, for
+(a), lz5 as the game reads it and lz4:
+
+| Spot | Aggressor's share, charts' ranges → the solve's | Aggressor's deals outside the library's range | Transfer error, aggressor / caller | Signed: transfer / lz5 / lz4 |
+|---|---|---:|---:|---|
+| `srp_btn_bb` | 0.621 → 0.588 | 2% | 0.019 / 0.026 | -0.014 / -0.013 / -0.023 |
+| `srp_co_btn` | 0.469 → 0.543 | 2% (the caller's: 54%) | 0.194 / 0.244 | -0.193 / -0.193 / -0.199 |
+| `3bp_bb_btn` | 0.582 → 0.511 | 26% | 0.043 / 0.041 | -0.013 / -0.038 / -0.049 |
+| `3bp_btn_co` | 0.602 → 0.672 | 13% | 0.061 / 0.043 | -0.025 / -0.054 / -0.081 |
+| `3bp_sb_btn` | 0.607 → 0.519 | 9% | 0.071 / 0.095 | -0.057 / -0.100 / -0.108 |
+| `3bp_hj_utg` | 0.650 → 0.667 | 8% | 0.109 / 0.126 | -0.109 / -0.082 / -0.036 |
+| `4bp_btn_bb` | 0.581 → 0.703 | 40% | 0.124 / 0.088 | -0.087 / -0.078 / -0.046 |
+| `4bp_utg_btn` | 0.637 → 0.705 | 27% | 0.103 / 0.124 | -0.102 / -0.103 / -0.163 |
+
+- **The transfer is the weak step.** To the preflop solve's own ranges the pair fit misses by 0.02-0.12 of the pot per
+  class (0.19-0.24 where the BTN's flat against the CO is half outside the library's range), against 0.02-0.04 between
+  the library's own spots (40.3). A pair fit can't carry how much a big pair earns against a range that pays it off:
+  facing the BTN's call of the SB's 3bet, the SB's AA earns 0.48 of the pot more than the fit says and KK 0.42, while
+  the BTN's KQo, KQs and AQo earn 0.10-0.19 less.
+- **It leans one way, the other way from lz4's fix.** In all eight spots the solve at the preflop solve's ranges gives the
+  aggressor more than the transferred values do (1.3 to 19 points of the pot), and more than lz4 does. Solved values
+  at the solve's own ranges would make raising pay still more, moving the preflop solve further from the published
+  solves, not nearer: lz5's distance from them isn't the transfer's error.
+- One step only: with those values the preflop ranges would move again; iterating to a fixed point was not run (each
+  round is a full set of spot solves).
+
+### 40.8 Removal across seats
+
+Section 36.3's second item, measured in the same runs (`pf_engine.Game(cross=True)`: each live range weighed by the
+folded seats' card removal, equal to `pf_full`'s class-level `cross` to 1e-10, `test_pf_flopvals.py`). On lz4 it moves
+the mean error 1.96 → 1.87 and the spots out 5 → 4, with the hand facts and the hands out of order facing a 3bet
+unchanged (both halves gain: 2.08 → 2.01 and 1.81 → 1.71); on lz5 it makes things worse (3.19 → 3.30 at 700
+iterations, 3.25 → 3.37 at 1,500). The gain on lz4, 0.09 points, is about what the iteration count alone moves (1.96 →
+2.02 from 700 to 1,500 iterations), as section 36 found it small.
+**[M]** It stays in the engine, off by default; it is worth switching on in the next rebuild of the grid if one happens
+for another reason, not worth a rebuild by itself.
+
+### 40.9 Recommendation
+
+**lz5 is not shipped and the grid is not rebuilt.** It misses the bar on the published solves by every measure but the
+hand facts (40.4), and its flop values come from solves only in part: the preflop solve's ranges are far from the
+charts' after any call or 3bet, and a quarter of the 3bettor's and the 4bettor's hands (about 9% of all the hands that see
+a heads-up flop) are valued by extrapolation past the library's ranges (40.5). No lz5 files were built, `pfStored.ts`, the
+provenance labels and the worker's on-demand solve are unchanged, and no grade in `FEATURE_MATRIX.md` moves: the four
+preflop rows stay APPROXIMATE (the class-level model with calibrated flop values), now with this measurement in their
+notes.
+
+**What the measurement says.** The library's own solves give the aggressor 1-6 points more of the pot than lz4's
+calibrated values in every pot type (40.3), and a preflop solve on them raises more and calls less than the published
+solves do, most of it through the 3bet pots. It isn't the tree's pot sizes (40.4: on the library's own pots lz5 is still
+0.9 points further), nor one level per pot type (40.6: five fitted shifts leave it at 2.78 held out), nor the move to the
+preflop solve's ranges (40.7: solved at those ranges the values pay the aggressor more still, in all eight spots tried).
+lz4's corrections were fitted to the published solves and lean the other way; the library's postflop and the one the
+published preflop solves imply can't both be right, and only lz4's matches the published solves.
+
+**What would decide it, largest first:**
+
+1. **Which postflop is right.** Solve one library spot (a 3bet pot, `3bp_bb_btn`) in an independent postflop solver at
+   the same ranges, sizes and stacks, and compare each class's pot share. If the library's tree (its bet sizes, its
+   0.15%-of-the-pot stopping rule, the river-blind and dealt trees' abstraction) pays the aggressor too much, that is the
+   fix, for the library as well. If the library is right, the published preflop solves' postflop (their own
+   abstractions) is what lz4's corrections imitate, and the owner chooses which reference the preflop solver should match.
+2. **A class-level game can't carry the values.** The pair fit misses by 0.02-0.12 of the pot per class at the solve's
+   own ranges (40.7), and the misses are largest where a range pays off big pairs. A preflop solve on solved values would
+   need values solved at its own ranges and iterated to a fixed point: on the library's current tree a 3bet spot takes
+   about 25 s a flop at 1.4 GB (over 150 CPU hours a round for the thirteen 6-max 100bb 3bet spots alone, at 1,755
+   flops), and the single-raised spots 2-3 GB, over the 1 GB a process gets while gtosolver's builds run. That is a
+   project of its own, worth starting only after item 1.
+3. **Removal across seats** (40.8) in the next rebuild of lz4's grid, whenever one happens for another reason.
+
+**For the tournament presets (W18).** Nothing to move to: lz5 is not the shipped model, so the presets stay on cal2
+(`pf_icm.FLOP_MODEL_TAG`). If the owner later wants them on solved flop values, the source plugs in as any flop model:
+`pf_icm.game(..., model=pf_flopvals.flop_model(eff, n))`, and in `pf_icm_calib` the `model_at` becomes
+`lambda d: pf_flopvals.flop_model(max(10.0, min(250.0, d)), len(positions))`, with a new `FLOP_MODEL_TAG` whose digest
+covers `engine/pf_flopvals_data.py`. `pf_icm.ICMGame` keys a limped pot as `G.LIMP_KEY` (line 346); it should take
+`getattr(self.model, "limp_key", G.LIMP_KEY)`, as `pf_engine` now does, so a heads-up limp reads the library's limped
+spot. The library has no spot below 40bb (20bb is upstream's factor), where most tournament presets sit.
+
+**On the mini** (`~/projects/poker/lizard/library-build/runs/`): `w16-libvals` (the library's class values, 0.5 MB),
+`w16-eval` (every preflop solve above, `runs*.jsonl`), `w16-resolve` (40.7's ranges and flop solves, 14 MB). About 2
+CPU hours of the mini in all.

@@ -7186,3 +7186,37 @@ Workstream W11 of the second GAP_PLAN run (ACCURACY section 18.13).
   the two launchd plists, `CLAUDE.md` and the docs now names the new place (the installed LaunchAgents and gtosolver's
   `slot.sh` already did). Gates: `test_assemble.py` 57 OK; a dry run of `publish.sh` through the new `slot.sh` staged
   the same 125,799 files, only the summary's source paths changing.
+
+## 2026-12-14 — W16: preflop on solved flop values (lz5) measured, not shipped
+
+- Built lz5: each heads-up flop of the class-level preflop game valued from the flop library's own solves instead of
+  lz4's calibrated model (`engine/pf_flopvals.py`, data `engine/pf_flopvals_data.py` from `scripts/pf/library_values.py`
+  over the 53 heads-up library spots and `build_flopvals.py`). Per spot a pair fit S = equity + a[i] - c[j] that meets
+  every class's solved share; spot choice by seats and table size, depth factors from the spots solved at several
+  depths, lz4's model where no spot exists (three-way flops, ante and straddle games), each terminal's source recorded.
+  Nothing fitted to preflop references. Same cost as lz4 (6-max 10 iterations 1.22 s against 1.30; 64.5 KB of data).
+- `pf_engine.Game(cross=True)`: card removal across seats at class level (section 36.3's second item), off by default.
+- Measured (ACCURACY section 40), every solve on the mini under `heavy`: on the 26 published 6-max 100bb spots lz5 is
+  3.19 points (17 out) against lz4's 1.96 (5 out), 21 hands out of order facing a 3bet against 1; the 3bet pots carry
+  most of it. Transfer to other ranges by the pair fit: 0.028 of the pot per class (leave-one-out over 44 spots) against
+  lz4's 0.045. The preflop solve's ranges are far from the charts' after any call or 3bet (total variation 0.4-0.8), and a
+  quarter of the 3bettor's hands are valued by extrapolation. Five level shifts fitted on top (a diagnostic) leave it at
+  2.78 held out. Removal across seats: lz4 1.96 → 1.87, lz5 worse; not worth a rebuild alone.
+- The transfer measured directly (`scripts/pf/resolve_at_game.py`): eight library spots solved again at the preflop
+  solve's own ranges and at the charts' on the same flops and river-blind tree (1,288 solves; the dealt-river tree needs
+  1.4 GB a process). The pair fit misses by 0.02-0.12 of the pot per class there, and in all eight spots the solve at the
+  game's ranges pays the aggressor more than lz5 and lz4 do: solved values at the solve's own ranges would move it
+  further from the published solves. On the tree at the charts' (the library's) raise sizes lz5 is still 0.9 points
+  further (3.77 against 2.84).
+- Not shipped (the bar is at least as close as lz4 on the published solves): no lz5 files, `pfStored.ts`, provenance
+  and the worker unchanged, no grade moved; the four preflop rows' notes say what was measured. `bundle_engine.py` keeps
+  `pf_flopvals*.py` out of the browser's `solver.zip` while they're unused (44 KB compressed). W18's presets stay on cal2;
+  section 40.9 says how `pf_icm` would take lz5.
+- Gates: `scripts/engine/test_pf_*.py` through `heavy`: charts 23 OK (1 skipped), engine 43, flopvals 9 (new), forced 9,
+  full 5, icm 20, icm_order 1, icm_stored 11, mw_equity 5, norake 4, offpath 4, stored 4; `scripts/pyodide/pyodide.test.mjs`
+  26 pass; typecheck and lint clean; full vitest through `heavy` 268 files, 4,300 tests passed (nothing in `web/` changed).
+  About 2 CPU hours of the mini (`library-build/runs/w16-libvals`, `w16-eval`, `w16-resolve`).
+- Left: which postflop is right, the library's or the one the published solves imply (one 3bet spot solved in an
+  independent postflop solver would say), and the owner's call on which the preflop solver should match; if the
+  library's, values solved at the preflop solve's own ranges and iterated (a project of its own); removal across seats in
+  the next rebuild of lz4's grid.
