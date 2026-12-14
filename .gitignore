@@ -58,3 +58,6 @@ scripts/benchmarks/results/abstraction/
 
 # build_stored.py --jobs: the manifest lock
 engine/pf_icm/.lock
+
+# Real poker-room screenshots for testing screenshot import (may show other players; never commit)
+screenshots/real/

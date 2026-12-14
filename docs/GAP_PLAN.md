@@ -114,3 +114,25 @@ project rules) and fixed before merging.
 | W12 | 3-way library from gtosolver's mw-all; R2 hosting for library overflow | B | merged, deployed and published 2026-11-24 (all 8 3-way spots live, seven on 1,755 flops): gtosolver's four 3-way spots go in on their own tree (two served, two measured worse than the live solve and left to it, ACCURACY 35); R2 code is in, but R2 isn't enabled on the account (owner steps in DEPLOYMENT.md), and today's library fits Pages. No 3-way single-size set from mw-all (it bets 33/75% on the flop); W15 builds one |
 | W14 | Full-tree preflop solver prototype, measured | B, after W12 | merged 2026-11-24 (research only, ACCURACY 36): every hand separately adds nothing over classes; folder card removal is worth 0.15-0.17 mbb/hand a seat, mixed against the published solves. No switch; next step would be solved flop values |
 | W15 | 3-way single-size set | B, after W12 | merged and deployed 2026-11-24 (ACCURACY 38): 6 3-way 6-max 100bb lines, one fixed 33% flop size (tied with 25 and 50% within noise on 24 pairs) and 50% turn and river, three-player CFR to under 0.1% of the pot. Stored answers give up about 0.10% of the pot, priced in the 33/75% game. Being solved: 184 flops, then 552, about 13-16 CPU hours, started 11:23 with an 18:49 deadline (`library-build/runs/ss-mw3/build.log`). Published 2026-11-24 23:30 on 328 flops and checked live in Study (MAX_FILES raised to 126,000; Pages limits bytes, not files). The build stopped at its 18:49 deadline with 914 entries left, resumed at 23:35, and finished at 02:43 on 2026-11-25; the 02:47 publish carries all 552 flops on all six lines. The ante/straddle build (W13) stopped at its 21:30 deadline with 7,651 entries left (about 37 h of 2 workers) and is left capped: 479 flops are solved and live on all 6 spots, and CPU is busy with gtosolver's builds and depths-lz4 |
+
+## Third run (started 2026-12-14)
+
+The owner asked to get the remaining 22 non-WORKING rows working. Owner decisions for this run:
+
+- Up to 3 days of CPU on the Mac mini in all (long jobs go there under `heavy`; this Mac stays interactive).
+- The arena stays private share-link tables only; its ranked ladder stays out of scope and the row keeps that reason.
+- No PLO preflop solver this run.
+- Screenshot import: the owner will add real poker-room screenshots to `screenshots/real/` (gitignored); test against
+  them once they are there.
+- Still owner steps, not part of this run: the Anthropic key for AI explanations (`DEPLOYMENT.md` §7), the Google client
+  for account sync (§6), and enabling R2 (§2).
+
+The lever: 15 of the 22 rows are short of WORKING because preflop is a class-level solve whose flop values come from a
+fitted realization model (`engine/pf_calib.py`), or because preflop falls back to the charts where no stored solve
+answers. ACCURACY 36.3 ranks solved flop values first among the ways to get closer to a full solve.
+
+| # | Workstream | Matrix rows | Main files | Status |
+|---|---|---|---|---|
+| W16 | Preflop on solved flop values (lz5): heads-up flop terminals valued from the flop library's solves, removal across seats, refit, measured against the published solves, stored grid rebuilt on the mini | Preflop, Preflop trainer, Preflop solves, Preflop tree builder (and the preflop half of every row below) | `engine/pf_*` (not `pf_icm*`), `scripts/pf/`, `engine/pf/`, `web/src/solver/pfStored.ts` | started 2026-12-14 |
+| W17 | Grading coverage: preflop graded by EV wherever a solve can be had (solved on demand and kept, not the charts' frequency), EV for moves off the solve's path, Analyze's spot table split by board on every street | EV-loss scoring, Decision grading, Leak finding, Reports | `web/src/grading/`, `web/src/features/analyze/`, `web/src/features/practice/pfGrade.ts` | started 2026-12-14 |
+| W18 | Tournaments on lz5: ICM presets rebuilt, unequal and mystery bounties stored, a bigger final-table set, players left and stacks read from tournament hand histories, Practice's tournament preflop by solve | chipEV, ICM, Satellites, KO/PKO, Mystery bounty, ICM final-table library, Real tournament presets, MTT | `engine/pf_icm*`, `scripts/pf_icm/`, `web/src/features/tournaments/` | after W16 |
