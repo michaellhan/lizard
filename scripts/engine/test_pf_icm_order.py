@@ -9,7 +9,10 @@ edge valued a class just outside it above its neighbours inside: 240 such first-
 (the Early preset's hijack opened QTo and folded QJo). On the calibrated model (engine/pf_model.py) there are none, and
 this holds it there.
 
-About 15 seconds for the 767 spots of 2026-11-22, a few minutes for all 3,595 (through heavy). Run: .venv/bin/python -m unittest scripts/engine/test_pf_icm_order.py
+The spots are read in child processes, a batch each (scripts/pf_icm/check_stored.py in_children): one process reading
+every spot holds each prize model's tables for its life (upstream gto/icm.py's caches), and reading the 767 spots of
+2026-11-22 grew to 1.39 GB (W18, ACCURACY 44.1). About 15 seconds for the 767 spots of 2026-11-22, a few minutes for all
+3,595 (through heavy). Run: .venv/bin/python -m unittest scripts/engine/test_pf_icm_order.py
 """
 import json
 import sys
@@ -19,12 +22,14 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "solver"))
 sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "scripts" / "pf_icm"))
 
 from engine import pf_dominance as D  # noqa: E402
 from engine import pf_icm_stored as ST  # noqa: E402
 from engine import pf_icm_study as IS  # noqa: E402
 from gto.advisor import Advisor  # noqa: E402
 from gto.pf_classes import CLASSES  # noqa: E402
+import check_stored as CS  # noqa: E402
 
 GAP, DEV, WMIN = 0.25, 0.05, 0.05
 EV_BACKED_FIRST_IN = 1        # the count this holds (a model or solver change that adds some must say why)
@@ -66,25 +71,41 @@ def inversions(node) -> list:
     return out
 
 
+def scan(names: list) -> dict:
+    """In this process: {"nodes": first-in nodes read, "backed": [[spot, hero, weaker, stronger]] EV-backed}."""
+    adv = Advisor()
+    man = {e["name"]: e for e in json.loads(Path(ST.MANIFEST).read_text())}
+    backed, nodes = [], 0
+    for name in names:
+        e = man[name]
+        spec, why = IS.spec_of(adv, {**e["request"], "bb": 1.0, "street": "preflop", "board": ""})
+        if spec is None:
+            raise AssertionError(f"{name}: no game: {why}")
+        sv = IS.Solve(spec, Path(ST.DIR, e["key"] + ".bin").read_bytes())
+        order = list(sv.game.positions)
+        for hero, node in first_in(sv, order):
+            nodes += 1
+            backed += [[name, hero, wk, st] for wk, st, ev in inversions(node) if ev]
+    return {"nodes": nodes, "backed": backed}
+
+
 class FirstIn(unittest.TestCase):
     def test_no_ev_backed_inversion_raising_first_in(self):
-        adv = Advisor()
         man = json.loads(Path(ST.MANIFEST).read_text())
         # (every stored spot is one of the sets'; a build under way has some of them, every one once it's done)
         names = {x[0] for x in ST.ALL}
         self.assertEqual([e["name"] for e in man if e["name"] not in names], [])
         backed, nodes = [], 0
-        for e in man:
-            spec, why = IS.spec_of(adv, {**e["request"], "bb": 1.0, "street": "preflop", "board": ""})
-            self.assertIsNotNone(spec, why)
-            sv = IS.Solve(spec, Path(ST.DIR, e["key"] + ".bin").read_bytes())
-            order = list(sv.game.positions)
-            for hero, node in first_in(sv, order):
-                nodes += 1
-                backed += [(e["name"], hero, wk, st) for wk, st, ev in inversions(node) if ev]
+        for b, res in CS.in_children(__file__, [e["name"] for e in man]):
+            self.assertIsNotNone(res, f"the child reading {b} failed")
+            nodes += res["nodes"]
+            backed += res["backed"]
         self.assertGreater(nodes, 400)
         self.assertLessEqual(len(backed), EV_BACKED_FIRST_IN, backed[:5])
 
 
 if __name__ == "__main__":
+    if "--child" in sys.argv:
+        print(json.dumps(scan(json.loads(sys.stdin.read()))))
+        sys.exit(0)
     unittest.main()

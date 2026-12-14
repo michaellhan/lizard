@@ -88,10 +88,11 @@ def check(names: list) -> dict:
     return out
 
 
-def run(names: list, jobs: int = 2) -> dict:
-    """check() over names in child processes, up to `jobs` at once: {name: [problems]}. A child takes BATCH spots, or
-    BIG_BATCH of those whose prize model is 9 players or more (8 or 9 at the table, or other tables' stand-ins), whose
-    finishing-order tables are the big ones (the ten stage presets in one child reached 0.88 GB)."""
+def in_children(script, names: list, jobs: int = 2) -> list:
+    """`script --child` over names in child processes, up to `jobs` at once, each given a batch as JSON on its stdin:
+    [(batch, its stdout's JSON, or None where the child failed)]. A child takes BATCH spots, or BIG_BATCH of those whose
+    prize model is 9 players or more (8 or 9 at the table, or other tables' stand-ins), whose finishing-order tables are
+    the big ones (the ten stage presets in one child reached 0.88 GB). Also scripts/engine/test_pf_icm_order.py's."""
     sys.path.insert(0, str(ROOT / "solver"))
     sys.path.insert(0, str(ROOT))
     from engine import pf_icm_stored as ST
@@ -100,11 +101,11 @@ def run(names: list, jobs: int = 2) -> dict:
     small = [n for n in names if n not in set(big)]
     batches = [big[i:i + BIG_BATCH] for i in range(0, len(big), BIG_BATCH)] + \
         [small[i:i + BATCH] for i in range(0, len(small), BATCH)]
-    out, running = {}, []
+    out, running = [], []
     while batches or running:
         while batches and len(running) < max(1, min(2, jobs)):
             b = batches.pop(0)
-            p = subprocess.Popen([sys.executable, "-B", __file__, "--child"], stdin=subprocess.PIPE,
+            p = subprocess.Popen([sys.executable, "-B", str(script), "--child"], stdin=subprocess.PIPE,
                                  stdout=subprocess.PIPE, text=True)
             p.stdin.write(json.dumps(b))
             p.stdin.close()
@@ -113,10 +114,15 @@ def run(names: list, jobs: int = 2) -> dict:
         res = p.stdout.read()
         p.stdout.close()
         p.wait()
-        if p.returncode:
-            out.update({n: [f"the child checking it failed ({p.returncode})"] for n in b})
-        else:
-            out.update(json.loads(res))
+        out.append((b, None if p.returncode else json.loads(res)))
+    return out
+
+
+def run(names: list, jobs: int = 2) -> dict:
+    """check() over names in child processes (in_children): {name: [problems]}."""
+    out = {}
+    for b, res in in_children(__file__, names, jobs):
+        out.update(res if res is not None else {n: ["the child checking it failed"] for n in b})
     return out
 
 
