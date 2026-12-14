@@ -59,3 +59,9 @@ export async function openScoreNotes(page: Page): Promise<void> {
   const fold = page.locator("details").filter({ has: page.locator(":scope > summary", { hasText: /^(Graded against:|Nothing graded yet)/ }) }).first();
   if (!(await fold.evaluate((d) => (d as HTMLDetailsElement).open))) await fold.locator(":scope > summary").click();
 }
+
+/** Analyze's grade solves no preflop game in this run (its budget "none"): for a test of something else, whose hands'
+ * games no stored solve is of would otherwise be solved in the browser first, minutes a 6-max game (grading/pfDemand.ts). */
+export async function noPreflopSolves(page: Page): Promise<void> {
+  await page.getByLabel("Solve preflop games").selectOption("0");
+}

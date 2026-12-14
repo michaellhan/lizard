@@ -4,7 +4,7 @@
 // the grade with no demand (the stored games and the charts, as before W17); "after" solves each game the hands are
 // played in, once, with no time budget, and says what a browser run of the default 15-minute budget would have solved,
 // by the engine's own estimates scaled to Pyodide (pf_study.estimate_seconds: 0.21 s an iteration there against 0.12
-// natively). Run: node scripts/qa/run.mjs --pf-analyze [--out DIR].
+// natively). Run: node scripts/qa/run.mjs --pf-analyze [--only TEXT] [--out DIR] (--only: the sample files whose name has it).
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { prepare } from "@/features/analyze/analyze";
@@ -37,11 +37,11 @@ export interface PfAnalyzeRow {
 
 const brief = (d: DecisionRecord) => ({ source: d.source, verdict: d.verdict, evLossBb: d.evLossBb, ...(d.pfWhy ? { pfWhy: d.pfWhy } : {}) });
 
-export async function pfAnalyze(o: { out: string; log: (s: string) => void }): Promise<{ rows: PfAnalyzeRow[]; games: PfDemandStatus[]; md: string }> {
+export async function pfAnalyze(o: { out: string; log: (s: string) => void; only?: string }): Promise<{ rows: PfAnalyzeRow[]; games: PfDemandStatus[]; md: string }> {
   // (the browser's "lizard-pf" store, so a solve the advisor's restart dropped is handed back as the page's would be)
   await import("fake-indexeddb/auto");
   mkdirSync(o.out, { recursive: true });
-  const files = sampleTexts();
+  const files = sampleTexts().filter((f) => !o.only || f.name.includes(o.only));
   const prep = await prepare(files, { id: "sample", name: "Sample hands", at: 0 });
   const hands = prep.hands;
   o.log(`[pf-analyze] ${hands.length} sample hands\n`);

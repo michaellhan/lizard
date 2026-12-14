@@ -2,7 +2,7 @@
 // step reaches the next by what's on the page, not by a link typed in. The hands' misses are real in the first chain,
 // where the app grades what's clicked; the second writes them into the browser's store, as the fixtures grade clean.
 import { readFileSync } from "node:fs";
-import { expect, overflow, test, type Page, openGame } from "./fixtures";
+import { expect, noPreflopSolves, overflow, test, type Page, openGame } from "./fixtures";
 
 const hh = (name: string) => readFileSync(new URL(`../../solver/tests/data/hh/${name}`, import.meta.url), "utf8");
 
@@ -64,6 +64,7 @@ test("Phase 6: a session imported, a measured leak opened in Study, drilled, sav
   await page.getByRole("button", { name: "Import pasted hands" }).click();
   await page.getByRole("tab", { name: "Grades & leaks" }).click();
   await page.locator("select").filter({ has: page.locator('option[value="library"]') }).selectOption("library");
+  await noPreflopSolves(page);
   await page.getByRole("button", { name: /^Grade \d/ }).click();
   await expect(page.getByRole("region", { name: "Report" })).toBeVisible({ timeout: 240_000 });
   await expect(page.getByRole("status", { name: "Grading progress" })).toBeHidden({ timeout: 240_000 });

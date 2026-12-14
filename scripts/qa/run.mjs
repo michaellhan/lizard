@@ -26,7 +26,7 @@ const opt = (name, dflt) => {
   return i >= 0 && i + 1 < args.length ? args[i + 1] : dflt;
 };
 if (flag("--help") || flag("-h")) {
-  console.log("usage: node scripts/qa/run.mjs [--quick] [--seed N] [--hands N] [--only TEXT] [--config NAME] [--hand N[,M...]] [--out DIR] [--explore X]\n       node scripts/qa/run.mjs --pf-agree [--only TEXT] [--out DIR]\n       node scripts/qa/run.mjs --pf-analyze [--out DIR]");
+  console.log("usage: node scripts/qa/run.mjs [--quick] [--seed N] [--hands N] [--only TEXT] [--config NAME] [--hand N[,M...]] [--out DIR] [--explore X]\n       node scripts/qa/run.mjs --pf-agree [--only TEXT] [--out DIR]\n       node scripts/qa/run.mjs --pf-analyze [--only TEXT] [--out DIR]");
   process.exit(0);
 }
 
@@ -61,7 +61,7 @@ try {
     const { pfAnalyze } = await jiti.import(resolve(HERE, "pfanalyze.ts"));
     const stamp = new Date().toISOString().replace(/[-:]/g, "").replace("T", "-").slice(0, 15);
     const out = resolve(ROOT, opt("--out", `qa-out/pfanalyze-${stamp}`));
-    const { md } = await pfAnalyze({ out, log: (x) => process.stderr.write(x) });
+    const { md } = await pfAnalyze({ out, log: (x) => process.stderr.write(x), only: opt("--only", "") });
     process.stdout.write(md);
     console.log(`\nWritten to ${out}`);
     process.exit(0);

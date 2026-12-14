@@ -3,7 +3,7 @@
 // through to the published library; everything else stands on the page's own play. Timings go to the test's output as
 // `timing: ...` lines, for the matrix.
 import { readFileSync } from "node:fs";
-import { expect, overflow, test, type Page, type Problems, openGame, openScoreNotes, openStudyTools } from "./fixtures";
+import { expect, noPreflopSolves, overflow, test, type Page, type Problems, openGame, openScoreNotes, openStudyTools } from "./fixtures";
 
 const hh = (name: string) => readFileSync(new URL(`../../solver/tests/data/hh/${name}`, import.meta.url), "utf8");
 
@@ -248,6 +248,7 @@ async function playPassively(page: Page, done: () => Promise<boolean>, moves = 6
 async function gradeAtQuick(page: Page) {
   await page.getByRole("tab", { name: "Grades & leaks" }).click();
   await page.locator("select").filter({ has: page.locator('option[value="triage"]') }).selectOption("triage");
+  await noPreflopSolves(page);
   await page.getByRole("button", { name: /^Grade \d/ }).click();
   await expect(page.getByRole("status", { name: "Grading progress" }).or(page.getByRole("button", { name: "Forget the grades" }))).toBeVisible({ timeout: 60_000 });
   await expect(page.getByRole("button", { name: "Forget the grades" })).toBeVisible({ timeout: 240_000 });
