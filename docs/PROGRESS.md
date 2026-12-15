@@ -7630,3 +7630,44 @@ payouts. The Tournaments page now lists 17, each opening in Study or Practice wi
   Checked at 1440 and 375 px wide. No native date field is left.
 - **Left.** A touch on a dropdown still opens the phone's own picker (`SelectMenu.tsx`): changing that needs a check on a
   real iPhone, where a half-prevented tap would open both.
+
+## 2026-12-15 — W24: site hands at unequal stacks share games
+
+- **What.** Half of a 6-max import's preflop decisions each needed a game of their own, because some seat's stack was over
+  15% from any one depth (W19). Two changes in `web/src/features/analyze/grading.ts` (`pfDepthAt`) and
+  `web/src/grading/pfTable.ts`, with the measurements in ACCURACY 50:
+  - **The seats still to act may be further off:** 40% of the depth to 2.5 times it, where you and the seats in the pot are
+    within 15%. At 40bb and up, with no ante or straddle. The note names each seat read at a stack it doesn't have.
+  - **The seats that folded first are left out** at 6 players or fewer: a hand folded to the cutoff is the 4-max game of the
+    seats left. The note says so. At the hand's own stacks, only where three or four seats are left.
+- **Coverage**, the three generated sets on the built site in a browser, default 15 minutes, before and now: 6-max 146 → 247
+  of 310 decisions by EV (80%), 9-max 62 → 111 of 125 (89%), heads-up 85 of 85 both. Decisions that still need a game at
+  their own stacks: 150 → 31 and 71 → 18.
+- **Error.** `scripts/pf/own_stacks.py`, the rule picked on 26 tables and checked on 64 others, against each hand's own game:
+  the loosened read is two grades or more apart on 0.16% of decisions with a false Mistake on 0.07% (the old rule 0.11% and
+  0.05%); 9-max 0.28% and 0.12%. Own stacks with seats left out, 0.06% and 0.02%.
+- **Left out, as it missed the bar on the 64 tables:** a short stack (under 40bb) facing deeper ones (1.25% two apart, 0.48%
+  false Mistakes; it had passed on the 26), and own-stack games with five seats left at tables with short stacks (0.33%
+  false Mistakes). At 7 to 9 players leaving seats out missed on both sets. Those hands keep their own game.
+- **Old grades:** a chart grade kept because the stacks were too far is asked again once, in any run.
+- **The 2 of W19's 66 solved decisions not graded by EV:** lines the solve rarely plays, whose EVs are rough. The grade's
+  reason said so already.
+- **Found, not fixed: a false Blunder at tables with a stack under 35bb.** Games solved at a hand's own stacks can settle
+  where one seat never 3bets, not even aces; then a good 3bet (ace-king, queens) is graded a Mistake or worse. 3 of 18
+  such 6-max tables have it, and 3 of 18 with five seats left, and more iterations don't cure the one tried. It dates from W17. The
+  check for untrained moves misses it, as it asks that the strongest hand lose 0.5bb against folding.
+- **Fixed on the way:** a game that ran the browser out of memory left Python's error in the grade's reason and was never
+  asked again; now it's said in words, and the next run tries it.
+- **Tests that leaned on a 62.4bb small blind** needing its own game (it's read at 100bb now) use 32.4bb: `qa.e2e.ts` 10e,
+  `chains.e2e.ts` Phase 6, `AnalyzePage.test.tsx`, `GradePanel.pfSolve.test.tsx`.
+- **Grades.** The four rows stay PARTIAL; their notes say what's true now. None is proposed higher: the EVs are still the
+  class-level model's, and the false Blunder above is open.
+- **Compute.** Modal: about $2 (the 64 tables 27 core hours, the 26 about 3). The mini: about an hour and a half of browser
+  runs and the 2-of-66 check.
+- **Gates.** Typecheck, lint and `scripts/qa` typecheck clean. Full Vitest 4,702 passed, 26 skipped, before the memory words
+  were added; after them, Analyze's, grading's and Practice's: 2,231 passed, 15 skipped. Production build, first script
+  351,023 of 358,400 bytes. The Analyze and import e2e (headless, muted, port 4189): `qa.e2e.ts` 9, 10 to 10g, 7h and
+  `chains.e2e.ts` Phase 6, 10 passed; Phase 6, 10, 10e and 10g again on the last build. The rest of the e2e wasn't run.
+  No Python the app ships changed.
+- **Left:** the false Blunder above; 3 to 5 and 7 to 8 players, antes and straddles at unequal stacks aren't measured; a
+  real session's stacks.

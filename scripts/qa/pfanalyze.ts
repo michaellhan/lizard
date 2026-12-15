@@ -149,7 +149,7 @@ export function solvedWithin(games: readonly PfDemandStatus[], budgetS: number):
 /** A refusal with its numbers and seats out, so alike ones count together. */
 const likeWhy = (w: string) =>
   w
-    .replace(/^The stacks are too far .*?the grade takes\./, "The stacks are too far from the stored games'.")
+    .replace(/^The stacks are too far .*?(?:may be|under \d+bb|times it|% of it)\./, "The stacks are too far from the stored games'.")
     .replace(/^The line has left .*?read within\./, "A raise on the line is past 10% off.")
     .replace(/^The solve has no such move here.*?read within\./, "Your raise is past 10% off.")
     .replace(/\b(UTG\d?|LJ|HJ|CO|BTN|SB|BB)\b/g, "X")

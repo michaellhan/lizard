@@ -53,7 +53,7 @@ function pfSolvesWords(games: Iterable<PfDemandStatus>, unreached: number): stri
   const named = (xs: string[]) => (xs.length > 2 ? `${xs.length} games` : xs.join("; "));
   const parts = [
     solved.length ? `solved ${named(solved)} in this browser` : "",
-    late ? `${late} ${late === 1 ? "game" : "games"} left for a run with more time` : "",
+    late ? `${late} ${late === 1 ? "game" : "games"} left for another run` : "",
     other.length ? `couldn't solve ${named(other)}` : "",
   ].filter(Boolean);
   return parts.length ? ` Preflop: ${parts.join(", ")}.` : null;

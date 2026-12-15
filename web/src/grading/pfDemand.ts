@@ -39,7 +39,7 @@ export interface PfDemandStatus {
   /** 0..1, as Study's bar reads it (pfFraction) */
   fraction: number;
   why?: string;
-  /** stopped or not started for the time budget alone: a run with more budget can solve it */
+  /** stopped or not started for the time budget alone, or out of memory part way: another run can solve it */
   later?: true;
 }
 
@@ -62,6 +62,11 @@ export interface PfDemandOptions {
 export type PfDemandRead = SolveResult | { unsolved: string; later?: true };
 
 const pct = (x: number) => `${Math.round(x * 100)}%`;
+
+/** How a chunk that broke leaves its game: Python's words for it, or, where the worker ran out of memory, plain ones, and
+ * open to a later run, as the games solved before it hold some of that memory. */
+const broke = (why: string): Pick<PfDemandStatus, "state" | "why" | "later"> =>
+  /MemoryError/.test(why) ? { state: "failed", why: "the solver ran out of the memory a browser tab can give it", later: true } : { state: "failed", why };
 
 /** Why a status grades nothing, in words. */
 export function pfDemandWhy(s: PfDemandStatus, budgetS?: number): string {
@@ -194,7 +199,7 @@ export class PfDemand {
           stops++;
           continue;
         }
-        return this.emit({ ...s, state: "failed", why: e instanceof Error ? e.message : String(e) });
+        return this.emit({ ...s, ...broke(e instanceof Error ? e.message : String(e)) });
       } finally {
         this.usedS += (this.now() - c0) / 1000;
         s.secs = (this.now() - t0) / 1000;
@@ -207,7 +212,7 @@ export class PfDemand {
       const p = r.data.study === "pf_progress" ? pfStatusOf(r.data) : null;
       if (!p) {
         const why = typeof r.data.reason === "string" ? r.data.reason : typeof r.data.error === "string" ? r.data.error : "the solve gave no progress";
-        return this.emit({ ...s, state: "failed", why });
+        return this.emit({ ...s, ...broke(why) });
       }
       Object.assign(s, { it: p.iterations, mbb: p.mbb ?? null, target: p.target_mbb, max: p.max_iterations });
       s.fraction = pfFraction({ done: p.done, mbb: s.mbb, target: s.target, it: s.it, max: s.max });

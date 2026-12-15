@@ -2170,7 +2170,7 @@ largest two-class shares and p95 gaps in the table. The 15-20% bucket is small (
 for 20% clearly enough to widen the tolerance; 15% stays. The over-30% bucket agrees well again. Those decisions come from the tables with one short seat (UTG 40, BB 60) while that seat
 is still in, and from the most uneven table (70/130/100/80/120/100). Many are likely opens with the far-off seat yet
 to act, which it barely changes. The script doesn't break this down, so that is a guess. A rule that weighed only the seats that can still change the decision might admit them.
-That isn't built.
+(Since 2026-12-15 one does, at 40bb and up: section 50.)
 
 Two more things the tables show:
 - With UTG at 200bb and the rest at 100bb, every decision falls in the 0-5% bucket, since UTG plays 100bb effective.
@@ -6002,7 +6002,7 @@ engine's estimates):
   game answers, 79 are at one stack or near it, off the stored games for a raise size or a limp: the plan puts them in
   18 games, and the 15 minutes solved seven of them, for 65 decisions. The other 150 are for a stack more than 15% from
   any one depth: each is a game of its own, a minute or two for one decision (the run solved one). Of those 66, 64 came
-  out graded by EV; the run didn't record why the other two didn't. (One more has no trained answer.) At 9-max it's 30
+  out graded by EV; the other two are lines the solve rarely plays, which their grades say (50.6). (One more has no trained answer.) At 9-max it's 30
   decisions in 14 games, and 71 in 71. Solved natively with no limit, 12 of the 14 take it to 49 of 125 in 598 s
   (0.80-1.45 mbb/hand a seat by the solver's count); the other two have limpers and need more memory than a browser tab
   can hold (46.6), and are refused so.
@@ -6056,9 +6056,8 @@ marked so a run doesn't ask again (`pfSolve` "sized"):
   real habits aren't in the game.
 - **Games with limpers** are measured for convergence only. What a limp does to the class-level model's flop values
   isn't checked against any reference (nor is it for Study's limp trees).
-- **Unequal stacks, not raise sizes, are now what costs coverage** (46.4): each such hand is its own game. Stacks put on
-  a grid, or the stacks of the seats that folded left out, would let hands share games as sizes now do. That needs its
-  own measurement, as 41.5 and 46.3 are for sizes.
+- **Unequal stacks, not raise sizes, were what cost coverage** after this (46.4): each such hand was its own game.
+  Section 50 is what came of it.
 - **The model is the class-level one** at any size: these are its EVs, not a full solve's.
 
 ## 48. Real final tables (W23): what's in, what was left out, and the engine's blinds and antes against the ones posted (2026-12-15)
@@ -6213,3 +6212,146 @@ root reaches: 0.92383 heads-up, 0.67292 at 6-max). So each figure is that share 
 - **Unchanged:** every stored strategy, every EV and frequency, and every grade. An EV at a decision is already divided by
   the deals it counts. Comparisons between models at one number of players keep their order.
 - An answer saved before this date keeps the figure it was saved with.
+
+## 50. Preflop grades at unequal stacks: the seats still to act, and the seats that folded first (W24, 2026-12-15)
+
+After W19 half of a 6-max import's preflop decisions still each asked for a game of their own, because some seat's stack
+was more than 15% from any one depth (46.4). A stack counts for less when its seat hasn't played yet, and for almost
+nothing once it has folded. This section measures both and says what's shipped.
+
+### 50.1 What a decision is read at now
+
+In order (`web/src/features/analyze/grading.ts` `pfDepthAt`, `web/src/grading/pfTable.ts`), each stack taken as no deeper
+than the deepest other still in:
+
+1. **Every seat still in within 15% of one depth:** the stored game at that depth, as before (18.12).
+2. **Else, with no ante and no straddle, at 40bb or more:** the depth nearest what you can play for, which is your stack or,
+   if less, the deepest of the seats that put chips in by choice (first in, the deepest of the seats still to act).
+   - You, and each of those seats as far as it can play with you, are within 15% of it, and none of them has over twice it.
+   - Every seat still to act has 40% of it to 2.5 times it.
+3. **Else the hand's own game,** solved in this browser at its own stacks.
+
+With raises off the charts' sizes, 1 and 2 are solved in this browser at that depth and those sizes (section 46).
+
+**The seats that folded first are left out.** At 6 players or fewer, with no ante or straddle, a hand folded to the cutoff
+is the 4-max game of the four seats left: same blinds, positions and sizes, and a tree about a tenth of the size. Three
+seats are kept at least. A game solved at the hand's own stacks does this only where four seats or fewer are left (50.4).
+
+**What the grade says.** A grade read by rule 2 names each seat read at a stack it doesn't have: "read against the stored
+100bb game, the nearest your stacks: you have 100bb effective, and the SB (62.4bb, still to act) is read there as if at
+100bb". One with seats left out adds "read at the 3-handed game left after the UTG, the HJ and the CO folded first,
+without the little their folds say of the cards left". Neither is called a solve of the hand's own stacks. A chart grade
+kept from before because "the stacks are too far" is asked again once.
+
+### 50.2 How it was measured [M]
+
+`scripts/pf/own_stacks.py`. Tables are drawn as 46.4's sets draw stacks (40% at 100bb, the rest 35 to 230bb), and some with
+one or two seats at 8 to 35bb besides. Each is solved at its own stacks as the browser solves it (1.5 mbb/hand a seat by
+the solver's count). 6,000 hands a table are played on that game, the other seats by the charts, the hero in half of them
+by the charts and in half every option evenly. Each decision is graded on that game and on the one it would be read at.
+
+| Tables | Site-like 6-max | 6-max with short stacks | Site-like 9-max | Decisions | Used for |
+|---|---:|---:|---:|---:|---|
+| Choose (seed 20261216) | 16 | 6 | 4 | 156,089 | picking the rule |
+| Confirm (seed 20261217) | 36 | 12 | 16 | 384,167 | checking it |
+
+Rules 1 to 3 and their limits were fixed on the first set before the second was opened. On the second, two parts missed
+the bar and were taken out (50.4); nothing was loosened or tuned on it. **The bar:** two grades or more apart on at most 1%
+of decisions, and a false Mistake (Mistake or worse where the hand's own game says Correct or better) on about 0.25% at
+most, on each kind of table.
+
+### 50.3 What's shipped [M]
+
+Choose set / confirm set, as the page reads them:
+
+| Read | Tables | Decisions | Same verdict | Two grades or more apart | False Mistake | Mean \|loss difference\| (% of pot) |
+|---|---|---:|---:|---:|---:|---:|
+| 1. Every seat near one depth | all | 49,312 / 132,116 | 96.6 / 96.7 | 0.08 / 0.11 | 0.03 / 0.05 | 0.42 / 0.42 |
+| | site-like 6-max | 40,118 / 100,491 | 97.0 / 97.2 | 0.05 / 0.07 | 0.02 / 0.03 | 0.40 / 0.38 |
+| | 6-max with short stacks | 6,044 / 14,928 | 94.6 / 94.7 | 0.15 / 0.18 | 0.03 / 0.11 | 0.45 / 0.52 |
+| | site-like 9-max | 3,150 / 16,697 | 95.6 / 95.4 | 0.35 / 0.26 | 0.25 / 0.12 | 0.69 / 0.51 |
+| **2. Seats still to act at other stacks** | all | 60,017 / 170,762 | 97.1 / 96.9 | **0.15 / 0.16** | **0.04 / 0.07** | 0.41 / 0.51 |
+| | site-like 6-max | 42,074 / 101,273 | 97.5 / 97.3 | 0.10 / 0.10 | 0.03 / 0.04 | 0.34 / 0.37 |
+| | 6-max with short stacks | 4,080 / 9,976 | 96.0 / 97.5 | 0.05 / 0.09 | 0.05 / 0.06 | 0.44 / 0.44 |
+| | site-like 9-max | 13,863 / 59,513 | 96.1 / 96.1 | 0.35 / 0.28 | 0.08 / 0.12 | 0.61 / 0.74 |
+| | first in | 38,466 / 107,720 | 98.1 / 97.9 | 0.06 / 0.03 | 0.00 / 0.00 | 0.21 / 0.23 |
+| | facing a raise or a limp | 21,551 / 63,042 | 95.2 / 95.2 | 0.31 / 0.39 | 0.13 / 0.18 | 0.77 / 0.97 |
+| **3. Own stacks, three or four seats left** | all | 12,997 / 20,111 | 98.5 / 98.0 | **0.05 / 0.06** | **0.04 / 0.02** | 0.25 / 0.32 |
+| | site-like 6-max | 4,925 / 4,885 | 98.5 / 98.3 | 0.06 / 0.02 | 0.06 / 0.02 | 0.35 / 0.49 |
+| | 6-max with short stacks | 8,072 / 15,226 | 98.5 / 97.9 | 0.04 / 0.07 | 0.02 / 0.02 | 0.19 / 0.26 |
+
+- **Rule 2 reads about as closely as rule 1 does,** and within 46.3's grid (0.15 to 0.24% two grades apart at 6-max). Of the
+  confirm tables with over 200 decisions of it, the worst has 0.43% two grades apart; the worst four are 9-max.
+- **Most of what's left is the solves themselves.** On the confirm set each hand's own game was also run on to 5,000
+  iterations. Against that, rule 2 is two grades off on 0.09% and the hand's own game as the browser stops it on 0.10%. So
+  a nearer read would gain little. (Both run on from one start, so a fault they share doesn't show.)
+- The games read couldn't grade 0.4 to 1.8% of these decisions: under rule 1 mostly a raise or an all-in over 10% off the
+  game's, under rule 2 mostly a move the solve never learned. Those get the charts or a game at their own sizes, as before.
+
+### 50.4 What was tried and left out [M]
+
+| Tried | Decisions | Same verdict | Two grades or more apart | False Mistake | Why it's out |
+|---|---:|---:|---:|---:|---|
+| **You short (under 40bb), others deeper**, 6-max with short stacks | 3,101 / 8,408 | 95.6 / 90.7 | 0.29 / **1.25** | 0.06 / **0.48** | passed on 6 tables, missed on 12 |
+| ... facing a raise or a limp | 1,275 / 4,199 | 94.3 / 90.5 | 0.55 / 0.83 | 0.08 / **0.55** | |
+| ... first in | 1,826 / 4,209 | 96.5 / 90.9 | 0.11 / **1.66** | 0.05 / **0.40** | |
+| **Own stacks, five seats left**, 6-max with short stacks | 9,464 / 19,115 | 96.8 / 96.4 | 0.10 / 0.41 | 0.03 / **0.33** | false Mistakes, below |
+| ... site-like 6-max | 25,418 / 57,272 | 97.7 / 97.7 | 0.06 / 0.05 | 0.02 / 0.02 | passes; splitting it off now would be choosing on the confirm set |
+| **9-max, the seats that folded first left out**, own stacks, three to eight seats left | 17,867 / 71,779 | 87.6-95.0 / 88.0-94.6 | 0.60-**1.57** / 0.87-**1.72** | 0.16-**0.67** / 0.15-**0.51** | misses on both sets |
+| ... at the stored depth, rule 2 | 10,127 / 45,012 | 93.2 / 93.2 | 0.86 / 0.94 | 0.29 / 0.34 | |
+
+- **A short stack facing deeper ones keeps its own game.** This is the line a small local test had at 2.0%. Six tables made
+  it look fine and twelve didn't, so it isn't read at a stored depth. Nor is anyone else where the pot can be played for
+  under 40bb only, unless every seat is within 15%.
+- **Five seats left, short and deep stacks together.** In 3 of the 18 short-stack tables' 5-max games (all on the confirm
+  set) one seat never 3bets after an open, not even with aces; on one, aces make 2.9bb by the 3bet and 5.9bb by the call.
+  Ace-king's 3bet is a Blunder there and Best in the hand's own 6-max game. Running one of them on from 200 to 2,000
+  iterations didn't bring the 3bet back. So with one fold out the whole 6-max game is solved.
+- **Some games at a hand's own stacks have that fault too, and had it before this section.** In 3 of the 18 short-stack
+  tables' own 6-max games the seat after a UTG open never 3bets, and gets a Mistake or worse for it with queens, kings,
+  aces or ace-king suited. None of the 52 site-like 6-max tables showed it, nor any stored game read here. The check for
+  untrained moves (18.9) misses it, since it asks that the strongest hand lose 0.5bb against folding, and aces still win a
+  little. It isn't fixed here. Until it is, a good 3bet at a table with a stack under 35bb can be graded a Blunder.
+- **7 to 9 players** keep every seat, folded or not.
+- Tried on the choose set alone, never opened on the other: seats still to act under 40% of the depth (30 to 40%: 0.94% two
+  apart facing a raise, 1.25% at 9-max; 20 to 30%: 2.36%), over 2.5 times it (0.52% first in, 0.28% false Mistakes), and
+  a seat in the pot at 2 to 2.5 times it (0.75%, 0.34%).
+
+### 50.5 Coverage [M]
+
+46.4's three generated sets, imported on the built site in headless Chromium on the Mac mini
+(`scripts/qa/pf_import_browser.mjs`), at the default 15 minutes: main before this change, then with it, one after the other.
+
+| Hands | Preflop decisions | By EV before | By EV now | Decisions that need a game of their own stacks, before → now | Games solved | Read with a seat as if at the depth | Seats that folded first left out | Run time |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| 6-max (300 hands) | 310 | 146 (47%) | **247 (80%)** | 150 → 31 | 9 of 168 → 39 of 86 | 101 | 83 | 914 → 939 s |
+| 9-max (120) | 125 | 62 (50%) | **111 (89%)** | 71 → 18 | 25 of 85 → 27 of 38 | 51 | 0 | 883 → 871 s |
+| Heads-up (80) | 85 | 85 (100%) | **85 (100%)** | 0 → 0 | 11 of 11 → 11 of 11 | 0 | 0 | 20 → 18 s |
+
+- **Most of a 6-max or 9-max import is graded by EV in one default run now.** The decisions that need a game of their own
+  are counted with the page's own rule on the same hands.
+- The mini was running other jobs, more of them during the 6-max runs, so the counts move with its load. 46.4's 47 of 125
+  at 9-max was its 15 minutes by estimated times; the browser here got further in its own.
+- **What still waits** is mostly games for one decision each, at the hand's own stacks or sizes. The next run goes on with
+  them.
+- **Two 9-max games ran out of the browser's memory** after a dozen others, which left Python's own error in the grade's
+  reason and kept later runs from trying them again. The reason is in words now and the next run asks again
+  (`grading/pfDemand.ts`); whether a fresh tab has room for them wasn't tried.
+
+### 50.6 The two of 46.4's 66 that weren't graded by EV
+
+Asked again natively (`library-build/runs/w24-stacks`): 64 of the 66 by EV again, and the same two not. In one the hijack
+calls a 3bb UTG open and then another call comes behind; the other faces the hijack's raise to 14.58bb. Both are lines the
+solve rarely plays, whose EVs it calls rough, and a rough EV isn't graded against. The grade already says so in its reason
+("This is a line the solve rarely plays, so its EVs here are rough"), so nothing was added.
+
+### 50.7 Not established
+
+- **The stacks are generated**, as 46.4's are: the shares of short and deep seats are assumptions, and a real import's
+  error and coverage will differ with them. Only 18 tables had stacks under 35bb.
+- **3 to 5 and 7 to 8 players** weren't measured. They're taken to behave as 6-max and 9-max do.
+- **Antes and straddles** weren't measured either, so those hands keep rule 1 alone and every seat.
+- **The truth is one class-level solve** a table. Where two solves settle on different answers, the one at the
+  hand's own stacks is taken as right, the 3 short-stack tables with the 3bet fault (50.4) included.
+- **These errors add to the others**: a raise read within 10% of the solve's size (41.5), a shared game's sizes (46.3), the
+  class-level model itself.
