@@ -60,7 +60,7 @@ class Node:
     player: int = -1
     names: List[str] = field(default_factory=list)
     kids: List["Node"] = field(default_factory=list)
-    inv: Tuple[float, float] = (0.0, 0.0)     # chips in, the antes included (terminals)
+    inv: Tuple[float, float] = (0.0, 0.0)     # chips in, the antes included
     folder: int = -1
     raises: int = 0
     aggr: int = -1                            # the last raiser
@@ -75,7 +75,7 @@ def tree(spec: Spec) -> Node:
     def facing(key, me, bets, ladder, raises):
         """`me` faces a raise: fold, call, or the ladder's next size."""
         o, to = 1 - me, max(bets)
-        nd = Node(key, "dec", me, raises=raises, aggr=o)
+        nd = Node(key, "dec", me, inv=(bets[0] + A, bets[1] + A), raises=raises, aggr=o)
         nd.names, nd.kids = ["fold", "call"], [
             Node(key + "-f", "fold", inv=(bets[0] + A, bets[1] + A), folder=me, raises=raises, aggr=o),
             show(key + "-c", to, raises, o)]
@@ -84,10 +84,10 @@ def tree(spec: Spec) -> Node:
             nd.kids.append(facing(f"{key}-r{ladder[0]:g}", o, _put(bets, me, ladder[0]), ladder[1:], raises + 1))
         return nd
 
-    root = Node("", "dec", SB)
+    root = Node("", "dec", SB, inv=(0.5 + A, 1.0 + A))
     root.names, root.kids = ["fold"], [Node("f", "fold", inv=(0.5 + A, 1.0 + A), folder=SB)]
     if spec.limp:
-        check = Node("c", "dec", BB)
+        check = Node("c", "dec", BB, inv=(1.0 + A, 1.0 + A))
         check.names = ["call", "raise"]
         check.kids = [show("c-c", 1.0, 0, -1),
                       facing(f"c-r{spec.limp[0]:g}", SB, (1.0, spec.limp[0]), spec.limp[1:], 1)]
@@ -280,31 +280,6 @@ class Game:
         avg = np.where(tot > 1e-15, ssum / np.maximum(tot, 1e-15), strat())
         return {n.key: avg[ix[n.key], :len(n.names)].copy() for n in D}
 
-
-    def near(self, pairs, center: Profile, lam: float, iters: int = 1500, floor: float = 1e-4) -> Profile:
-        """The equilibrium of the same game when leaving `center` costs: each hand at each decision plays an action in
-        proportion to center's chance of it times exp(its EV / lam), EVs in bb a hand that gets there. A hand whose
-        actions differ by much more than `lam` moves all the way, one that is all but indifferent stays about where it
-        was. (Magnetic mirror descent, whose steps this takes until they stop.)"""
-        mag = {k: np.log(np.maximum(x, floor)) for k, x in center.items()}
-        logs = {k: x.copy() for k, x in mag.items()}
-        M = self._matrices(pairs)
-        eta = 0.5 / max(lam, 1e-9) / 4
-        prof = {k: _soft(x) for k, x in logs.items()}
-        with np.errstate(all="ignore"):
-            for t in range(iters):
-                q = self._action_values(prof, M)
-                far = 0.0
-                for k in logs:
-                    new = (logs[k] + eta * lam * mag[k] + eta * q[k]) / (1 + eta * lam)
-                    new -= new.max(0)
-                    y = _soft(new)
-                    far = max(far, float(np.abs(y - prof[k]).max()))
-                    logs[k], prof[k] = new, y
-                if far < 1e-5:
-                    break
-        return prof
-
     def _matrices(self, pairs):
         """Per terminal and player, the matrix that turns the opponent's reach into the player's values."""
         M = {}
@@ -319,29 +294,6 @@ class Game:
                     S = self.eq * (1 - self.raked(nd.inv) / pot) if nd.kind == "allin" else pairs[nd.key][p]
                     M[nd.key, p] = DEAL * (pot * S - nd.inv[p])
         return M
-
-    def _action_values(self, prof: Profile, M) -> Profile:
-        """Each decision's (actions, K) EVs, bb a hand that gets there, both players playing `prof`."""
-        out = {}
-
-        def rec(nd, r0, r1):
-            """(player 0's, player 1's) counterfactual values."""
-            if nd.kind != "dec":
-                return M[nd.key, 0] @ r1, M[nd.key, 1] @ r0
-            s, p = prof[nd.key], nd.player
-            kids = [rec(k, r0 * s[a] if p == 0 else r0, r1 * s[a] if p == 1 else r1) for a, k in enumerate(nd.kids)]
-            q = np.array([k[p] for k in kids])
-            mass = DEAL @ (r1 if p == 0 else r0)
-            out[nd.key] = q / np.maximum(mass, 1e-12)
-            mine, other = (s * q).sum(0), sum(k[1 - p] for k in kids)
-            return (mine, other) if p == 0 else (other, mine)
-        rec(self.root, np.ones(K), np.ones(K))
-        return out
-
-
-def _soft(x: np.ndarray) -> np.ndarray:
-    y = np.exp(x - x.max(0))
-    return y / y.sum(0)
 
 
 # ---------------------------------------------------------------------------------------------- the local model

@@ -42,19 +42,6 @@ def ranges(seed):
     return np.stack([np.clip(rng.uniform(-0.5, 1.2, K), 0, 1), np.clip(rng.uniform(-0.5, 1.2, K), 0, 1)])
 
 
-def lz4_pairs(spec, g, e):
-    """The engine's own flop shares as this game's pair shares."""
-    by_inv = {tuple(np.round(n.inv, 6)): n.key for n in g.flops}
-    m, out = e._model(100.0), {}
-    for nd in e.nodes_all:
-        if nd.kind == "show" and not nd.allin:
-            a = 0 if nd.n_raises == 0 else nd.aggressor
-            key = getattr(m, "limp_key", (1, True)) if nd.n_raises == 0 else (min(nd.n_raises, 3), a == 0)
-            S = m.share(tuple(key) + (e.positions[a], e.positions[1 - a]))
-            out[by_inv[tuple(np.round(nd.inv, 6))]] = (S, 1 - S.T) if a == 0 else (1 - S.T, S)
-    return out
-
-
 class PreflopGame(unittest.TestCase):
     def test_class_sums_are_combo_sums(self):
         r = ranges(1)[1]
@@ -74,7 +61,7 @@ class PreflopGame(unittest.TestCase):
         spec = H.SPECS["lizard"]
         prof, e = F.lz4_profile(spec, 800)                                # (asserts the trees agree, chips and names)
         g = H.Game(spec)
-        pairs = lz4_pairs(spec, g, e)
+        pairs = F.lz4_pairs(g, e)
         self.assertEqual(len(pairs), 7)
         self.assertLess(sum(g.gains(prof, pairs=pairs)), 0.003)           # the engine's solution is this game's too
         mine = g.solve(pairs, 1000)
@@ -161,12 +148,8 @@ def street_solver(job):
     half = job["pot"] / 2
     g = H.Game(TOY, street("", half, half + job["stack"]))
     r = job["reach"]
-    save = H.DEAL
     out = {}
-    try:                                        # the ranges as the deal: each player's value against the other's range
-        prof = _solve_at(g, r, job["iters"])
-    finally:
-        H.DEAL = save
+    prof = _solve_at(g, r, job["iters"])
     for k, br in (("avg", False), ("br", True)):
         x = np.zeros((2, 1326), np.float32)
         for p in (0, 1):
@@ -237,6 +220,40 @@ class Loop(unittest.TestCase):
             self.assertEqual(len(again), 18)
             self.assertAlmostEqual(again[-1]["value"][0], hist[-1]["value"][0], places=9)
             self.assertEqual(again[-1]["freq"], hist[-1]["freq"])
+
+    def test_tree_gap_and_halves(self):
+        def solver(job):                                                  # a tree that pays the small blind 1% more
+            x = street_solver(dict(job, iters=30))
+            if job["tree"] == "other":
+                x["avg"] = x["avg"] + np.array([[0.01], [-0.01]], np.float32)
+            return dict(x, info=np.zeros(5))
+        with tempfile.TemporaryDirectory() as d:
+            r = F.Run(d, solver=solver, feat=self.feat, spec="toy", plan="3x30*2", tree="toy", features="")
+            F.iterate(r, None, "equity", 0.5, log=lambda s: None)
+            rnd = F.load_round(d)
+            g = F.tree_gap(r, None, rnd, "toy", "other", self.feat.flops, 30, folds=3)
+            for o in g["pots"].values():
+                self.assertAlmostEqual(o["SB"][0], 0.01, places=6)
+                self.assertAlmostEqual(o["BB"][0], -0.01, places=6)
+                self.assertLess(o["SB"][1], 1e-6)
+            reach = r.game.reaches(rnd["prof"])
+            flop = sum(0.01 * sum(n.inv) * float((H.PRIOR * reach[n.key][0]) @ H.DEAL @ reach[n.key][1])
+                       for n in r.game.flops)
+            self.assertAlmostEqual(g["value_shift"][0], flop, places=5)
+            self.assertAlmostEqual(g["value_shift"][1], -flop, places=5)
+            h = F.halves(r.game, rnd, 300)
+            self.assertEqual(set(h["distance"]), {n.key for n in r.game.decs})
+            self.assertTrue(all(x >= -0.01 for c in h["cross"] for x in c))
+
+    def test_compare_of_lz4_with_itself(self):
+        g = H.Game(H.SPECS["lizard"])
+        lz, e = F.lz4_profile(g.spec)
+        pairs, reach = F.lz4_pairs(g, e), g.reaches(lz)
+        avg = {k: np.stack([H.at_ranges(pairs[k][p], reach[k][1 - p]) for p in (0, 1)]) for k in pairs}
+        st = dict(gain=[0, 0], held=[0, 0], held_se=[0, 0], gain_post=[0, 0], flops=1, value=[0, 0])
+        c = F.compare_lz4(g, dict(prof=lz, avg=avg, stats=st), dict(stats=st))
+        for x in (*c["against"], c["distance"], c["ev_loss_error_bb"], c["over_noise"]):
+            self.assertAlmostEqual(x, 0.0, places=6)
 
     def test_plan(self):
         self.assertEqual(F.plan("192x100,32/6x80*2"), [(192, 1, 100), (32, 6, 80), (32, 6, 80)])

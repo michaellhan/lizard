@@ -47,6 +47,7 @@ import hu_game as H  # noqa: E402
 from gto.pf_classes import CLASS_OF  # noqa: E402
 
 K = H.K
+PRIOR_W = H.N_IN.astype(float)
 TRACE = 1e-5                      # the least weight of a class in a flop solve, against the range's heaviest class
 # iterations by pot, times --iters: the deeper the stacks against the pot, the slower a solve settles
 ITER_SCALE = {0: 1.5, 1: 1.0, 2: 0.8, 3: 0.6}
@@ -294,6 +295,19 @@ def lz4_profile(spec: H.Spec, iters: int = 1500):
     return out, g
 
 
+def lz4_pairs(game: H.Game, e) -> dict:
+    """lz4's flop shares by class pair, {flop key: (S0, S1)}, read off the engine's game `e` (lz4_profile's)."""
+    by_inv = {tuple(np.round(n.inv, 6)): n.key for n in game.flops}
+    m, out = e._model(round(game.spec.stack + game.spec.ante, 1)), {}
+    for nd in e.nodes_all:
+        if nd.kind == "show" and not nd.allin:
+            a = 0 if nd.n_raises == 0 else nd.aggressor
+            key = getattr(m, "limp_key", (1, True)) if nd.n_raises == 0 else (min(nd.n_raises, 3), a == 0)
+            S = m.share(tuple(key) + (e.positions[a], e.positions[1 - a]))
+            out[by_inv[tuple(np.round(nd.inv, 6))]] = (S, 1 - S.T) if a == 0 else (1 - S.T, S)
+    return out
+
+
 def evaluate(run: Run, prof, sample, solved, rng):
     """The values at a strategy's own ranges and what they say of it."""
     vals = flop_values(run.feat, sample, solved, rng)
@@ -372,9 +386,154 @@ def load_round(d: str, k: int = -1):
     return out
 
 
+def compare_lz4(game: H.Game, fp: dict, start: dict) -> dict:
+    """lz4 against a fixed point: `fp` the last round, `start` the round that solved the flops at lz4's own ranges.
+
+    - `alone`: what lz4's strategy can be beaten for, mbb a hand per seat, on the flops solved at its own ranges (in
+      sample, and picked and paid on different flops).
+    - `against`: what lz4's strategy gives up against the fixed point's, seat by seat. The opponent's play is fixed there,
+      so each hand's flop values are the solved ones whatever range lz4 brings.
+    - per decision: the two strategies' frequencies and distance, and for every hand and play either strategy makes a
+      tenth of the time or more, how far lz4's EV loss is from the fixed point's (bb, and as % of the pot beside the
+      app's noise allowance, 4 + 2.75 ln(pot) %)."""
+    lz, e = lz4_profile(game.spec)
+    pairs = lz4_pairs(game, e)
+    prof, share = fp["prof"], fp["avg"]
+    st = start["stats"]
+    out = {"alone": {k: st[k] for k in ("gain", "held", "held_se", "gain_post", "flops")},
+           "fixed": {k: fp["stats"][k] for k in ("gain", "held", "held_se", "gain_post", "flops", "value")},
+           "value_lz4_model": [game.value(lz, p, pairs=pairs) for p in (0, 1)], "decisions": {}}
+    against = []
+    for p in (0, 1):
+        mine = {n.key: (lz if n.player == p else prof)[n.key] for n in game.decs}
+        against.append(1000 * (game.value(prof, p, share) - game.value(mine, p, share)))
+    out["against"] = against
+    fa, fb, dist = H.frequencies(game, lz), H.frequencies(game, prof), H.distance(game, lz, prof)
+    qa, qb = game.action_evs(lz, pairs=pairs), game.action_evs(prof, share)
+    w = H.arrival(game, prof)
+    for n in game.decs:
+        la, lb = (np.nanmax(q[n.key], 0) - q[n.key] for q in (qa, qb))
+        ok = np.isfinite(la) & np.isfinite(lb) & (np.maximum(lz[n.key], prof[n.key]) >= 0.1)
+        ww = np.where(ok, w[n.key][None, :], 0.0)
+        ww = ww / max(ww.sum(), 1e-300)
+        d = np.where(ok, la - lb, 0.0)
+        pot = sum(n.inv)
+        noise = (4 + 2.75 * np.log(pot)) / 100 * pot
+        order = np.argsort(np.abs(d).ravel())
+        cum = np.cumsum(ww.ravel()[order])
+        out["decisions"][n.key] = {
+            "seat": H.SEATS[n.player], "actions": n.names, "pot": pot, "arrives": float(w[n.key].sum()),
+            "lz4": fa[n.key], "fixed": fb[n.key], "distance": dist[n.key],
+            "loses_bb": float((w[n.key] * np.nan_to_num((lz[n.key] * lb).sum(0))).sum() / max(w[n.key].sum(), 1e-300)),
+            "ev_loss_error_bb": float((ww * np.abs(d)).sum()), "signed_bb": float((ww * d).sum()),
+            "p90_bb": float(np.abs(d).ravel()[order][np.searchsorted(cum, 0.9)]), "noise_bb": float(noise),
+            "over_noise": float((ww * (np.abs(d) > noise)).sum()),
+            # plays the solved values make the best, called worse than the noise allows by lz4, and the reverse
+            "wrongly_marked": float((ww * ((lb <= 0.02 * pot) & (la > noise))).sum()),
+            "wrongly_passed": float((ww * ((lb > noise) & (la <= 0.02 * pot))).sum())}
+    tot = {k: v["arrives"] for k, v in out["decisions"].items()}
+    for x in ("distance", "ev_loss_error_bb", "over_noise", "wrongly_marked", "wrongly_passed"):
+        out[x] = sum(tot[k] * v[x] for k, v in out["decisions"].items()) / sum(tot.values())
+    return out
+
+
+def halves(game: H.Game, rnd: dict, iters: int = 2000) -> dict:
+    """What a round's flop subset leaves open: its flops split in two disjoint halves, each half's values solved before
+    the flop on their own.
+
+    - `cross`: what the strategy solved on one half loses, per seat, on the other half's values at the same ranges less
+      what it loses on its own (about nothing), mbb a hand: the price of the noise in the halves;
+    - `distance`: how far the two halves' strategies are, points, by decision, and `frequencies` each half's;
+    - `ev_bb`: by decision, how much the two halves differ on a hand's EV loss for a play (mean over the plays the round's
+      strategy makes a tenth of the time or more, bb). The whole subset's own error is about half of it."""
+    F = next(iter(rnd["resid"].values())).shape[1]
+    vals = {k: dict(avg=rnd["avg"][k], resid=rnd["resid"][k].astype(float)) for k in rnd["avg"]}
+    half = [subset_values(vals, np.arange(F) % 2 == h) for h in (0, 1)]
+    pairs = [{k: H.fit_pairs(v[k], rnd["range"][k]) for k in v} for v in half]
+    sol = [game.solve(m, iters) for m in pairs]
+    out = dict(flops=F // 2, frequencies=[H.frequencies(game, s) for s in sol], distance=H.distance(game, *sol))
+    out["cross"] = [[1000 * x for x in game.gains(sol[h], pairs=pairs[1 - h])] for h in (0, 1)]
+    q = [game.action_evs(rnd["prof"], v) for v in half]
+    w = H.arrival(game, rnd["prof"])
+    out["ev_bb"] = {}
+    for n in game.decs:
+        la, lb = (np.nanmax(x[n.key], 0) - x[n.key] for x in q)
+        ok = np.isfinite(la) & np.isfinite(lb) & (rnd["prof"][n.key] >= 0.1)
+        ww = np.where(ok, w[n.key][None, :], 0.0)
+        out["ev_bb"][n.key] = float((ww * np.abs(np.where(ok, la - lb, 0.0))).sum() / max(ww.sum(), 1e-300))
+    return out
+
+
+def tree_gap(run: Run, pool, rnd: dict, base: str, other: str, sample, iters: int, only=None, trace: float = 1e-3,
+             folds: int = 4) -> dict:
+    """How far the flop solve's tree moves the answer: some pots solved at a round's ranges on the same flops with two
+    trees (`only` the classes holding `trace` of the heaviest one or more, so that the bigger tree fits in memory).
+
+    Per pot: what `other` pays the small blind more than `base`, share of the pot over its range, with the flops' standard
+    error; the same by class. And what either player could win against the round's strategy with the differences added to
+    its values (picked on some folds' flops and paid on the rest's), beside without: how far the round is from a fixed
+    point of the other tree."""
+    res, rng = {}, None
+    for t in (base, other):
+        res[t], rng = run.solve_spots(f"t{rnd['round']}-{t}", rnd["prof"], pool, sample, iters, tree=t, only=only,
+                                      trace=-trace)
+    out, delta = {"pots": {}, "flops": len(sample)}, {}
+    for key in rng:
+        num, den = np.zeros((2, len(sample), K)), np.zeros((2, len(sample), K))
+        for i, f in enumerate(sample):
+            for p in (0, 1):
+                m = (FS.meet(f) @ rng[key][1 - p].astype(np.float32)).astype(float)
+                d = res[other][key][i]["avg"][p].astype(float) - res[base][key][i]["avg"][p]
+                num[p, i] = np.bincount(CLASS_OF, weights=m * d, minlength=K)
+                den[p, i] = np.bincount(CLASS_OF, weights=m, minlength=K)
+        delta[key] = (num, den)
+        o = out["pots"][key] = {}
+        for p in (0, 1):
+            a, b = num[p] @ rng[key][p], den[p] @ rng[key][p]
+            x = a.sum() / b.sum()
+            o[H.SEATS[p]] = (float(x), float(np.sqrt(((a - x * b) ** 2).sum()) / b.sum()))
+        o["by_class"] = [(num[p].sum(0) / np.maximum(den[p].sum(0), 1e-300)).round(5).tolist() for p in (0, 1)]
+        for t in (base, other):
+            info = np.stack([s["info"] for s in res[t][key]])
+            o[t] = dict(postflop=float(info[:, 0].mean()), cpu=float(info[:, 1].mean()), rss=float(info[:, 3].max()))
+
+    def shifted(keep):
+        v = {k: np.array(x, float) for k, x in rnd["avg"].items()}
+        for key, (num, den) in delta.items():
+            for p in (0, 1):
+                d = num[p, keep].sum(0) / np.maximum(den[p, keep].sum(0), 1e-300)
+                on = rng[key][p] > 0
+                q = H.at_ranges(run.game.eq if p == 0 else 1 - run.game.eq.T, rng[key][1 - p])
+                w = np.sqrt(PRIOR_W * rng[key][p])[on]                 # the classes left out: the line the others lie on
+                A = np.stack([np.ones(K), q], 1)
+                c = np.linalg.lstsq(A[on] * w[:, None], d[on] * w, rcond=None)[0]
+                v[key][p] += np.where(on, d, A @ c)
+        return v
+    g, prof = run.game, rnd["prof"]
+    which = np.arange(len(sample)) % folds
+    gain = np.zeros((folds, 2))
+    for q in range(folds):
+        pick, pay = shifted(which != q), shifted(which == q)
+        for p in (0, 1):
+            gain[q, p] = 1000 * (g.value(g.best_reply(prof, p, pick), p, pay) - g.value(prof, p, pay))
+    out["gain_base"] = [1000 * x for x in g.gains(prof, rnd["avg"])]
+    out["gain_other"], out["gain_other_se"] = gain.mean(0).tolist(), (gain.std(0, ddof=1) / np.sqrt(folds)).tolist()
+    full = shifted(np.ones(len(sample), bool))
+    out["value_shift"] = [g.value(prof, p, full) - g.value(prof, p, rnd["avg"]) for p in (0, 1)]
+    return out
+
+
 def make_pool(workers: int):
     import multiprocessing as mp
     return mp.get_context("spawn").Pool(workers, maxtasksperchild=12)
+
+
+def _report(out: dict, path=None):
+    text = json.dumps(out, indent=1)
+    if path:
+        with open(path, "w") as f:
+            f.write(text)
+    print(text, flush=True)
 
 
 def main():
@@ -389,7 +548,45 @@ def main():
     r.add_argument("--start", default="lz4", help="lz4, equity, or a round's .npz")
     r.add_argument("--step", type=float, default=0.5)
     r.add_argument("--workers", type=int, default=3)
+    r = sub.add_parser("compare", help="lz4 and the published solutions against a run's last round")
+    r.add_argument("--dir", required=True)
+    r.add_argument("--round", type=int, default=-1)
+    r.add_argument("--out")
+    r = sub.add_parser("halves", help="a round's flops in two disjoint halves: what the subset leaves open")
+    r.add_argument("--dir", required=True)
+    r.add_argument("--round", type=int, default=-1)
+    r.add_argument("--out")
+    r = sub.add_parser("trees", help="some pots at a round's ranges on two flop trees")
+    r.add_argument("--dir", required=True)
+    r.add_argument("--round", type=int, default=-1)
+    r.add_argument("--base", default="blind")
+    r.add_argument("--other", default="dealt64")
+    r.add_argument("--only", help="flop pots, comma separated (default: all)")
+    r.add_argument("--flops", type=int, default=32)
+    r.add_argument("--iters", type=int, default=300)
+    r.add_argument("--workers", type=int, default=3)
+    r.add_argument("--out")
     a = ap.parse_args()
+    if a.cmd == "compare":
+        import hu_refs as R
+        fp = load_round(a.dir, a.round)
+        with open(os.path.join(a.dir, "run.json")) as f:
+            game = H.Game(H.SPECS[json.load(f)["spec"]])
+        out = compare_lz4(game, fp, load_round(a.dir, 0))
+        out["refs"] = {k: {"fixed": R.compare(H.frequencies(game, fp["prof"]), r),
+                           "lz4": R.compare(H.frequencies(game, lz4_profile(game.spec)[0]), r)}
+                       for k, r in R.REFS.items() if r["spec"] == game.spec.name}
+        _report(out, a.out)
+    if a.cmd == "halves":
+        with open(os.path.join(a.dir, "run.json")) as f:
+            game = H.Game(H.SPECS[json.load(f)["spec"]])
+        _report(halves(game, load_round(a.dir, a.round)), a.out)
+    if a.cmd == "trees":
+        run = Run(a.dir)
+        only = a.only.split(",") if a.only else None
+        with make_pool(a.workers) as pool:
+            _report(tree_gap(run, pool, load_round(a.dir, a.round), a.base, a.other, sample_of(a.flops, 1, 0), a.iters,
+                             only), a.out)
     if a.cmd == "run":
         new = not os.path.exists(os.path.join(a.dir, "run.json"))
         d = dict(spec="lizard", features="features", plan="192x100,32/6x80*18,192x120*2", tree="blind")
