@@ -158,8 +158,11 @@ def _cpu():
 
 
 def _rss():
-    v = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
-    return v / (1 << 20) if sys.platform == "darwin" else v / 1024
+    """This process's most memory so far, in MB. On Linux not ru_maxrss, which a worker starts with its parent's."""
+    if sys.platform == "darwin":
+        return resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / (1 << 20)
+    with open("/proc/self/status") as f:
+        return next(int(x.split()[1]) for x in f if x.startswith("VmHWM")) / 1024
 
 
 def _work(job):
