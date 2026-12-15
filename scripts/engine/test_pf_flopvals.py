@@ -11,6 +11,8 @@ docs/ACCURACY.md section 40).
   heads-up reads a single-raised spot, and the game's sources say which.
 - pf_engine's `cross` (removal across seats) is pf_full.py's class-level `cross` exactly, leaves heads-up games
   untouched, and is off by default (lz4's games: scripts/engine/test_pf_engine.py).
+- scripts/pf/eval_flopvals.py's `--rake-growth` (W16c, section 45; an experiment): a constant 2.5 is the engine's charge,
+  knots interpolate in log SPR.
 
 About 5 s. Run: .venv/bin/python -m unittest scripts/engine/test_pf_flopvals.py
 """
@@ -145,6 +147,49 @@ class Cross(unittest.TestCase):
         s = rng.random((len(a.dec), 3, 169)) * a.valid[:, :, None]
         s /= s.sum(1, keepdims=True)
         self.assertLess(float(np.abs(a._up(a._down(s), s) - b._up(b._down(s), s)).max()), 1e-12)
+
+
+class RakeGrowth(unittest.TestCase):
+    """scripts/pf/eval_flopvals.py's --rake-growth (W16c, an experiment): the engine's charge with the growth read by
+    SPR. A constant 2.5 is the engine's own game; knots interpolate in log SPR; less growth leaves more of the pot."""
+
+    def setUp(self):
+        sys.path.insert(0, str(ROOT / "scripts" / "pf"))
+        import eval_flopvals as EV
+        self.EV = EV
+
+    def test_constant_is_the_engines_charge(self):
+        from gto.advisor import RAKE_GROWTH
+        spec = P.Spec(3, (100.0,), rake=RAKE)
+        root, pos = spec.build()
+        p = M.load_params()
+        a = E.Game(root, pos, lambda d: M.flop_model(d, p), spec.seat_stacks(), rake=spec.rake)
+        b = self.EV.game_class(self.EV.parse_growth(str(RAKE_GROWTH)))(root, pos, lambda d: M.flop_model(d, p),
+                                                                       spec.seat_stacks(), rake=spec.rake)
+        for pot, behind in ((6.5, 97.5), (21.0, 90.0), (45.0, 77.5), (200.0, 0.0)):
+            self.assertAlmostEqual(a._pe(pot, behind), b._pe(pot, behind), places=12)
+        for t in (1, 2, 3):
+            a.iterate(t)
+            b.iterate(t)
+        self.assertLess(float(np.abs(a.values() - b.values()).max()), 1e-12)
+
+    def test_knots(self):
+        knots = self.EV.parse_growth("15=3.0,4.29=1.93")
+        self.assertEqual(knots, [(4.29, 1.93), (15.0, 3.0)])
+        g = self.EV.game_class(knots)(*self._args())
+        self.assertAlmostEqual(g._pe(21.0, 90.0), 21.0 - 0.05 * 1.93 * 21.0, places=9)         # 3bet pot: SPR 4.29
+        self.assertAlmostEqual(g._pe(6.5, 97.5), 6.5 - 0.05 * 3.0 * 6.5, places=9)             # SRP: SPR 15
+        self.assertAlmostEqual(g._pe(2.0, 98.0), 2.0 - 0.05 * 3.0 * 2.0, places=9)             # past the last knot: flat
+        mid = g._pe(10.0, 80.0)                                                              # SPR 8: between, log-linear
+        w = (np.log(8.0) - np.log(4.29)) / (np.log(15.0) - np.log(4.29))
+        self.assertAlmostEqual(mid, 10.0 - 0.05 * (1.93 + w * (3.0 - 1.93)) * 10.0, places=9)
+        self.assertEqual(g._pe(45.0, 77.5), 41.0)                                            # 4bet pot: the 4bb cap
+        self.assertGreater(g._pe(21.0, 90.0), E.Game(*self._args())._pe(21.0, 90.0))         # less than 2.5: more left
+
+    def _args(self):
+        spec = P.Spec(2, (100.0,), rake=RAKE)
+        root, pos = spec.build()
+        return root, pos, lambda d: M.flop_model(d), spec.seat_stacks(), RAKE
 
 
 if __name__ == "__main__":

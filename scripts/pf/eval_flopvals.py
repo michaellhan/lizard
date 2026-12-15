@@ -10,6 +10,13 @@ reference's hero EV per class, each seat's EV and the share of flops each source
 Models: lz4 (pf_calib's corrections), lz5 (solved flop values), and either with "x" (removal across seats: pf_engine's
 `cross`) or "s" (lz5 with lz4's 3bet/4bet smoothing, s2 = s3 = 0.5); "p<digits>" values only those pot types (1
 single-raised and limped, 2 3bet, 3 4bet) from solves, the rest by lz4's model (lz5p1: single-raised pots alone). A solve is ~2-3 minutes and ~0.75 GB.
+
+`--rake-growth` (W16c, docs/ACCURACY.md section 45; an experiment, nothing shipped): the rake a pot that sees a flop is
+charged. The engine charges rate x min(RAKE_GROWTH x pot, pot + 2 x behind), to the cap, with advisor.RAKE_GROWTH = 2.5
+in every pot. Here the growth is read off knots "spr=growth,spr=growth,..." by the pot's stack-to-pot ratio at the flop
+(behind / pot), linear in log SPR and flat past the end knots: the growth the exact flop solves measured
+(scripts/benchmarks/flop_exact.py with a rake: the expected rake over rate x pot) at each pot type's SPR. A single number
+is a constant growth.
 """
 from __future__ import annotations
 
@@ -59,15 +66,45 @@ def model_at(name: str, players: int, params: dict = None):
     return lambda d: F.SolvedModel(d, players, fallback=M.flop_model(d), smooth=smooth, pots=pots, shift=shift)
 
 
-def build(name: str, players: int = 6, stack: float = 100.0, rake=RAKE, params: dict = None, chart: bool = False):
-    import gto.native  # noqa: F401
+def parse_growth(text: str):
+    """[(spr, growth), ...] sorted by SPR from "spr=growth,..." (or a single growth), or None for the engine's own."""
+    if not text:
+        return None
+    if "=" not in text:
+        return [(1.0, float(text))]
+    knots = sorted((float(a), float(b)) for a, b in (k.split("=") for k in text.split(",")))
+    return knots
+
+
+def game_class(growth):
+    """pf_engine.Game, or a subclass whose flop pots are charged the rake by `growth` (parse_growth's knots)."""
     from engine import pf_engine as E
+    if not growth:
+        return E.Game
+    xs = np.log([k[0] for k in growth])
+    ys = np.array([k[1] for k in growth])
+
+    class RakeGrowthGame(E.Game):
+        def _pe(self, pot: float, behind: float) -> float:
+            if not self.rake:
+                return pot
+            rate, cap = self.rake
+            g = float(np.interp(np.log(max(behind, 1e-9) / pot), xs, ys))
+            r = rate * min(g * pot, pot + 2 * behind)
+            return pot - (r if cap is None else min(r, cap))
+
+    return RakeGrowthGame
+
+
+def build(name: str, players: int = 6, stack: float = 100.0, rake=RAKE, params: dict = None, chart: bool = False,
+          growth=None):
+    import gto.native  # noqa: F401
     from engine import pf_solve as S
     from gto import pf_study as PS
     spec = S.Spec(players, (stack,), rake=rake, chart=chart)     # chart: every raise at the charts' (and library's) sizes
     root, pos = spec.build()
-    g = E.Game(root, pos, model_at(name, players, params), spec.seat_stacks(), rake=spec.rake, ante=spec.ante,
-               cross="x" in name[3:])
+    g = game_class(growth)(root, pos, model_at(name, players, params), spec.seat_stacks(), rake=spec.rake,
+                           ante=spec.ante, cross="x" in name[3:])
     g.avg_power = PS.AVG_POWER
     return g, spec
 
@@ -208,21 +245,24 @@ def cmd_eval(a):
     plist = json.loads(a.params) if a.params else [None]
     for name, params in [(n, p) for n in a.models.split(",") for p in plist]:
         t0 = time.time()
-        g, spec = build(name, a.players, a.stack, params=params, chart=a.chart)
+        growth = parse_growth(a.rake_growth)
+        g, spec = build(name, a.players, a.stack, params=params, chart=a.chart, growth=growth)
         tb = time.time() - t0
         for t in range(1, a.iters + 1):
             g.iterate(t)
         ts = time.time() - t0 - tb
         m = C.measure(g, spec, a.iters)
         mbb = 1000 * sum(g.exploitability(per_seat=True)) / g.n
-        rec = {"model": name, "params": params, "iters": a.iters, "chart": a.chart, "rake": RAKE, "build_s": round(tb, 1), "solve_s": round(ts, 1),
+        rec = {"model": name, "params": params, "iters": a.iters, "chart": a.chart, "rake": RAKE, "rake_growth": growth,
+               "build_s": round(tb, 1), "solve_s": round(ts, 1),
                "mbb": round(mbb, 3), "seat_ev": [round(float(x), 4) for x in g.values()], **m,
                "score": C.score(m), "facts_off_n": C.facts_off(m), "sources": sources(g), "hero": hero_evs(g),
                "range_tv": range_tv(g), "outside": outside(g) if name.startswith("lz5") else {}}
         with open(a.out, "a") as f:
             f.write(json.dumps(rec) + "\n")
         v = m.get("vs3bet", {})
-        print(f"{name} {json.dumps(params) if params else ''}: {rec['score']['mae']:.3f} points, {rec['score']['miss']} out of {rec['score']['n']}, facts "
+        print(f"{name} {json.dumps(params) if params else ''}{' growth ' + a.rake_growth if growth else ''}: "
+              f"{rec['score']['mae']:.3f} points, {rec['score']['miss']} out of {rec['score']['n']}, facts "
               f"off {rec['facts_off_n']}; vs 3bet gap {v.get('mean_gap') or 0:.3f}, out of order "
               f"{v.get('out_of_order')}, totals {v.get('pub_mae', 0):.3f}; {mbb:.2f} mbb; sources {rec['sources']}; "
               f"{tb:.0f}+{ts:.0f}s", flush=True)
@@ -246,7 +286,9 @@ def cmd_table(a):
                 w = np.asarray(r["hero"][n]["reach"]) + np.asarray(base["hero"][n]["reach"])
                 d = np.abs(np.asarray(r["hero"][n]["ev"]) - np.asarray(base["hero"][n]["ev"]))
                 dev.append(float((w * d).sum() / max(w.sum(), 1e-12)))
-        print(f"{r['model']:6s} {json.dumps(r.get('params')) if r.get('params') else ''} {r['iters']:5d} it: {sc['mae']:.3f} points ({hs[0]['mae']:.3f} / {hs[1]['mae']:.3f} "
+        gr = r.get("rake_growth")
+        print(f"{r['model']:6s} {json.dumps(r.get('params')) if r.get('params') else ''}"
+              f"{' growth ' + ','.join(f'{a:g}={b:g}' for a, b in gr) if gr else ''} {r['iters']:5d} it: {sc['mae']:.3f} points ({hs[0]['mae']:.3f} / {hs[1]['mae']:.3f} "
               f"by half), {sc['miss']}/{sc['n']} out, facts off {r['facts_off_n']}/15, vs3bet out of order "
               f"{r.get('vs3bet', {}).get('out_of_order')}, gap {r.get('vs3bet', {}).get('mean_gap')}; "
               f"{r['mbb']:.2f} mbb; seat EV {r['seat_ev']}; hero EV vs {base['model']}: mean {np.mean(dev) if dev else 0:.4f}"
@@ -336,6 +378,8 @@ def main():
     ap.add_argument("--ridge", type=float, default=1.0)
     ap.add_argument("--held", default="", help='{"half0": {...}, "half1": {...}}: the half fits to score held out')
     ap.add_argument("--vals", default="", help="scripts/pf/library_values.py's JSON: the library's ranges (range_tv)")
+    ap.add_argument("--rake-growth", default="", help='"spr=growth,..." or one growth: the rake a flop pot is charged '
+                    "(an experiment; default the engine's RAKE_GROWTH in every pot)")
     a = ap.parse_args()
     if a.fit:
         cmd_fit(a)

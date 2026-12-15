@@ -7307,3 +7307,31 @@ Workstream W11 of the second GAP_PLAN run (ACCURACY section 18.13).
   and the no-engine-import check.
 - Cost: 10.9 CPU hours of the mini under `heavy` (`library-build/runs/w16b-exact`: `out/`, `res/`, `jobs/`, the frozen
   `code-*`), every process under 0.72 GB. gtosolver's data was not touched.
+
+## 2026-12-14 — W16c: the rake a flop pot pays, and the preflop models rescored with it
+
+- `scripts/pf/eval_flopvals.py --rake-growth "spr=growth,..."` is an experiment parameter, not a shipped change. It sets
+  the rake a flop pot is charged by its stack-to-pot ratio, from measured knots (log-linear, flat past the ends), through
+  a `pf_engine.Game` subclass. The engine's `RAKE_GROWTH` and every stored game are unchanged.
+  `scripts/engine/test_pf_flopvals.py` has a new class `RakeGrowth` (2 tests): a constant 2.5 is the engine's game to
+  1e-12, and the knots and the cap read as stated.
+- Measured (ACCURACY section 45): `srp_utg_hj` at the published solves' rake, the same 8 flops as W16b, solved exactly
+  (319 iterations to 0.138% of the pot, 2.80 CPU hours, at most 0.73 GB a process).
+  - A single-raised pot pays 0.125 ± 0.004 of the pot, a growth of 2.50: the engine's 2.5 is right.
+  - A 3bet pot pays 0.097 ± 0.003 (W16b), a growth of 1.93: the engine over-charges it by about a quarter.
+  - In neither does the rake move the split.
+- Rescored on the published 6-max 100bb solves (`library-build/runs/w16c-eval`, 700 iterations; the baselines reproduce
+  section 40.4 exactly), with the 3bet pots charged as measured:
+  - lz5: 3.24 points, 16 out (3.19 and 17 at the engine's charge);
+  - lz4: 2.07, 7 out (1.96 and 5 shipped);
+  - lz4 with removal across seats: 2.04;
+  - lz5 with removal across seats: 3.32;
+  - lz5 smoothed: 3.36.
+- None beats lz4's 1.96 with no more spots out or hand facts off, so the library fix (re-solving the five 3bet spots'
+  river-blind entries) and the rebuild were not run. lz4 stays. No engine, stored-game, `web/` or `FEATURE_MATRIX.md`
+  change.
+- Left for the owner: match the published solves (lz4, as now) or a full postflop solve (lz5's path, which needs values
+  at the preflop solve's own ranges, 150+ CPU hours a round). The direct test needs published per-hand EVs.
+- Gates: `scripts/engine/test_pf_flopvals.py` 11 OK; `python -m unittest discover -s scripts/benchmarks` 40 OK.
+- Cost: 3.1 CPU hours of the mini under `heavy` (`runs/w16c-rake`, `runs/w16c-eval`), every process under 0.75 GB.
+  gtosolver's data was not touched.
