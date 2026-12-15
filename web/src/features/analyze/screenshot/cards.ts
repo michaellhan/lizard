@@ -447,7 +447,8 @@ function halfHidden(face: Face, cover: Face, by: Index): Index | null {
   const inkHue = hueOf(r, g, b);
   return {
     rank: first[0],
-    rankConf: 0.9 * conf(first[1], next?.[1] ?? 0),
+    // (never sure: half a figure is always one to check)
+    rankConf: 0.55 * conf(first[1], next?.[1] ?? 0),
     rankBox: rank.box,
     shape: suit.scores,
     hue: inkHue === "light" ? hueOf(face.reg.r, face.reg.g, face.reg.b) : inkHue,

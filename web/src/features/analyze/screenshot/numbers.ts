@@ -218,17 +218,28 @@ const ACTIONS: readonly [ActionKind, readonly string[]][] = [
 const plain = (s: string) => s.toLowerCase().replace(/[^a-z0-9|]/g, "").replace(/[i1|]/g, "l").replace(/0/g, "o").replace(/5/g, "s");
 const WORDS = new Map(ACTIONS.flatMap(([k, ws]) => ws.map((w) => [plain(w), k] as const)));
 
+/** The action a word names, and how sure: a word one letter off (same first letter, same length) is taken, less surely. */
+function kindOf(word: string): [ActionKind, number] | null {
+  const w = plain(word);
+  const exact = WORDS.get(w);
+  if (exact) return [exact, 1];
+  if (w.length < 4) return null;
+  for (const [k, kind] of WORDS) if (k.length === w.length && k[0] === w[0] && [...k].filter((c, i) => c !== w[i]).length === 1) return [kind, 0.75];
+  return null;
+}
+
 /** "Fold", "CALL 2.5 BB", "raises to $12", "All-in": the whole line, junk at its ends aside. */
 export function readAction(l: OcrLine): ActionRead | null {
   const ws = l.words.filter((w) => /[a-z0-9]/i.test(w.text));
   for (let k = Math.min(2, ws.length); k >= 1; k--) {
-    const kind = WORDS.get(plain(ws.slice(0, k).map((w) => w.text).join("")));
-    if (!kind) continue;
+    const is = kindOf(ws.slice(0, k).map((w) => w.text).join(""));
+    if (!is) continue;
+    const [kind, sure] = is;
     const rest = ws.slice(k).filter((w) => !/^to$/i.test(w.text));
     const a = rest.length ? amountsIn({ ...l, words: rest })[0] : undefined;
     // (a word after it that isn't an amount: a name, "Call me 7", or a sentence)
     if (rest.length && !a && rest.some((w) => /[a-z]{2}/i.test(w.text))) return null;
-    return { kind, amount: a?.amount ?? null, conf: Math.min(1, Math.min(...ws.slice(0, k).map((w) => w.conf)) / 85), box: l.box, from: l.text };
+    return { kind, amount: a?.amount ?? null, conf: sure * Math.min(1, Math.min(...ws.slice(0, k).map((w) => w.conf)) / 85), box: l.box, from: l.text };
   }
   return null;
 }

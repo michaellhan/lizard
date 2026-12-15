@@ -44,7 +44,12 @@ export function inkOf(img: Img, labels: Int32Array, regions: readonly Region[], 
   const { width: w, height: h, data: d } = img;
   const n = w * h;
   const s = sizeOf(img);
-  const isGround = regions.map((r) => r.count >= GROUND * s * s && Math.min(r.x1 - r.x0, r.y1 - r.y0) >= 9 * s);
+  // (a chip's or an avatar's disc is no ground for text: it goes with what is drawn on it)
+  const disc = (r: Region) => {
+    const rw = r.x1 - r.x0 + 1, rh = r.y1 - r.y0 + 1;
+    return rh <= 34 * s && rw / rh > 0.85 && rw / rh < 1.18 && r.count / (rw * rh) > 0.5 && r.count / (rw * rh) < 0.86;
+  };
+  const isGround = regions.map((r) => r.count >= GROUND * s * s && Math.min(r.x1 - r.x0, r.y1 - r.y0) >= 9 * s && !disc(r));
   // each pixel's ground: its own region where that is one, else the nearest one's (grown outwards from all at once)
   const owner = new Int32Array(n).fill(-1);
   const queue = new Int32Array(n);
@@ -259,7 +264,8 @@ export function textLines(k: Pick<Ink, "marks" | "ground">, s: number): InkLine[
       if (least < 0.45 * h || gap > 1.15 * h) continue;
       const over = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
       if (over < 0.6 * least) continue;
-      if (gap <= 0.62 * h || alike(a, b)) up[find(i)] = find(j);
+      // (a comma between them makes a wider gap)
+      if (gap <= 0.62 * h || alike(a, b) || low.some((m) => m.x >= a.x + a.w - 1 && m.x + m.w <= b.x + 1 && m.y + m.h / 2 > a.y + 0.7 * a.h && m.y <= a.y + a.h + 0.2 * h)) up[find(i)] = find(j);
     }
   const sets = new Map<number, Mark[]>();
   letters.forEach((m, i) => sets.set(find(i), [...(sets.get(find(i)) ?? []), m]));
@@ -296,24 +302,57 @@ function around(ms: readonly Box[]): Box {
 }
 
 /** Whether the picture shows what is in `shape` again somewhere in `within`: the same drawing, pixel for pixel but for
- * a little noise (a card back drawn at one seat is drawn alike at the others, whatever it stands on there). */
+ * a little noise (a card back drawn at one seat is drawn alike at the others, whatever it stands on there). One of a
+ * single colour has to end where this one does too, or any felt of that colour would do. */
 export function showsAgain(img: Img, shape: Box, within: Box): boolean {
   const { width: w, height: h, data: d } = img;
-  // (its middle, off whatever is round it; every second or third pixel is plenty)
-  const ix = Math.round(shape.w * 0.12), iy = Math.round(shape.h * 0.12);
-  const pw = shape.w - 2 * ix, ph = shape.h - 2 * iy;
-  const by = Math.max(1, Math.round(Math.min(pw, ph) / 14));
-  const at: { o: number; dx: number; dy: number }[] = [];
-  for (let dy = 0; dy < ph; dy += by) for (let dx = 0; dx < pw; dx += by) at.push({ o: ((shape.y + iy + dy) * w + shape.x + ix + dx) * 4, dx, dy });
-  const far = 34 * 3 * at.length;
-  for (let y = Math.max(0, Math.round(within.y)); y + ph <= Math.min(h, within.y + within.h); y++)
-    for (let x = Math.max(0, Math.round(within.x)); x + pw <= Math.min(w, within.x + within.w); x++) {
+  const pw = shape.w, ph = shape.h;
+  const by = Math.max(1, Math.round(Math.min(pw, ph) / 16));
+  const light = (o: number) => 0.3 * d[o]! + 0.59 * d[o + 1]! + 0.11 * d[o + 2]!;
+  const at: { dx: number; dy: number; o: number; v: number }[] = [];
+  for (let dy = 1; dy < ph - 1; dy += by)
+    for (let dx = 1; dx < pw - 1; dx += by) {
+      const o = ((shape.y + dy) * w + shape.x + dx) * 4;
+      at.push({ dx, dy, o, v: light(o) });
+    }
+  const n = at.length;
+  const mean = at.reduce((a, b) => a + b.v, 0) / n;
+  const dev = Math.sqrt(at.reduce((a, b) => a + (b.v - mean) ** 2, 0) / n);
+  const plain = dev < 10;
+  const far = (plain ? 14 : 34) * 3 * n;
+  const differs = (o: number, q: number) => Math.max(Math.abs(d[o]! - d[q]!), Math.abs(d[o + 1]! - d[q + 1]!), Math.abs(d[o + 2]! - d[q + 2]!)) > 18;
+  const centre = ((shape.y + (ph >> 1)) * w + shape.x + (pw >> 1)) * 4;
+  for (let y = Math.max(3, Math.round(within.y)); y + ph <= Math.min(h - 3, within.y + within.h); y++)
+    for (let x = Math.max(3, Math.round(within.x)); x + pw <= Math.min(w - 3, within.x + within.w); x++) {
       let sum = 0;
-      for (let i = 0; i < at.length && sum <= far; i++) {
+      for (let i = 0; i < n && sum <= far; i++) {
         const a = at[i]!, o = ((y + a.dy) * w + x + a.dx) * 4;
         sum += Math.abs(d[o]! - d[a.o]!) + Math.abs(d[o + 1]! - d[a.o + 1]!) + Math.abs(d[o + 2]! - d[a.o + 2]!);
       }
-      if (sum <= far) return true;
+      if (sum > far) continue;
+      if (plain) {
+        // its four sides: another colour just past each
+        let past = 0, sides = 0;
+        for (let k = 0.2; k <= 0.8; k += 0.1) {
+          const px = x + Math.round(k * pw), py = y + Math.round(k * ph);
+          for (const q of [py * w + x - 3, py * w + x + pw + 2, (y - 3) * w + px, (y + ph + 2) * w + px]) {
+            sides++;
+            if (differs(q * 4, centre)) past++;
+          }
+        }
+        if (past >= 0.7 * sides) return true;
+        continue;
+      }
+      // a pattern: its light and dark in the same places
+      let mb = 0;
+      const vs = at.map((a) => light(((y + a.dy) * w + x + a.dx) * 4));
+      for (const v of vs) mb += v / n;
+      let num = 0, db = 0;
+      vs.forEach((v, i) => {
+        num += (v - mb) * (at[i]!.v - mean);
+        db += (v - mb) ** 2;
+      });
+      if (db > 0 && num / Math.sqrt(db * n) / dev >= 0.55) return true;
     }
   return false;
 }

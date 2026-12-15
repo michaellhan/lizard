@@ -158,7 +158,7 @@ export function seating({ lines, skip, board, pot, hero, shown, shapes, again, l
       const near = Math.min(...plates.map((p) => aside(c, centreOf(p.stack.box), middle).off));
       // (a bet's pill can have the plates' colour, not their size)
       const wide = (g: OcrLine["ground"]) => (g?.x1 ?? 0) - (g?.x0 ?? 0);
-      const onPlate = x.l.ground ? plates.some((p) => p.line.ground && alike(p.line.ground, x.l.ground, 20) && wide(x.l.ground) >= 0.7 * wide(p.line.ground)) : false;
+      const onPlate = x.l.ground ? plates.some((p) => p.line.ground && alike(p.line.ground, x.l.ground, 20) && wide(x.l.ground) >= 0.7 * wide(p.line.ground) && wide(x.l.ground) <= 1.5 * wide(p.line.ground)) : false;
       if (onPlate && near > 4 * tall && dist(c, middle) >= 0.8 * Math.min(...reach)) plates.push({ stack: { ...x.a, conf: x.a.conf * 0.7 }, line: x.l, lines: [x.l] });
       else if (c.y > Math.min(...plates.map((p) => p.stack.box.y)) - 6 * tall) bets.push(asBet(x));
     }
@@ -225,13 +225,16 @@ export function seating({ lines, skip, board, pot, hero, shown, shapes, again, l
 
   // who is in. A fold said is a fold; card backs at some seats say who else is in, and a plate dimmed beside brighter ones
   // who isn't
-  const backs = backsAt(seats, shapes, lines, tall, again);
   const light = plates.map((p) => p.line.contrast ?? 0);
   const top = Math.max(...light);
   const sorted = [...light].sort((a, b) => a - b);
   const jump = sorted.slice(1).map((v, i) => ({ at: (v + sorted[i]!) / 2, by: sorted[i]! / Math.max(1, v) })).sort((a, b) => a.by - b.by)[0];
   const dimBelow = top > 0 && jump && jump.by < 0.82 ? jump.at : 0;
+  // (what looks like a back at a dimmed seat or two, and at none of the bright ones, is something else: a piece of the rim)
+  const found = backsAt(seats, shapes, lines, tall, again);
   const heroSeat = hero ? nearest(seats, centreOf(hero)) : -1;
+  const against = dimBelow && found ? seats.filter((s, i) => i !== heroSeat && s.label?.kind !== "fold" && light[i]! >= dimBelow !== found.has(i)).length : 0;
+  const backs = found && against > found.size ? null : found;
   seats.forEach((s, i) => {
     const say = (v: boolean, conf: number, why: string) => Object.assign(s, { in: v, inConf: conf, inWhy: why });
     const faceUp = shown.some((b) => nearest(seats, centreOf(b)) === i);
