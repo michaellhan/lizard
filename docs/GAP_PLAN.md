@@ -120,6 +120,18 @@ project rules) and fixed before merging.
 The owner asked to get the remaining 22 non-WORKING rows working. Owner decisions for this run:
 
 - Up to 3 days of CPU on the Mac mini in all (long jobs go there under `heavy`; this Mac stays interactive).
+- 2026-12-15: if the W20 pilot passes, the full 6-max 100bb preflop solve may run on the mini in the background for up to
+  two weeks, on top of the 3 days above. Other depths and tournaments are not covered by that; ask again with the 6-max
+  result in hand. What counts as a pass was set before the pilot reported:
+  1. the iteration settles: over its last rounds each spot's totals move under 2 points, and what is left is hands within
+     the values' own error of indifferent;
+  2. on the `preflop` project's heads-up game it agrees with that project's independent full solve (spot totals within 3
+     points, or the difference traced to a named cause), and what either strategy gives up under the other's values is
+     within the flop samples' error;
+  3. against the published heads-up solutions it is at least as close as lz4, or the references can't tell them apart;
+  4. there is a stated reason to expect 6-max to do better than lz5 did (3.19 points against lz4's 1.96), not only hope;
+  5. the 6-max 100bb cost, measured and not guessed, fits in two weeks at under 1 GB a process or with the memory agreed.
+  A miss on 1, 2 or 4 is a fail. After the first full 6-max round the result is checked before the rest runs.
 - The arena stays private share-link tables only; its ranked ladder stays out of scope and the row keeps that reason.
 - No PLO preflop solver this run.
 - Screenshot import: the owner will add real poker-room screenshots to `screenshots/real/` (gitignored); test against
