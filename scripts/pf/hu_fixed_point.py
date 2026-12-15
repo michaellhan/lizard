@@ -596,6 +596,37 @@ def compare_lz4(game: H.Game, fp: dict, start: dict) -> dict:
     return out
 
 
+def leftover(game: H.Game, rnd: dict, z: float = 2.0) -> dict:
+    """What a round's strategy still loses before the flop, split by whether the values can tell: each play's loss against
+    the hand's best, beside the standard error of that difference (the flop values' errors carried to the decision, the
+    pots' errors independent). Per seat, mbb a hand: `within` z errors, `beyond`; and `plays_beyond`, how much of the time a
+    decision's play loses more than z errors (percent), with the mean loss of those in bb."""
+    prof, share, se = rnd["prof"], rnd["avg"], rnd["se"]
+    qs, w, out = game.action_evs(prof, share), H.arrival(game, prof), {}
+    none = {k: np.zeros((2, K)) for k in share}
+    reach = game.reaches(prof)
+    for p in (0, 1):
+        base = game.cfvs(prof, p, none, reach=reach)
+        unit = {k: game.cfvs(prof, p, dict(none, **{k: np.ones((2, K))}), reach=reach) for k in share}
+        tot = dict(within=0.0, beyond=0.0)
+        plays, lost, seen = 0.0, 0.0, 0.0
+        for n in game.decs:
+            if n.player != p:
+                continue
+            mass = np.maximum((H.DEAL * reach[n.key][1 - p][None, :]).sum(1), 1e-300)
+            q = np.nan_to_num(qs[n.key])
+            best = q.argmax(0)
+            coef = {k: np.array([unit[k][f"{n.key}|{a}"] - base[f"{n.key}|{a}"] for a in range(len(q))]) / mass for k in unit}
+            var = sum(((c - c[best, np.arange(K)]) * se[k][p]) ** 2 for k, c in coef.items())
+            loss, mix = q.max(0) - q, w[n.key] * prof[n.key]
+            over = loss > z * np.sqrt(var) + 1e-9
+            tot["beyond"] += 1000 * float((mix * loss * over).sum())
+            tot["within"] += 1000 * float((mix * loss * ~over).sum())
+            plays, lost, seen = plays + (mix * over).sum(), lost + (mix * loss * over).sum(), seen + mix.sum()
+        out[H.SEATS[p]] = dict(tot, plays_beyond=float(100 * plays / seen), mean_bb=float(lost / max(plays, 1e-300)))
+    return out
+
+
 def transfer(game: H.Game, a: dict, b: dict) -> dict:
     """What moving flop values to other ranges costs: round a's values, spread over class pairs (what lz5 did with the
     library's), read at round b's ranges, beside the values solved there. Per pot and seat: how far off by class (RMS over
@@ -691,6 +722,7 @@ def main():
         with open(os.path.join(a.dir, "run.json")) as f:
             game = H.Game(H.SPECS[json.load(f)["spec"]])
         out = compare_lz4(game, fp, load_round(a.dir, 0))
+        out["leftover"] = leftover(game, fp)
         out["transfer"] = transfer(game, load_round(a.dir, 0), fp)
         out["refs"] = {k: {"fixed": R.compare(H.frequencies(game, fp["prof"]), r),
                            "lz4": R.compare(H.frequencies(game, lz4_profile(game.spec)[0]), r)}
