@@ -165,14 +165,22 @@ export function ScreenshotImport({ reader = readScreenshot, onClose }: { reader?
       {phase.at === "form" && <SpotForm key={phase.n} img={phase.img} reading={phase.reading} />}
       <About label="How the picture is read, and what it can't read">
         <p>
-          Cards are found by their faces and read from the rank and suit in a corner, matched against letter shapes; the suit&rsquo;s colour
-          settles it, four-colour decks included. Numbers are read by Tesseract&rsquo;s text recognition, served from this site. Your cards are
-          the pair lowest on the screen; the seats go round the table from the dealer button.
+          Cards are found by their faces and read from the rank and suit in a corner or the middle, matched against letter shapes; the
+          suit&rsquo;s colour settles it, four-colour decks included. Words and numbers are read by Tesseract&rsquo;s text recognition, served
+          from this site. Your cards are the pair lowest on the screen; the seats go round the table from the dealer button. A player is out of
+          the hand where the table prints a fold, shows no card backs, or dims the seat.
         </p>
         <p>
-          Measured on pictures Lizard draws itself, not on any poker room&rsquo;s: about 99% of cards and nine in ten stacks read right there.
-          Real rooms differ: cards drawn sideways or fanned, unusual fonts, and tables in light colours read worse. The betting isn&rsquo;t read at
-          all, and the stacks a screenshot shows are after the hand&rsquo;s bets, so the stack and the line before the street are yours to set.
+          The betting is worked out from the chips, not solved: Lizard tries the ways the hand could have gone, replays each, and keeps those
+          that leave the pot, bets and stacks in the picture. Often several do, above all on later streets, where only the pot is left of the
+          streets before. Their order is a rule of thumb, so check the line before you study it.
+        </p>
+        <p>
+          Measured only on tables Lizard draws itself, not on any poker room&rsquo;s. On 150 in styles the reader was never tuned on: both of
+          your cards right on 83%, stacks 97%, bets 93%, the betting on the street in the picture 79%, and the whole line right as the first
+          one offered 56% (84% of pictures taken preflop, 29% of later ones). In the styles it was tuned on: 94%, 97%, 97%, 86% and 57%. Real
+          rooms will read worse until they have been tried. Cards with no rank printed in a corner or the middle, cards turned far, white
+          cards on a white table and unusual fonts read badly or not at all.
         </p>
       </About>
     </section>
