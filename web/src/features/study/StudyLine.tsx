@@ -2,7 +2,7 @@
 // street's cards heading its own), every step a button to that node, the node shown ringed and what's ahead dashed.
 import { PlayingCard } from "@/components/PlayingCard";
 import { parseCards } from "@/engine/nlhe/cards";
-import { STREETS, type LineStep, type StudyHand } from "./studyState";
+import { LINE_KEYS, STREETS, type LineStep, type StudyHand } from "./studyState";
 
 const STREET_NAME = { preflop: "Preflop", flop: "Flop", turn: "Turn", river: "River" } as const;
 
@@ -36,7 +36,7 @@ export function LineRows({ steps, setHand, toAct }: { steps: LineStep[]; setHand
   const said = toAct && !steps.some((s, i) => i > here && s.street === hereStreet && !s.cards) ? toAct : null;
   const rows = STREETS.map((street) => ({ street, steps: steps.filter((s) => s.street === street) })).filter((r) => r.street === "preflop" || r.steps.length);
   return (
-    <ol className="min-w-0 flex-[1_1_22rem] space-y-1">
+    <ol {...{ [LINE_KEYS]: "" }} className="min-w-0 flex-[1_1_22rem] space-y-1">
       {rows.map(({ street, steps: row }) => {
         const deal = row.find((s) => s.cards);
         const acts = row.filter((s) => !s.cards);

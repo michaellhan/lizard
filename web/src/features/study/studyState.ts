@@ -346,13 +346,16 @@ export function studyKey(e: Pick<KeyboardEvent, "key" | "ctrlKey" | "metaKey" | 
 // single keys also to a link, a button or any other control that a key acts on (WCAG 2.1.4)
 const TAKES_ALL_KEYS = 'input, select, textarea, [contenteditable], [role="grid"]';
 const TAKES_SINGLE_KEYS = 'a[href], button, summary, [role="button"], [role="link"], [role="tab"], [role="radio"], [role="checkbox"], [role="switch"], [role="slider"], [role="spinbutton"], [role="combobox"], [role="menuitem"], [role="separator"]';
+/** On the buttons that walk the line: a click leaves focus there, and a number must still play on from it. */
+export const LINE_KEYS = "data-line-keys";
 
 /** Whether a key pressed with focus on `el` is the page's, not the control's: the arrows anywhere but a field or the grid,
- * 1-9, b and Backspace only away from any control. (Enter and Space aren't the page's: a focused button keeps them.) */
+ * 1-9, b and Backspace only away from any control but the line's own. (Enter and Space aren't the page's: a focused button
+ * keeps them.) */
 export function studyKeyFrom(el: Element | null, key: string): boolean {
   if (!el?.closest) return true; // (the window itself)
   if (el.closest(TAKES_ALL_KEYS)) return false;
-  return key.startsWith("Arrow") || !el.closest(TAKES_SINGLE_KEYS);
+  return key.startsWith("Arrow") || !!el.closest(`[${LINE_KEYS}]`) || !el.closest(TAKES_SINGLE_KEYS);
 }
 
 /** What a call costs as a share of the pot it makes: to call / (pot + to call), the answer's pot already holding the

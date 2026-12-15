@@ -34,6 +34,7 @@ import {
   readCards,
   STREETS,
   streetOf,
+  LINE_KEYS,
   studyKey,
   studyKeyFrom,
   studyRequest,
@@ -574,6 +575,7 @@ function HoldemStudy() {
           <button
             ref={backButton}
             type="button"
+            {...{ [LINE_KEYS]: "" }}
             aria-keyshortcuts={keys ? ariaKeys("back", bound) : undefined}
             onClick={() => prevNode && setHand(prevNode)}
             disabled={!prevNode}
@@ -584,6 +586,7 @@ function HoldemStudy() {
           <button
             ref={forwardButton}
             type="button"
+            {...{ [LINE_KEYS]: "" }}
             aria-keyshortcuts={keys ? ariaKeys("forward", bound) : undefined}
             onClick={() => nextNode && setHand(nextNode)}
             disabled={!nextNode}
