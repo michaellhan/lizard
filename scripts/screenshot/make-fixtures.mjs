@@ -6,8 +6,10 @@
 //   node scripts/screenshot/make-fixtures.mjs fixtures         -> the committed fixtures (screenshot/fixtures/)
 //   node scripts/screenshot/make-fixtures.mjs sweep DIR N      -> N more tables in DIR (not committed), for the
 //                                                                 accuracy sweep (LIZARD_SHOT_DIR=DIR npx vitest run ...)
-//   node scripts/screenshot/make-fixtures.mjs hands DIR N SET  -> N tables with their betting (hands.mjs, draw.mjs) in the
-//                                                                 styles of SET, tuned or held-out (styles.mjs)
+//   node scripts/screenshot/make-fixtures.mjs hands DIR N SET [SKIP]
+//                                                              -> N tables with their betting (hands.mjs, draw.mjs) in the
+//                                                                 styles of SET, tuned or held-out (styles.mjs), after the
+//                                                                 set's first SKIP
 //
 // The templates are drawn in TEMPLATE_FONTS only; the tables use those and HELD_OUT_FONTS (and suit shapes drawn as SVG
 // paths, which no template has), and truth.json says which, so accuracy is reported on unseen fonts too.
@@ -311,7 +313,7 @@ async function renderHands(browser, specs, dir) {
   console.log(`${specs.length} tables with their betting in ${dir}${truth.some((t) => t.unplaced) ? `; ${truth.filter((t) => t.unplaced).length} with a bet there was no room for` : ""}`);
 }
 
-const [cmd = "", a1, a2, a3] = process.argv.slice(2);
+const [cmd = "", a1, a2, a3, a4] = process.argv.slice(2);
 const browser = await chromium.launch({ args: ["--mute-audio"] });
 const page = await browser.newPage({ deviceScaleFactor: 1 });
 try {
@@ -329,10 +331,10 @@ try {
     await renderTables(page, Array.from({ length: n }, (_, i) => makeTable(50_000 + i)), a1);
   } else if (cmd === "hands" && a1 && (a3 === "tuned" || a3 === "held-out")) {
     const set = a3 === "tuned" ? TUNED : HELD_OUT;
-    const from = a3 === "tuned" ? 100_000 : 900_000;
+    const from = (a3 === "tuned" ? 100_000 : 900_000) + Number(a4 ?? 0);
     await renderHands(browser, Array.from({ length: Number(a2 ?? 100) }, (_, i) => makeHandTable(from + i, set)), a1);
   } else {
-    console.error("usage: make-fixtures.mjs templates | fixtures | sweep DIR N | hands DIR N tuned|held-out");
+    console.error("usage: make-fixtures.mjs templates | fixtures | sweep DIR N | hands DIR N tuned|held-out [SKIP]");
     process.exitCode = 1;
   }
 } finally {

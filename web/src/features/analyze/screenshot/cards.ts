@@ -72,6 +72,8 @@ class Face {
   readonly w: number;
   readonly h: number;
   readonly dist: Float32Array;
+  /** 1 inside the face's outline */
+  readonly within: Uint8Array;
   readonly blobs: Blob[] = [];
   /** pixels inside the face's outline */
   inside = 0;
@@ -79,6 +81,9 @@ class Face {
     readonly img: Img,
     labels: Int32Array,
     readonly reg: Region,
+    /** its sides taken straight, so a glyph that touches one (cut off by the next card, or drawn to the edge) counts as
+     * inside */
+    straight = false,
   ) {
     this.x0 = reg.x0;
     this.y0 = reg.y0;
@@ -98,12 +103,21 @@ class Face {
           if (y < colT[x]!) colT[x] = y;
           if (y > colB[x]!) colB[x] = y;
         }
+    if (straight) {
+      straighten(rowR);
+      // (the left side the same, mirrored)
+      const mirrored = rowL.map((x) => (x >= w ? -1 : w - 1 - x));
+      straighten(mirrored);
+      mirrored.forEach((x, y) => (rowL[y] = Math.max(0, w - 1 - x)));
+    }
     this.dist = new Float32Array(w * h);
+    this.within = new Uint8Array(w * h);
     const d = img.data;
     for (let y = 0; y < h; y++)
       for (let x = rowL[y]!; x <= rowR[y]!; x++) {
-        if (y < colT[x]! || y > colB[x]!) continue;
+        if (!straight && (y < colT[x]! || y > colB[x]!)) continue;
         this.inside++;
+        this.within[y * w + x] = 1;
         const o = ((this.y0 + y) * W + this.x0 + x) * 4;
         const dr = d[o]! - reg.r, dg = d[o + 1]! - reg.g, db = d[o + 2]! - reg.b;
         this.dist[y * w + x] = Math.sqrt(dr * dr + dg * dg + db * db);
@@ -182,6 +196,68 @@ class Face {
     return { grid: toGrid(cov, box.w, cut), aspect: cut.w / cut.h };
   }
 
+  /** The blobs with one that is a rank and its suit run together (a Q's tail in a heart) cut in two at its neck: the row
+   * with the least ink between the two. The same list where there is none. */
+  cutAtNeck(): Blob[] {
+    return this.blobs.flatMap((b) => {
+      const w = bw(b), h = bh(b);
+      if (h < 0.3 * this.h || h > 0.9 * this.h || h < 1.35 * w || w > 0.75 * this.w) return [b];
+      const row = (y: number) => {
+        let n = 0;
+        for (let x = b.x0; x <= b.x1; x++) if (this.dist[y * this.w + x]! >= INK) n++;
+        return n;
+      };
+      let at = -1, least = Infinity;
+      for (let y = b.y0 + Math.round(0.35 * h); y <= b.y0 + 0.7 * h; y++) if (row(y) < least) [at, least] = [y, row(y)];
+      if (at < 0 || least > 0.45 * w) return [b];
+      return [this.sub(b, b.y0, at - 1), this.sub(b, at + (least <= 2 ? 1 : 0), b.y1)].filter((x) => x.count >= 4);
+    });
+  }
+
+  /** The ink's box inside a band of the face, its own blobs' where they lie mostly in it. */
+  inkIn(y0: number, y1: number): Box | null {
+    const bs = this.blobs.filter((b) => Math.min(b.y1, y1) - Math.max(b.y0, y0) >= 0.55 * bh(b) && bh(b) >= 0.25 * (y1 - y0));
+    return bs.length ? boxOf(...bs) : null;
+  }
+
+  /** How well a template fits the ink in a box, by the part of it the face shows; null where that is too little. */
+  fit(box: Box, grid: Float32Array): number | null {
+    const { w, h, dist, within } = this;
+    const cov = new Float32Array(box.w * box.h), seen = new Float32Array(box.w * box.h);
+    let max = INK;
+    for (let y = 0; y < box.h; y++)
+      for (let x = 0; x < box.w; x++) {
+        const fx = box.x + x, fy = box.y + y;
+        if (fx < 0 || fy < 0 || fx >= w || fy >= h || !within[fy * w + fx]) continue;
+        seen[y * box.w + x] = 1;
+        max = Math.max(max, (cov[y * box.w + x] = dist[fy * w + fx]!));
+      }
+    for (let i = 0; i < cov.length; i++) cov[i] = Math.min(1, cov[i]! / (0.9 * max));
+    const all = { x: 0, y: 0, w: box.w, h: box.h };
+    const a = toGrid(cov, box.w, all), m = toGrid(seen, box.w, all);
+    const cells: number[] = [];
+    m.forEach((v, i) => {
+      if (v >= 0.8) cells.push(i);
+    });
+    if (cells.length < 0.3 * m.length) return null;
+    return similarity(Float32Array.from(cells, (i) => a[i]!), Float32Array.from(cells, (i) => grid[i]!));
+  }
+
+  /** The part of a blob between two rows, cut to its ink. */
+  private sub(b: Blob, y0: number, y1: number): Blob {
+    const o: Blob = { ...b, x0: b.x1, y0: y1, x1: b.x0, y1: y0, count: 0 };
+    for (let y = y0; y <= y1; y++)
+      for (let x = b.x0; x <= b.x1; x++)
+        if (this.dist[y * this.w + x]! >= INK) {
+          o.count++;
+          o.x0 = Math.min(o.x0, x);
+          o.x1 = Math.max(o.x1, x);
+          o.y0 = Math.min(o.y0, y);
+          o.y1 = Math.max(o.y1, y);
+        }
+    return o;
+  }
+
   /** The solid ink's mean colour in a box (the pixels at least 70% of the way to its strongest). */
   inkColour(box: Box): [number, number, number] {
     const { w, dist } = this;
@@ -202,6 +278,29 @@ class Face {
   }
 }
 
+/** A row-by-row right edge pushed out to the straight lines over its dents, and drawn in by the pixel the next card's
+ * border blurs. The top and bottom of it, where the face shows past the next card's rounded corners, don't count. */
+function straighten(edge: Int32Array) {
+  const n = edge.length, y0 = Math.round(0.12 * n), y1 = n - 1 - y0;
+  const hull: number[] = [];
+  for (let y = y0; y <= y1; y++) {
+    if (edge[y]! < 0) continue;
+    while (hull.length >= 2) {
+      const a = hull.at(-2)!, b = hull.at(-1)!;
+      if ((edge[b]! - edge[a]!) * (y - a) <= (edge[y]! - edge[a]!) * (b - a)) hull.pop();
+      else break;
+    }
+    hull.push(y);
+  }
+  if (hull.length < 2) return;
+  const line = new Float64Array(n);
+  for (let i = 1; i < hull.length; i++) {
+    const a = hull[i - 1]!, b = hull[i]!;
+    for (let y = i === 1 ? 0 : a; y < (i === hull.length - 1 ? n : b); y++) line[y] = edge[a]! + ((edge[b]! - edge[a]!) * (Math.max(y0, Math.min(y1, y)) - a)) / (b - a);
+  }
+  for (let y = 0; y < n; y++) edge[y] = Math.floor(line[y]!) - 1;
+}
+
 const boxOf = (...bs: Blob[]): Box => {
   const x0 = Math.min(...bs.map((b) => b.x0)), y0 = Math.min(...bs.map((b) => b.y0));
   return { x: x0, y: y0, w: Math.max(...bs.map((b) => b.x1)) - x0 + 1, h: Math.max(...bs.map((b) => b.y1)) - y0 + 1 };
@@ -217,6 +316,8 @@ interface Index {
   shape: Map<string, number>;
   /** the suit's colour: the ink's, or the face's where the ink is white on a coloured face */
   hue: Hue;
+  /** the suit's box in the face */
+  suitBox: Box;
   /** x of the index in the image */
   x: number;
   /** the suit was cut from where it should be, not found as a glyph of its own */
@@ -230,22 +331,37 @@ function clip(b: Box, face: { w: number; h: number }): Box | null {
   return w >= 3 && h >= 3 ? { x, y, w, h } : null;
 }
 
-/** Every corner index in a face: a rank (one glyph, or two side by side for 10) with a suit glyph right under it. */
-function indexesOf(face: Face): Index[] {
+/** Every corner index in a face. Where there is none, or an unsure one, the face is looked at again: with its sides taken
+ * straight (a wide 10 drawn to the edge), and with a rank and suit that touch cut apart. The surest is kept. */
+function indexesOf(face: Face, again: () => Face): Index[] {
+  let out = indexesIn(face);
+  const sure = (ixs: readonly Index[]) => Math.max(-1, ...ixs.map((x) => x.rankConf));
+  if (out.length > 1 || sure(out) >= 0.5) return out;
+  const other = again();
+  for (const f of [face, other])
+    for (const blobs of [f.blobs, f.cutAtNeck()]) {
+      const ixs = indexesIn(f, blobs);
+      if (ixs.length === 1 && sure(ixs) > sure(out)) out = ixs;
+    }
+  return out;
+}
+
+/** A rank (one glyph, or two side by side for 10) with a suit glyph right under it. */
+function indexesIn(face: Face, blobs: readonly Blob[] = face.blobs): Index[] {
   // a face's height: its own, but a strip (a card half covered) is as tall as a card
   const H = face.h;
   const faceHue = hueOf(face.reg.r, face.reg.g, face.reg.b);
   const used = new Set<Blob>();
   const out: Index[] = [];
-  const ranks = face.blobs
-    .filter((b) => b.y0 <= 0.4 * H && bh(b) >= 0.1 * H && bh(b) <= 0.5 * H && bw(b) <= 0.6 * H)
+  const ranks = blobs
+    .filter((b) => b.y0 <= 0.4 * H && bh(b) >= 0.1 * H && bh(b) <= 0.5 * H && bw(b) <= 0.66 * H)
     .sort((a, b) => a.y0 - b.y0 || a.x0 - b.x0);
   for (const rb of ranks) {
     if (used.has(rb)) continue;
     // 10: a second glyph beside it (either side: a round 0 can stand taller than its 1), as tall and level with it
     const level = (o: Blob) => Math.abs((o.y0 + o.y1) / 2 - (rb.y0 + rb.y1) / 2) <= 0.2 * bh(rb) && Math.abs(bh(o) - bh(rb)) <= 0.25 * bh(rb);
     const gap = (a: Blob, b: Blob) => b.x0 - a.x1;
-    const pair = face.blobs.find((o) => o !== rb && !used.has(o) && level(o) && (o.x0 > rb.x0 ? gap(rb, o) : gap(o, rb)) <= 0.45 * bh(rb) && (o.x0 > rb.x0 ? gap(rb, o) : gap(o, rb)) >= -0.2 * bh(rb));
+    const pair = blobs.find((o) => o !== rb && !used.has(o) && level(o) && (o.x0 > rb.x0 ? gap(rb, o) : gap(o, rb)) <= 0.45 * bh(rb) && (o.x0 > rb.x0 ? gap(rb, o) : gap(o, rb)) >= -0.2 * bh(rb));
     let best: { blobs: Blob[]; label: string; score: number; second: number } | null = null;
     const judge = (t: Blob[]) => {
       const { grid, aspect } = face.glyph(boxOf(...t));
@@ -261,7 +377,7 @@ function indexesOf(face: Face): Index[] {
     const rbox = boxOf(...best.blobs);
     const rcx = rbox.x + rbox.w / 2;
     // the suit: the nearest glyph under the rank, about level with it
-    const suit = face.blobs
+    const suit = blobs
       .filter((o) => !best.blobs.includes(o) && !used.has(o) && o.y0 >= rbox.y + rbox.h - 0.08 * H && o.y0 <= rbox.y + rbox.h + 0.22 * H)
       .filter((o) => Math.abs((o.x0 + o.x1) / 2 - rcx) <= 0.6 * Math.max(rbox.w, bw(o)) && bh(o) >= 0.05 * H && bh(o) <= 0.45 * H)
       .sort((a, b) => a.y0 - b.y0)[0];
@@ -274,15 +390,71 @@ function indexesOf(face: Face): Index[] {
     if (!sg.grid.length) continue;
     const shape = scores(sg.grid, sg.aspect, SUIT_T);
     if (!suit && (ranked(shape)[0]?.[1] ?? 0) < 0.5) continue;
+    // (a small suit's shape says little; the big one in the card's middle or corner, whole and of the same colour, says more)
+    const pip = suit && blobs.filter((o) => o !== suit && !best.blobs.includes(o) && bh(o) >= 1.25 * bh(suit) && bh(o) <= 0.7 * H && bw(o) / bh(o) > 0.6 && bw(o) / bh(o) < 1.4 && o.x1 < face.w - 2 && o.y0 > rbox.y && Math.max(Math.abs(o.r - suit.r), Math.abs(o.g - suit.g), Math.abs(o.b - suit.b)) < 70).sort((a, b) => bh(b) - bh(a))[0];
+    if (pip) {
+      const g = face.glyph(boxOf(pip));
+      const of = g.grid.length ? scores(g.grid, g.aspect, SUIT_T) : new Map<string, number>();
+      if ((ranked(of)[0]?.[1] ?? 0) >= 0.6) for (const [k, v] of of) shape.set(k, (v * bh(pip) + (shape.get(k) ?? 0) * bh(suit)) / (bh(pip) + bh(suit)));
+    }
     const [ir, ig, ib] = suit ? [suit.r, suit.g, suit.b] : face.inkColour(sbox);
     const inkHue = hueOf(ir, ig, ib);
     // white ink on a coloured (or dark) face: the face is the suit's colour
     const hue: Hue = inkHue === "light" ? faceHue : inkHue;
     for (const b of best.blobs) used.add(b);
     if (suit) used.add(suit);
-    out.push({ rank: best.label, rankConf: conf(best.score, best.second), rankBox: rbox, shape, hue, x: face.x0 + rbox.x, suitCut: !suit });
+    out.push({ rank: best.label, rankConf: conf(best.score, best.second), rankBox: rbox, shape, hue, suitBox: sbox, x: face.x0 + rbox.x, suitCut: !suit });
   }
   return out;
+}
+
+/** The index of a card the next one half hides, rank and suit both cut off at its edge: matched by the part that shows,
+ * in the places the covering card has its own (`by`, the same deck's). */
+function halfHidden(face: Face, cover: Face, by: Index): Index | null {
+  const middle = by.rankBox.x + by.rankBox.w / 2 > 0.4 * cover.w;
+  const read = (place: Box, ts: typeof compiled): { scores: Map<string, number>; box: Box } | null => {
+    const ink = face.inkIn(place.y, place.y + place.h - 1);
+    if (!ink) return null;
+    const out = new Map<string, number>();
+    let box = ink;
+    // (how tall it is whole: as its ink shows it, or as the covering card's is, where part of its height is hidden)
+    const tops = [...new Set([ink.y, place.y])], feet = [...new Set([ink.y + ink.h, place.y + place.h])];
+    for (const t of ts)
+      for (const top of tops)
+        for (const foot of feet) {
+          const h = foot - top, w = Math.round(t.aspect * h);
+          if (h < 6 || w < 3 || ink.x + ink.w > ink.x + w + 0.15 * h) continue;
+          const fit = face.fit({ x: ink.x, y: top, w, h }, t.grid);
+          if (fit === null) continue;
+          // (drawn in the card's middle, a glyph starts half its width left of it)
+          const off = middle ? Math.abs(ink.x - (cover.w / 2 - w / 2)) / h : 0;
+          const s = fit - 0.6 * Math.max(0, off - 0.04);
+          if (s > (out.get(t.label) ?? -Infinity)) {
+            out.set(t.label, s);
+            if (s >= Math.max(...out.values())) box = ink;
+          }
+        }
+    return out.size ? { scores: out, box } : null;
+  };
+  const rank = read(by.rankBox, RANK_T);
+  // (too little of a suit to tell its shape still has its colour)
+  const place = face.inkIn(by.suitBox.y, by.suitBox.y + by.suitBox.h - 1);
+  const suit = read(by.suitBox, SUIT_T) ?? (place && { scores: new Map(["s", "h", "d", "c"].map((k) => [k, 0])), box: place });
+  if (!rank || !suit) return null;
+  const [first, next] = ranked(rank.scores);
+  if (!first || first[1] < 0.5) return null;
+  const [r, g, b] = face.inkColour(suit.box);
+  const inkHue = hueOf(r, g, b);
+  return {
+    rank: first[0],
+    rankConf: 0.9 * conf(first[1], next?.[1] ?? 0),
+    rankBox: rank.box,
+    shape: suit.scores,
+    hue: inkHue === "light" ? hueOf(face.reg.r, face.reg.g, face.reg.b) : inkHue,
+    suitBox: suit.box,
+    x: face.x0 + rank.box.x,
+    suitCut: true,
+  };
 }
 
 /** 0..1 from a template score and the next label's: high where it matched well and nothing else came close. */
@@ -368,12 +540,22 @@ export function scanCards(img: Img, cut: ReturnType<typeof segment> = segment(im
     const covered = () => faces.some((o) => o !== face && Math.abs(o.x0 - (face.x0 + face.w)) <= 4 && Math.abs(o.h - face.h) <= 0.12 * face.h && Math.abs(o.y0 - face.y0) <= 0.12 * face.h);
     if (hue === "dark" && aspect > 0.9) continue;
     if (hue === "dark" && aspect < 0.5 && !covered()) continue;
-    for (const ix of indexesOf(face)) found.push({ face, ix });
+    for (const ix of indexesOf(face, () => new Face(img, labels, face.reg, true))) found.push({ face, ix });
   }
   // (a figure's strokes, an 8's, can look like a tiny card with a glyph on it: a card is far bigger than the text, and
   // about as big as the surest card found)
   const least = 0.4 * Math.max(0, ...found.filter(({ ix }) => ix.rankConf >= 0.3).map(({ face }) => face.h));
   found.splice(0, found.length, ...found.filter(({ face }) => face.h >= Math.max(least, 0.022 * Math.max(img.width, img.height))));
+  // a card the next one half hides: its own glyphs cut off, read by what shows of them
+  for (const face of faces) {
+    const own = found.filter((f) => f.face === face);
+    if (own.length > 1 || (own[0] && own[0].ix.rankConf >= 0.5)) continue;
+    const over = found.find(({ face: o }) => o !== face && o.x0 > face.x0 + 0.25 * o.w && o.x0 <= face.x0 + face.w + 4 && face.x0 + face.w - o.x0 <= 0.4 * o.w && Math.abs(o.h - face.h) <= 0.15 * o.h && Math.abs(o.y0 - face.y0) <= 0.15 * o.h);
+    const ix = over ? halfHidden(new Face(img, labels, face.reg, true), over.face, over.ix) : null;
+    if (!ix || (own[0] && ix.rankConf <= own[0].ix.rankConf)) continue;
+    if (own[0]) found.splice(found.indexOf(own[0]), 1);
+    found.push({ face, ix });
+  }
   const fourColour = found.some(({ ix }) => ix.hue === "blue" || ix.hue === "green");
   const cards: FoundCard[] = found.map(({ face, ix }) => {
     const s = suitOf(ix, fourColour);

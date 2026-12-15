@@ -299,7 +299,7 @@ export function drawHand(t) {
   });
   // the dealer button, then the bets
   {
-    const at = inward(t.button, 26, 26, 0.12, 70);
+    const at = inward(t.button, 26, 26, 0, 70);
     if (!at) (t.unplaced ??= []).push("the button");
     else
     el(`left:${at[0]}px;top:${at[1]}px;width:26px;height:26px;border-radius:50%;background:${t.dealer.bg};border:2px solid ${t.dealer.ring};box-sizing:border-box;color:${t.dealer.ink};font:700 15px Arial;display:flex;align-items:center;justify-content:center;z-index:4`, "D");
