@@ -829,9 +829,8 @@ test("7n. A real final table from the Tournaments page: open in Study on its sto
   await expect(page).toHaveURL(/\/study/);
   await expect(page.getByText(/Your setup: .*payouts 10,000,000\/6,000,000\//).first()).toBeVisible();
   await expect(actions(page)).toBeVisible({ timeout: 120_000 });
-  // (its first hand, first in from UTG, from the stored file: named an approximate model, in prize equity)
-  await expect(page.getByRole("button", { name: /Preflop solve \(class-level model\)/ }).first()).toBeVisible({ timeout: 120_000 });
-  await expect(page.getByText(/prize equity/i).first()).toBeVisible();
+  // (its first hand, first in from UTG, from the stored file, under the class-level solve's own name)
+  await expect(page.getByRole("status").filter({ hasText: /UTG to act .*Preflop solve \(class-level model\).* precomputed .* paid in prize equity/ })).toBeVisible({ timeout: 120_000 });
   expect(new Set(fetched).size, "one stored file").toBe(1);
   const file = fetched[0];
 
