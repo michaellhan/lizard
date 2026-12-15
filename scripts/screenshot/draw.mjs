@@ -266,19 +266,26 @@ export function drawHand(t) {
     const fill = B.kind === "stripes" ? `repeating-linear-gradient(45deg,${B.a} 0 3px,${B.b} 3px 5px)` : B.a;
     for (let k = 0; k < 2; k++) el(`left:${left + k * step}px;top:${top}px;width:${kw}px;height:${kh}px;border-radius:3px;background:${fill};border:${B.kind === "framed" ? `2px solid ${B.b}` : "1px solid #222"};box-sizing:border-box;z-index:${5 + k}`);
   });
-  // a spot for a box of w by h, from the seat towards the middle, clear of what is there
+  // a spot for a box of w by h, from the seat towards the middle, clear of what is there and nearer this seat's plate
+  // than any other's (a person has to be able to tell whose it is); `sway` px: to a side of the seat first
+  const plateGap = (k, px, py) => {
+    const [x, y] = seatAt(k);
+    return Math.hypot(Math.max(0, Math.abs(px - x) - bw / 2), Math.max(0, Math.abs(py - y) - bh / 2));
+  };
   const inward = (i, w, h, from, sway = 0) => {
     const [x, y] = seatAt(i);
-    for (let f = from; f < 0.85; f += 0.03)
-      for (const s of sway ? [sway, -sway, 0] : [0, 0.18, -0.18]) {
-        const dx = cx - x, dy = cy - y;
-        const px = x + f * dx - s * dy * 0.9 - w / 2, py = y + f * dy + s * dx * 0.5 - h / 2;
-        const b = { x: px, y: py, w, h };
-        if (px > 2 && py > 30 && px + w < t.W - 2 && !hits(b)) {
-          take(px, py, w, h);
-          return [Math.round(px), Math.round(py)];
+    const dx = cx - x, dy = cy - y, len = Math.hypot(dx, dy) || 1;
+    for (const near of [0.85, 1.05])
+      for (let f = from; f < 0.85; f += 0.03)
+        for (const s of sway ? [sway, -sway, 0.6 * sway, -0.6 * sway, 1.5 * sway, -1.5 * sway, 0] : [0, 45, -45, 70, -70]) {
+          const mx = x + f * dx - (s * dy) / len, my = y + f * dy + (s * dx) / len;
+          const b = { x: mx - w / 2, y: my - h / 2, w, h };
+          if (b.x <= 2 || b.y <= 30 || b.x + w >= t.W - 2 || hits(b)) continue;
+          const own = plateGap(i, mx, my);
+          if (t.seats.some((_, k) => k !== i && plateGap(k, mx, my) * near < own)) continue;
+          take(b.x, b.y, w, h);
+          return [Math.round(b.x), Math.round(b.y)];
         }
-      }
     return null;
   };
   // tags: the last action, on the plate's edge
@@ -292,7 +299,9 @@ export function drawHand(t) {
   });
   // the dealer button, then the bets
   {
-    const at = inward(t.button, 26, 26, 0.16, 0.3) ?? [4, 60];
+    const at = inward(t.button, 26, 26, 0.12, 70);
+    if (!at) (t.unplaced ??= []).push("the button");
+    else
     el(`left:${at[0]}px;top:${at[1]}px;width:26px;height:26px;border-radius:50%;background:${t.dealer.bg};border:2px solid ${t.dealer.ring};box-sizing:border-box;color:${t.dealer.ink};font:700 15px Arial;display:flex;align-items:center;justify-content:center;z-index:4`, "D");
   }
   t.seats.forEach((s, i) => {

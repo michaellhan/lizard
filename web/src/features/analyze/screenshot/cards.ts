@@ -335,18 +335,26 @@ function dealerOf(face: Face): CardScan["dealer"] {
 /** The dealer button's box, for the OCR to leave out. */
 export const dealerBox = (d: NonNullable<CardScan["dealer"]>) => ({ x: d.x - d.r - 2, y: d.y - d.r - 2, w: 2 * d.r + 4, h: 2 * d.r + 4 });
 
+/** The surest dealer button among the regions. */
+function dealerIn(img: Img, { labels, regions }: ReturnType<typeof segment>): CardScan["dealer"] {
+  let dealer: CardScan["dealer"] = null;
+  for (const r of regions) {
+    const w = widthOf(r), h = heightOf(r);
+    if (h < 10 || h > 80 || w / h < 0.8 || w / h > 1.25 || r.count < 40) continue;
+    const d = dealerOf(new Face(img, labels, r));
+    if (d && (!dealer || d.conf > dealer.conf)) dealer = d;
+  }
+  return dealer;
+}
+
 /** Every card the picture shows face up, and the dealer button. */
 export function scanCards(img: Img, cut: ReturnType<typeof segment> = segment(img)): CardScan {
   const { labels, regions } = cut;
   const faces: Face[] = [];
-  let dealer: CardScan["dealer"] = null;
+  // (a JPEG's noise cuts a small button to pieces: looked for again with colours held less strictly apart)
+  const dealer = dealerIn(img, cut) ?? dealerIn(img, segment(img, 40)) ?? dealerIn(img, segment(img, 55));
   let looked = 0;
   for (const r of regions) {
-    const w = widthOf(r), h = heightOf(r);
-    if (h >= 10 && h <= 80 && w / h >= 0.8 && w / h <= 1.25 && r.count >= 40) {
-      const d = dealerOf(new Face(img, labels, r));
-      if (d && (!dealer || d.conf > dealer.conf)) dealer = d;
-    }
     if (!faceLike(r, img)) continue;
     looked++;
     faces.push(new Face(img, labels, r));

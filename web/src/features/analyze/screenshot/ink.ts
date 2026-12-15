@@ -123,6 +123,9 @@ export function inkOf(img: Img, labels: Int32Array, regions: readonly Region[], 
   for (const m of raw) {
     const { box: b } = m;
     const fill = m.count / (b.w * b.h);
+    // the rounded corner or the side of a plate's border: a thin stroke round an empty box
+    if (b.w >= 7 * s && b.h >= 7 * s && fill < 0.17) continue;
+    if (b.h >= 1.3 * usual && b.w <= 2.2 * s && b.h > 13 * s) continue;
     if (m.strength < FAINT * 1.3 || b.h > Math.max(3 * usual, 24 * s) || b.w > 14 * usual) continue;
     // a chip, a pip or an icon: as wide as it is tall, solid, taller than the letters, and no letter as tall beside it
     if (b.h >= 1.7 * usual && fill >= 0.58 && b.w / b.h > 0.75 && b.w / b.h < 1.35 && !raw.some((o) => o !== m && Math.abs(o.box.h - b.h) <= 0.2 * b.h && Math.abs(o.box.y - b.y) <= 0.2 * b.h && Math.max(o.box.x - (b.x + b.w), b.x - (o.box.x + o.box.w)) <= 0.5 * b.h)) continue;
@@ -164,8 +167,8 @@ export function inkOf(img: Img, labels: Int32Array, regions: readonly Region[], 
 function shapesOf(img: Img, labels: Int32Array, regions: readonly Region[], covered: Uint8Array, s: number): Shape[] {
   const { width: w, height: h } = img;
   const n = w * h;
-  // (as small as a tenth of a hundredth of the picture up: the table, the page and the rim are the rest)
-  const small = regions.map((r) => r.count < 0.004 * n);
+  // (the table, the page and the rim, even a short piece of it, are too big or too long to be part of one)
+  const small = regions.map((r) => r.count < 0.004 * n && r.x1 - r.x0 < 70 * s && r.y1 - r.y0 < 70 * s);
   const seen = new Uint8Array(n);
   const stack: number[] = [];
   const out: Shape[] = [];
@@ -200,8 +203,9 @@ function shapesOf(img: Img, labels: Int32Array, regions: readonly Region[], cove
 }
 
 /** The ink as a picture for the OCR, black on white, enlarged `scale` times (bilinear); `line`: that line's own marks
- * alone, with a white margin round them. */
-export function inkPicture(k: Pick<Ink, "width" | "height" | "ink" | "marks" | "markAt">, scale: number, line?: InkLine, margin = 10): Img {
+ * alone, with a white margin round them; `sharp`: the half-lit edges of the letters taken in, so ones that nearly touch
+ * stand apart. */
+export function inkPicture(k: Pick<Ink, "width" | "height" | "ink" | "marks" | "markAt">, scale: number, line?: InkLine, margin = 10, sharp = false): Img {
   const b = line?.box ?? { x: 0, y: 0, w: k.width, h: k.height };
   const m = line ? margin : 0;
   const own = line ? new Set([...line.letters, ...line.low]) : null;
@@ -218,7 +222,7 @@ export function inkPicture(k: Pick<Ink, "width" | "height" | "ink" | "marks" | "
       const sx = b.x + (x - m + 0.5) / scale - 0.5, x0 = Math.floor(sx), fx = sx - x0;
       const v = (at(x0, y0) * (1 - fx) + at(x0 + 1, y0) * fx) * (1 - fy) + (at(x0, y0 + 1) * (1 - fx) + at(x0 + 1, y0 + 1) * fx) * fy;
       const o = (y * W + x) * 4;
-      out[o] = out[o + 1] = out[o + 2] = 255 - v;
+      out[o] = out[o + 1] = out[o + 2] = 255 - (sharp ? Math.min(255, 280 * (v / 255) ** 1.6) : v);
     }
   }
   return { width: W, height: H, data: out };
@@ -267,7 +271,7 @@ export function textLines(k: Pick<Ink, "marks" | "ground">, s: number): InkLine[
   const home = (m: Mark, among: readonly InkLine[]) =>
     among.find((l) => {
       const h = tall(l), y = m.y + m.h / 2;
-      return m.h < 0.5 * h && m.strength >= 0.36 * strong(l) && y >= l.box.y - 0.1 * h && y <= l.box.y + l.box.h + 0.3 * h && m.x >= l.box.x - 0.5 * h && m.x + m.w <= l.box.x + l.box.w + 0.5 * h;
+      return m.h < 0.5 * h && m.strength >= 0.5 * strong(l) && y >= l.box.y - 0.1 * h && y <= l.box.y + l.box.h + 0.3 * h && m.x >= l.box.x - 0.5 * h && m.x + m.w <= l.box.x + l.box.w + 0.5 * h;
     });
   const kept: InkLine[] = [];
   const small = lines.filter((l) => l.letters.length === 1);
@@ -289,4 +293,27 @@ export function textLines(k: Pick<Ink, "marks" | "ground">, s: number): InkLine[
 function around(ms: readonly Box[]): Box {
   const x0 = Math.min(...ms.map((m) => m.x)), y0 = Math.min(...ms.map((m) => m.y));
   return { x: x0, y: y0, w: Math.max(...ms.map((m) => m.x + m.w)) - x0, h: Math.max(...ms.map((m) => m.y + m.h)) - y0 };
+}
+
+/** Whether the picture shows what is in `shape` again somewhere in `within`: the same drawing, pixel for pixel but for
+ * a little noise (a card back drawn at one seat is drawn alike at the others, whatever it stands on there). */
+export function showsAgain(img: Img, shape: Box, within: Box): boolean {
+  const { width: w, height: h, data: d } = img;
+  // (its middle, off whatever is round it; every second or third pixel is plenty)
+  const ix = Math.round(shape.w * 0.12), iy = Math.round(shape.h * 0.12);
+  const pw = shape.w - 2 * ix, ph = shape.h - 2 * iy;
+  const by = Math.max(1, Math.round(Math.min(pw, ph) / 14));
+  const at: { o: number; dx: number; dy: number }[] = [];
+  for (let dy = 0; dy < ph; dy += by) for (let dx = 0; dx < pw; dx += by) at.push({ o: ((shape.y + iy + dy) * w + shape.x + ix + dx) * 4, dx, dy });
+  const far = 34 * 3 * at.length;
+  for (let y = Math.max(0, Math.round(within.y)); y + ph <= Math.min(h, within.y + within.h); y++)
+    for (let x = Math.max(0, Math.round(within.x)); x + pw <= Math.min(w, within.x + within.w); x++) {
+      let sum = 0;
+      for (let i = 0; i < at.length && sum <= far; i++) {
+        const a = at[i]!, o = ((y + a.dy) * w + x + a.dx) * 4;
+        sum += Math.abs(d[o]! - d[a.o]!) + Math.abs(d[o + 1]! - d[a.o + 1]!) + Math.abs(d[o + 2]! - d[a.o + 2]!);
+      }
+      if (sum <= far) return true;
+    }
+  return false;
 }

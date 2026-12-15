@@ -15,15 +15,15 @@ export type Ocr = (img: Img, mode: OcrMode) => Promise<readonly TBlock[] | null>
 
 const MARGIN = 12;
 /** how tall a line is drawn for the OCR, px, and how tall the second time */
-const TALL = 28;
-const TALLER = 40;
+const TALL = 32;
+const TALLER = 44;
 
 const overlap = (a: Box, b: Box) => Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
 
 /** One line read at one height: its words in the picture's own pixels. */
 async function readLine(k: Ink, l: InkLine, tall: number, ocr: Ocr): Promise<OcrLine | null> {
   const scale = Math.min(6, tall / l.box.h);
-  const got = linesOf(await ocr(inkPicture(k, scale, l, MARGIN), "line"), 1);
+  const got = linesOf(await ocr(inkPicture(k, scale, l, MARGIN, tall === TALL), "line"), 1);
   const words: OcrWord[] = got
     .flatMap((x) => x.words)
     .map((w) => ({ ...w, box: { x: l.box.x + (w.box.x - MARGIN) / scale, y: l.box.y + (w.box.y - MARGIN) / scale, w: w.box.w / scale, h: w.box.h / scale } }))
@@ -44,15 +44,14 @@ export function withPoints(w: OcrWord, l: Pick<InkLine, "letters" | "low">): Ocr
   const points = l.low.filter((m) => inside(m) && m.y + m.h / 2 > foot - 0.3 * tall && m.w <= 0.4 * tall && m.x > letters[0]!.x && m.x < letters.at(-1)!.x);
   const read = [...w.text].filter((c) => c === "." || c === ",").length;
   if (points.length <= read) return w;
+  // each point goes after as many characters as there are letters to its left, where those are figures one by one (two
+  // that touch are one wide mark, and then the count says nothing)
   const chars = [...w.text].filter((c) => c !== "." && c !== ",");
-  if (chars.length !== letters.length) return { ...w, conf: Math.min(w.conf, 40) };
-  let text = "";
-  letters.forEach((m, i) => {
-    text += chars[i]!;
-    const next = letters[i + 1];
-    if (next && points.some((p) => p.x + p.w / 2 > m.x + m.w / 2 && p.x + p.w / 2 < next.x + next.w / 2)) text += ".";
-  });
-  return { ...w, text, conf: Math.min(w.conf, 75) };
+  const after = points.map((p) => letters.filter((m) => m.x + m.w / 2 < p.x + p.w / 2));
+  const clear = after.every((ms) => ms.every((m) => m.w <= 0.95 * tall) && /\d/.test(chars[ms.length - 1] ?? "") && /\d/.test(chars[ms.length] ?? ""));
+  if (!clear) return { ...w, conf: Math.min(w.conf, 40) };
+  const at = new Set(after.map((ms) => ms.length));
+  return { ...w, text: chars.map((c, i) => (at.has(i) ? `.${c}` : c)).join(""), conf: Math.min(w.conf, 75) };
 }
 
 const same = (a: OcrLine, b: OcrLine) => {
@@ -62,13 +61,15 @@ const same = (a: OcrLine, b: OcrLine) => {
 const isNumber = (l: OcrLine) => /\d/.test(l.text);
 
 /** Every line of text the picture shows. */
-export async function readLines(k: Ink, ocr: Ocr): Promise<OcrLine[]> {
+export async function readLines(k: Ink, ocr: Ocr, step: (done: number) => void = () => undefined): Promise<OcrLine[]> {
   const s = sizeOf(k);
   const scale = Math.max(k.width, k.height) <= 1400 ? 2 : 1;
   const whole = linesOf(await ocr(inkPicture(k, scale), "sparse"), scale);
   const out: OcrLine[] = [];
   const usedWhole = new Set<OcrLine>();
-  for (const l of textLines(k, s)) {
+  const found = textLines(k, s);
+  for (const [i, l] of found.entries()) {
+    step((i + 1) / (found.length + 1));
     let first = await readLine(k, l, TALL, ocr);
     // what the whole picture's reading has in the same place
     const there = whole.filter((o) => overlap(o.box, l.box) >= 0.5 * Math.min(o.box.w * o.box.h, l.box.w * l.box.h));
@@ -98,6 +99,7 @@ export async function readLines(k: Ink, ocr: Ocr): Promise<OcrLine[]> {
     }
   }
   // what no line of the ink holds
-  for (const o of whole) if (!usedWhole.has(o) && o.conf >= 30) out.push(o);
+  // (a few letters in a box too narrow for them are a stroke misread)
+  for (const o of whole) if (!usedWhole.has(o) && o.conf >= 30 && o.box.w >= 0.2 * o.box.h * o.text.length) out.push(o);
   return out.sort((a, b) => a.box.y - b.box.y || a.box.x - b.box.x);
 }
