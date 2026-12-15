@@ -27,7 +27,8 @@ over PARTS disjoint subsets of FLOPS flops each, so the steps average their nois
 many flops (its rounds take turns over FINE_PARTS disjoint subsets). Subsets are systematic samples
 (gto.flop_library.representative_flops). Every solve is written to RUN/r<round>/ as it finishes and a finished round to
 RUN/round<k>.npz, so a stopped run continues where it was (and a longer plan continues a finished one). At most --workers
-processes, each about 130 MB on the quick tree (bk64s32) and up to 970 MB on the finer one (fine_tree).
+processes (FINE_WORKERS on the finer tree), each about 130 MB on the quick tree (bk64s32) and up to 970 MB on the finer
+one (fine_tree).
 """
 from __future__ import annotations
 
@@ -57,6 +58,7 @@ TRACE = 1e-5                      # the least weight of a class in a flop solve,
 # iterations by pot, times --iters: the deeper the stacks against the pot, the slower a solve settles
 ITER_SCALE = {0: 1.5, 1: 1.0, 2: 0.8, 3: 0.6}
 FINE_PARTS, FINE_KEEP = 4, 3      # the finer tree's flops: disjoint subsets taken in turn, and how many of them are pooled
+FINE_WORKERS = 3                  # at most this many of its solves at once (up to 1 GB each)
 FINE_MENU = "one-size"            # both trees' bet sizes there, and the least weight of a class in their ranges (against the
 FINE_LEAST = 0.02                 # heaviest; a lighter one's difference is fitted on the others'): for memory
 
@@ -473,7 +475,7 @@ def iterate(run: Run, pool, start: str, step: float, log=print):
         if fine:
             fs = sample_of(fine, FINE_PARTS, len(deltas)) if run.solver is None else run.feat.flops
             quick, _ = run.solve_spots(f"r{k}-quick", prof, pool, fs, fine_iters, None, FINE_MENU, FINE_LEAST)
-            with fresh_pool(run.kw["workers"]) if pool is not None else contextlib.nullcontext() as big:
+            with fresh_pool(min(run.kw["workers"], FINE_WORKERS)) if pool is not None else contextlib.nullcontext() as big:
                 finer, _ = run.solve_spots(f"r{k}-fine", prof, big, fs, fine_iters, "fine", FINE_MENU, FINE_LEAST)
             top = max(float(s["info"][3]) for x in finer.values() for s in x if "info" in s)
             log(f"  r{k}: {fine} flops on the finer tree, {sum(float(s['info'][1]) for x in finer.values() for s in x):.0f}"
