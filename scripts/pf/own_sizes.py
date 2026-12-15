@@ -73,12 +73,20 @@ TRUTHS = [
 
 
 def asked(at):
-    """The game a line with these sizes asks for, each level by its multiplier (pfLineSizes.ts does it in chips)."""
+    """The game Analyze asks for a line raised at these sizes (pfLineSizes.ts): each level against the bet as that game has
+    it, the charts' size where the hand's raise is within 10% of it, else the grid's nearest. (The 4bet's by the line that
+    3bets from a seat that posted nothing, the blinds' own heads-up; a blind's 3bet line can ask another.)"""
     out = {}
-    for k, v in at.items():
-        if v != "jam" and abs(v / CHART[k] - 1) <= 0.1 + 1e-9:
-            continue
-        out[k] = v if v == "jam" else min(GRID[k], key=lambda g: abs(g / v - 1))
+
+    def put(k, played, faced):
+        if abs(played / (CHART[k] * faced) - 1) <= 0.1 + 1e-9:
+            return CHART[k] * faced
+        out[k] = min(GRID[k], key=lambda g: abs(g * faced / played - 1))
+        return out[k] * faced
+    opened = {k: put(k, at[k], 1.0) for k in ("open", "sb_open") if k in at}
+    third = {k: put(k, at[o] * at[k], opened[o]) for k, o in (("ip_3bet", "open"), ("blind_3bet", "open"), ("bvb_3bet", "sb_open")) if k in at}
+    k, o = ("ip_3bet", "open") if "ip_3bet" in at else ("bvb_3bet", "sb_open")
+    put("four_x", at[o] * at[k] * at["four_x"], third[k])
     return out
 
 

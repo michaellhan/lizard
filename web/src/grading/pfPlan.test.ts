@@ -32,6 +32,15 @@ describe("the games of a run", () => {
     expect(planGames([w("a", { open: 3 }), w("b", { open: 3 }, { stack: 60 }), w("c", { open: 3.5 }), w("d", { iso: "chart" }, {}, ["CO"])])).toHaveLength(4);
     expect(ids(planGames([w("d", { iso: "chart" }, {}, ["CO"]), w("e", {}, {}, ["CO", "SB"])]))).toEqual([["d", "e"]]);
   });
+  it("at a small table are each line's own, the charts' sizes past it: they solve in seconds", () => {
+    const hu = (id: string, levels: AtSizes) => w(id, levels, { players: 2, hero: "SB" });
+    const waits = [hu("a", { sb_open: 2.5 }), hu("b", { sb_open: 2.5, bvb_3bet: 4 }), hu("c", { sb_open: 2.5 })];
+    expect(ids(planGames(waits)).sort()).toEqual([["a", "c"], ["b"]]);
+    // (a kept game answers the lines at its own sizes, and none that leave one of them open)
+    const at = { sb_open: 2.5, bvb_3bet: 4 };
+    const gs = planGames(waits, [{ table: tableKey(waits[0]!.state), tree: { sizing: "chart", at } }]);
+    expect(gs.map((g) => [g.kept, g.items.map((x) => x.id), g.tree])).toEqual([[true, ["b"], { sizing: "chart", at }], [false, ["a", "c"], { sizing: "chart", at: { sb_open: 2.5 } }]]);
+  });
   it("go by the decisions each answers for its time, the hands' order among equals", () => {
     const hu = (id: string) => w(id, { sb_open: 2.5 }, { players: 2, hero: "SB" });
     const gs = planGames([w("a", { open: 3 }), w("b", { open: 3.5 }), w("c", { open: 3.5 }), hu("h")]);

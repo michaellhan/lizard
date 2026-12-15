@@ -1,11 +1,12 @@
 // Which preflop games a run solves, and in what order (docs/ACCURACY.md section 46): the decisions waiting for a game of
 // their own (features/analyze/grading.ts gradeHands) put together into as few games as their sizes allow, the ones this
 // browser already solved first, then those that answer the most decisions for their solve's time. A decision says what its
-// own line needs (pfLineSizes.ts LineSizes); those of one table whose needs don't contradict each other share a game.
+// own line needs (pfLineSizes.ts LineSizes); those of one table whose needs don't contradict each other share a game, at
+// the tables whose solves take long (SHARE_FROM): at a small one each line has its own, the charts' sizes past it.
 //
 // Lazy: loaded with Analyze's grading.
 import type { AdvisorState } from "@/solver/protocol";
-import { AT_KEYS, mergeSizes, sizesHold, treeOf, type LineSizes, type OwnTree } from "./pfLineSizes";
+import { AT_KEYS, mergeSizes, sizesHold, sizesOnly, treeOf, type LineSizes, type OwnTree } from "./pfLineSizes";
 
 /** What a decision needs of its game's tree. */
 export type PfNeed = Pick<LineSizes, "levels" | "limpers" | "flop3">;
@@ -55,6 +56,11 @@ export function guessSeconds(state: AdvisorState, limpers = 0): number {
   return (AT_100[state.players ?? 6] ?? 85) * Math.pow(depth / 100, 1.2) * (1 + 0.5 * limpers);
 }
 
+/** Players from which lines at different sizes share a game. A level a line leaves open is then at another hand's size
+ * and not the charts', which moves a verdict about as often as a size read within the 10% (docs/ACCURACY.md 46.3); a game
+ * of fewer players solves in seconds, so there a line's own sizes are all its game has. */
+export const SHARE_FROM = 5;
+
 /** The games the waiting decisions need, in the order to solve them. */
 export function planGames<T extends Waiting>(waiting: readonly T[], kept: readonly KeptGame[] = []): PlannedGame<T>[] {
   const tables = new Map<string, T[]>();
@@ -66,6 +72,7 @@ export function planGames<T extends Waiting>(waiting: readonly T[], kept: readon
   }
   const out: PlannedGame<T>[] = [];
   for (const [table, all] of tables) {
+    const share = (all[0]!.state.players ?? 6) >= SHARE_FROM;
     const old = kept.filter((g) => g.table === table).map((g) => ({ tree: g.tree, items: [] as T[] }));
     const own: { need: PfNeed; items: T[] }[] = [];
     const asIs = new Map<string, T[]>(); // (requests with a tree of their own: a Practice hand's)
@@ -77,7 +84,7 @@ export function planGames<T extends Waiting>(waiting: readonly T[], kept: readon
         continue;
       }
       const need = w.need;
-      const held = old.find((g) => sizesHold(g.tree, need));
+      const held = old.find((g) => sizesHold(g.tree, need) && (share || sizesOnly(g.tree, need)));
       if (held) {
         held.items.push(w);
         continue;
@@ -91,7 +98,7 @@ export function planGames<T extends Waiting>(waiting: readonly T[], kept: readon
     const levels = (x: PfNeed) => Object.keys(x.levels).length;
     for (const b of [...alike.values()].sort((x, y) => levels(y.need) - levels(x.need) || y.items.length - x.items.length)) {
       const fits = own.flatMap((g) => {
-        const m = mergeSizes(g.need, b.need);
+        const m = share ? mergeSizes(g.need, b.need) : null;
         return m ? [{ g, m }] : [];
       });
       const best = fits.sort((x, y) => y.g.items.length - x.g.items.length)[0];

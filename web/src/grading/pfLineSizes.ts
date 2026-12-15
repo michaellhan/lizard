@@ -263,3 +263,8 @@ export function sizesHold(tree: Pick<OwnTree, "at" | "limpers" | "flop3">, need:
   if (need.limpers.some((p) => !tree.limpers!.includes(p))) return false;
   return AT_KEYS.every((k) => need.levels[k] === undefined || (tree.at?.[k] ?? "chart") === need.levels[k]);
 }
+
+/** Whether a game at these sizes has no size or limper past what `need` asks: past its line it's the charts'. */
+export function sizesOnly(tree: Pick<OwnTree, "at" | "limpers">, need: Pick<LineSizes, "levels" | "limpers">): boolean {
+  return AT_KEYS.every((k) => tree.at?.[k] === undefined || need.levels[k] !== undefined) && (tree.limpers ?? []).every((p) => need.limpers.includes(p));
+}
