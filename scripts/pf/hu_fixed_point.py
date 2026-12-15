@@ -452,6 +452,26 @@ def compare_lz4(game: H.Game, fp: dict, start: dict) -> dict:
     return out
 
 
+def transfer(game: H.Game, a: dict, b: dict) -> dict:
+    """What moving flop values to other ranges costs: round a's values, spread over class pairs (what lz5 did with the
+    library's), read at round b's ranges, beside the values solved there. Per pot and seat: how far off by class (RMS over
+    b's range), and the whole range's share, predicted and solved. And what it costs before the flop: `reply`, what each
+    seat's best reply picked on the predicted values gives up on the solved ones against b's strategy, mbb a hand."""
+    out, guess = {"pots": {}}, {}
+    for key, r in b["range"].items():
+        S = H.fit_pairs(a["avg"][key], a["range"][key])
+        guess[key] = np.stack([H.at_ranges(S[p], r[1 - p]) for p in (0, 1)])
+        o = out["pots"][key] = {}
+        for p in (0, 1):
+            w = H.N_IN * r[p] * (H.DEAL * r[1 - p][None, :]).sum(1)
+            x, y = guess[key][p], b["avg"][key][p]
+            o[H.SEATS[p]] = dict(predicted=float(w @ x / w.sum()), solved=float(w @ y / w.sum()),
+                                 by_class=float(np.sqrt(w @ (x - y) ** 2 / w.sum())))
+    out["reply"] = [1000 * (game.value(b["prof"], p, b["avg"], br=True)
+                            - game.value(game.best_reply(b["prof"], p, guess), p, b["avg"])) for p in (0, 1)]
+    return out
+
+
 def halves(game: H.Game, rnd: dict, iters: int = 2000) -> dict:
     """What a round's flop subset leaves open: its flops split in two disjoint halves, each half's values solved before
     the flop on their own.
@@ -588,6 +608,7 @@ def main():
         with open(os.path.join(a.dir, "run.json")) as f:
             game = H.Game(H.SPECS[json.load(f)["spec"]])
         out = compare_lz4(game, fp, load_round(a.dir, 0))
+        out["transfer"] = transfer(game, load_round(a.dir, 0), fp)
         out["refs"] = {k: {"fixed": R.compare(H.frequencies(game, fp["prof"]), r),
                            "lz4": R.compare(H.frequencies(game, lz4_profile(game.spec)[0]), r)}
                        for k, r in R.REFS.items() if r["spec"] == game.spec.name}
