@@ -1,6 +1,7 @@
 """The stored preflop solves' moves that were never trained, against the rule Practice's and Analyze's grade reads them by
 (web/src/features/practice/pfGrade.ts untrainedMoves: a move the range makes under UNTRAINED_SHARE of it that even its
-strongest hand loses UNTRAINED_LOSS bb or more by, against folding, leaves the spot to the chart).
+strongest hand loses UNTRAINED_LOSS bb or more by, against folding, or short of all-in wins under UNTRAINED_POT of the pot
+by and over that much of it less than by its best, leaves the spot to the chart).
 
 pf_study.pack stores every hand a player never brings to a node as folding there, and the seats behind a move no one makes
 never trained against it, so such a move's EV is of folding to whatever comes next: the HJ's 3-bet over a 6-max 40bb UTG
@@ -45,7 +46,7 @@ def ts_const(name: str) -> float:
     return float(m.group(1))
 
 
-SHARE, LOSS = ts_const("UNTRAINED_SHARE"), ts_const("UNTRAINED_LOSS")
+SHARE, LOSS, POT = ts_const("UNTRAINED_SHARE"), ts_const("UNTRAINED_LOSS"), ts_const("UNTRAINED_POT")
 # the audit's degenerate move (scratchpad audit-preflop/degen.py): its EVs flat across the live classes within this
 SPREAD = 0.5
 
@@ -70,7 +71,7 @@ def untrained(node: dict) -> list:
         return []
     return [(a["action"], a.get("amount_bb")) for i, a in enumerate(node["actions"])
             if a["action"] != "fold" and names[i] == a["action"] and isinstance(a.get("freq"), (int, float))
-            and a["freq"] < SHARE and rel(top, i) <= -LOSS]
+            and a["freq"] < SHARE and (rel(top, i) <= -LOSS or (a["action"] != "all-in" and rel(top, i) < POT * node["pot_bb"] and best - rel(top, i) > POT * node["pot_bb"]))]
 
 
 def degenerate(sv) -> list:
@@ -135,7 +136,7 @@ def cash_games() -> list:
 
 class Rule(unittest.TestCase):
     def test_constants_are_the_pages(self):
-        self.assertEqual((SHARE, LOSS), (0.005, 0.5))
+        self.assertEqual((SHARE, LOSS, POT), (0.005, 0.5, 0.1))
         # (engine/pf_offpath.py fills a seat's later nodes only behind moves the solve trained, by the same share)
         from engine import pf_offpath
         self.assertEqual(pf_offpath.UNTRAINED_SHARE, SHARE)
@@ -153,6 +154,17 @@ class Rule(unittest.TestCase):
         call = next(a for a in rare["actions"] if a["action"] == "call")
         self.assertLess(call["freq"], SHARE)
         self.assertEqual(untrained(rare), [])
+
+    def test_a_limp_that_pays_aces_nothing_is_caught(self):
+        from engine import pf_icm_stored as ST
+        from engine import pf_icm_study as IS
+        from gto.advisor import Advisor
+        e = next(x for x in json.loads(Path(ST.MANIFEST).read_text()) if x["name"] == "Final table, 3 left, 10bb average, short stack at SB")
+        spec, why = IS.spec_of(Advisor(), {**e["request"], "bb": 1.0, "street": "preflop", "board": ""})
+        self.assertIsNotNone(spec, why)
+        node = IS.Solve(spec, Path(ST.DIR, e["key"] + ".bin").read_bytes()).node([{"pos": "BTN", "action": "fold"}])
+        self.assertFalse(node["rough"])
+        self.assertEqual(untrained(node), [("call", None)])
 
 
 class CashGrid(unittest.TestCase):

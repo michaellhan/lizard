@@ -1611,7 +1611,8 @@ the solve, and AA's trap call facing a squeeze at 50bb (0.46% of UTG's range, +9
 [M] The audit's never-trained moves (under 0.5% of the range, EVs flat across the live classes within 0.5bb, even the
 strongest class losing over 0.5bb): 3,266 in the cash grid's 132 games and 488 in the 115 tournament presets, every one
 graded by its EV before, none now. `scripts/engine/test_pf_offpath.py` holds that at 0 (CI's quick set by default,
-every game with `PF_OFFPATH_ALL=1`).
+every game with `PF_OFFPATH_ALL=1`). Since 2026-12-15 a call or a raise short of all-in, under the same 0.5%, that pays the
+strongest hand less than 10% of the pot against folding counts too (`UNTRAINED_POT`, section 51.6).
 
 **The charts' hand order.** Over the audit's sweep of the charts as served (moved by `pf_formats`, re-priced by
 `Advisor._priced`, jams from push/fold; 2 to 9 players, 10 to 200bb, antes, straddles and rake; about 41,900 nodes), a
@@ -6235,7 +6236,8 @@ With raises off the charts' sizes, 1 and 2 are solved in this browser at that de
 
 **The seats that folded first are left out.** At 6 players or fewer, with no ante or straddle, a hand folded to the cutoff
 is the 4-max game of the four seats left: same blinds, positions and sizes, and a tree about a tenth of the size. Three
-seats are kept at least. A game solved at the hand's own stacks does this only where four seats or fewer are left (50.4).
+seats are kept at least. A game solved at the hand's own stacks did this only where four seats or fewer were left (50.4);
+since section 51.5 it does with five too.
 
 **What the grade says.** A grade read by rule 2 names each seat read at a stack it doesn't have: "read against the stored
 100bb game, the nearest your stacks: you have 100bb effective, and the SB (62.4bb, still to act) is read there as if at
@@ -6306,12 +6308,14 @@ Choose set / confirm set, as the page reads them:
 - **Five seats left, short and deep stacks together.** In 3 of the 18 short-stack tables' 5-max games (all on the confirm
   set) one seat never 3bets after an open, not even with aces; on one, aces make 2.9bb by the 3bet and 5.9bb by the call.
   Ace-king's 3bet is a Blunder there and Best in the hand's own 6-max game. Running one of them on from 200 to 2,000
-  iterations didn't bring the 3bet back. So with one fold out the whole 6-max game is solved.
+  iterations didn't bring the 3bet back. So with one fold out the whole 6-max game was solved. Section 51 found the cause
+  and cured it, and the 5-max game is read since (51.5).
 - **Some games at a hand's own stacks have that fault too, and had it before this section.** In 3 of the 18 short-stack
   tables' own 6-max games the seat after a UTG open never 3bets, and gets a Mistake or worse for it with queens, kings,
   aces or ace-king suited. None of the 52 site-like 6-max tables showed it, nor any stored game read here. The check for
   untrained moves (18.9) misses it, since it asks that the strongest hand lose 0.5bb against folding, and aces still win a
-  little. It isn't fixed here. Until it is, a good 3bet at a table with a stack under 35bb can be graded a Blunder.
+  little. It wasn't fixed here: a good 3bet at a table with a stack under 35bb could be graded a Blunder. **Fixed in section
+  51** for every game solved in the browser.
 - **7 to 9 players** keep every seat, folded or not.
 - Tried on the choose set alone, never opened on the other: seats still to act under 40% of the depth (30 to 40%: 0.94% two
   apart facing a raise, 1.25% at 9-max; 20 to 30%: 2.36%), over 2.5 times it (0.52% first in, 0.28% false Mistakes), and
@@ -6352,6 +6356,211 @@ solve rarely plays, whose EVs it calls rough, and a rough EV isn't graded agains
 - **3 to 5 and 7 to 8 players** weren't measured. They're taken to behave as 6-max and 9-max do.
 - **Antes and straddles** weren't measured either, so those hands keep rule 1 alone and every seat.
 - **The truth is one class-level solve** a table. Where two solves settle on different answers, the one at the
-  hand's own stacks is taken as right, the 3 short-stack tables with the 3bet fault (50.4) included.
+  hand's own stacks is taken as right, the 3 short-stack tables with the 3bet fault (50.4) included. (51.5 measures the
+  shared reads again on fresh tables without that fault.)
 - **These errors add to the others**: a raise read within 10% of the solve's size (41.5), a shared game's sizes (46.3), the
   class-level model itself.
+
+## 51. A good 3bet graded a Blunder: preflop games solved in the browser try every action a little (W25, 2026-12-15)
+
+50.4 left a fault open: at some tables the hand's own game never 3bets, so a good 3bet was graded a Blunder. This section
+finds the cause, cures it for every game solved in the browser, and says what's left in the stored ones.
+
+### 51.1 The cause [M]
+
+**It's a training fault, not a second equilibrium.** The solver weighs what a seat learns at a decision by how often the
+others bring the hand there. In some games the seat after the opener stops 3betting in the first few iterations. From then
+on nobody comes to the decisions behind his 3bet, so those seats keep the answers of the first iterations, his 3bet is
+priced against them, and it never looks worth trying again.
+
+50.4's six faulty games (three 5-max, three 6-max, short and deep stacks together) were solved again:
+
+| Solve | The 3bet | What a seat can still gain (mbb/hand) |
+|---|---|---|
+| As the browser did it | never, not even aces | 0.85 to 1.80 |
+| From a random start | 5 to 9% of the range, aces to queens and ace-king suited always or nearly | 0.96 to 1.73 |
+| Every action tried a little throughout | the same | 0.85 to 1.41, less than as it was in five of the six |
+
+So the 3bet comes back from any other start, and costs nothing. Aces' 3bet goes from 2.9bb (the call 6.0) to 12.6bb (the
+call 7.0) on one of them. The solver's own count (it stops at 1.5 mbb/hand a seat) doesn't see the fault: the whole range
+gives up very little by never 3betting, while the hand you hold is graded against a wrong number.
+
+**It wasn't only short stacks.** Of 76 fresh tables (51.3), 7 of the 40 with short stacks had it, none of the 22 site-like
+ones, and 9 of 14 at equal stacks and raise sizes of their own (those at 18 to 51bb). At 8 of those 9 the old check for
+untrained moves caught it, so the grade was lost to the chart. At the other 8 tables it wasn't caught, and a good 3bet was
+graded on the wrong number.
+
+### 51.2 The change to the solve
+
+`engine/pf_tremble.py`, for games solved in the browser only (cash and tournament). `solver/` is untouched, and no stored
+game changes: their builders don't set it.
+
+1. **Every action is tried a little.** Each seat meets the others playing every action of every decision at least 0.1% of
+   the time, split over its actions. Their own strategies are left as they are, so a move no one makes still shows as 0%.
+2. **A rare decision learns as fast as one that comes up 10% of the time.** Without this the first iterations, when
+   everyone still plays everything, outweigh thousands of later ones. At equal 19bb stacks aces' 3bet was worth 2.7bb after
+   400 iterations (the call 5.1bb) and right, 7.6bb, only after 2,000; with it, after 200.
+
+Two things follow. A move no one makes now has trained answers behind it, so `engine/pf_offpath.py` reads lines through one
+as it reads any other. And a solve kept in the browser carries a mark (`PFT1`), so it answers the same when it's read back;
+it takes about twice the room (25 to 90 KB a game). Games kept from before aren't read again: their key has the solver's
+version in it. **Old grades:** a Mistake or Blunder from a game the browser solved before this is asked again once, in a run
+that may solve.
+
+### 51.3 What it does to the grades [M]
+
+`scripts/pf/live_solve.py`: each table is solved each way, the same decisions are graded on each, and all are held to a
+reference: the new solve from a random start, run to 1,500 iterations. A false Mistake is Mistake or worse where the
+reference says Correct or better.
+
+**Picked on 63 tables** (seeds 20261216 and 20261217, 401,173 decisions):
+
+| Solve | Left to the chart | Two grades or more apart | False Mistakes |
+|---|---:|---:|---:|
+| As it was | 6.52% | 0.15% | 290 (0.077%) |
+| A random start alone (57 tables) | 6.64% | 0.15% | 250 (0.074%) |
+| Every action tried, rare decisions not sped up (57 tables) | 5.36% | 0.11% | 211 (0.061%) |
+| ... sped up at every decision | 4.97% | 0.03% | 35 (0.009%) |
+| **... sped up under 10% (shipped)** | 4.98% | 0.03% | **32 (0.008%)** |
+| ... under 3% | 4.94% | 0.04% | 38 (0.010%) |
+| ... under 1% | 4.96% | 0.04% | 55 (0.014%) |
+
+Sped up at every decision, one 9-max game swung for hundreds of iterations (up to 31 mbb/hand), so that's out. Held instead
+to a reference made another way (every action tried, nothing sped up, 2,000 iterations; 57 tables), the old solve has 235
+false Mistakes (0.069%) and the shipped one 60 (0.017%).
+
+**Confirmed on 76 fresh tables** (seed 20261218; 40 with short stacks, 14 at equal ones, 14 site-like 6-max, 8 site-like
+9-max; 483,168 decisions), before and now:
+
+| Tables | Left to the chart | Same grade | Two grades or more apart | False Mistakes |
+|---|---:|---:|---:|---:|
+| **All** | 6.59 → **4.96%** | 97.3 → 97.9% | 0.14 → **0.03%** | 338 (0.075%) → **51 (0.011%)** |
+| 6-max with short stacks | 6.31 → 4.97% | 97.4 → 98.0% | 0.14 → 0.02% | 199 (0.084%) → 22 (0.009%) |
+| 6-max, equal stacks of their own | 9.25 → 4.73% | 96.9 → 97.9% | 0.12 → 0.02% | 50 (0.062%) → 10 (0.012%) |
+| Site-like 6-max | 5.11 → 4.84% | 97.9 → 98.0% | 0.08 → 0.02% | 40 (0.047%) → 7 (0.008%) |
+| Site-like 9-max | 5.91 → 5.53% | 96.4 → 97.2% | 0.30 → 0.07% | 49 (0.103%) → 12 (0.025%) |
+
+- **The fault itself:** a seat facing one open that never raises though it's aces' or kings' best play by 0.5bb or more, by
+  the reference. 16 of the 76 tables had it; none do now.
+- **Fewer grades are lost, not more.** 0.14% of decisions lose their EV grade and 1.76% gain one.
+- **Tables without the fault keep their verdicts.** On the other 60 the old and the new solve are two grades or more apart
+  on 0.11% of decisions, against the 1% bar; 97.4% are the same.
+- A solve read back from the browser's store grades as it did when it finished (52 false Mistakes against 51).
+
+### 51.4 Time [M]
+
+It takes fewer iterations to reach the same 1.5 mbb/hand at every kind of table. Mean over the 76 tables, one core:
+
+| Tables | Iterations | CPU seconds |
+|---|---:|---:|
+| 6-max, equal stacks of their own | 579 → 343 | 48 → 29 |
+| 6-max with short stacks | 420 → 318 | 96 → 77 |
+| Site-like 6-max | 636 → 379 | 208 → 134 |
+| Site-like 9-max | 313 → 300 | 57 → 62 |
+
+An iteration itself costs 2% (9-max) to 6% (6-max) more.
+
+In a browser (headless Chromium on the mini, one import at a time at the default 15-minute budget, the mini's load 5 to 10
+from other jobs), before and now:
+
+| Import | Games solved in the run | Preflop decisions graded by EV |
+|---|---:|---:|
+| 6-max, 300 hands | 37 → 38 | 245 → 257 of 310 |
+| 9-max, 120 hands | 25 → 24 | 109 → 108 of 125 |
+
+So a run gets as far as it did. It's one run each, and the load alone moves it by a game or two. (The second build had the
+check's version before its last narrowing in 51.6, which takes no time.)
+
+### 51.5 Short and unequal stacks again [M]
+
+`scripts/pf/own_stacks.py` on 58 of those fresh tables (40 with short stacks, 12 site-like 6-max, 6 site-like 9-max;
+350,448 decisions), each hand's own game now solved the new way. The bar is 50.2's: two grades or more apart on at most
+1%, false Mistakes on about 0.25% at most.
+
+| Read | Tables | Decisions | Same verdict | Two grades or more apart | False Mistakes | |
+|---|---|---:|---:|---:|---:|---|
+| **Own stacks, five seats left** | 6-max with short stacks | 63,950 | 98.5 | 0.01 (was 0.41) | 0.00 (was **0.33**) | **shipped** |
+| | site-like 6-max | 18,982 | 98.4 | 0.01 | 0.01 | **shipped** |
+| Own stacks, three or four seats left | 6-max with short stacks | 99,482 | 97.7 | 0.04 | 0.02 | shipped in 50.3, holds |
+| You short (under 40bb), others deeper, at a stored depth | 6-max with short stacks | 21,627 | 91.2 | **1.48** | **0.61** | still out |
+| 9-max, the seats that folded first left out, own stacks | site-like 9-max | 27,053 | 87.7-95.5 | 0.57-**1.79** | 0.16-**0.53** | still out |
+| 1. Every seat near one depth | all | 103,116 | 95.6 | 0.25 | 0.11 | holds |
+| | 6-max with short stacks | 55,298 | 94.3 | 0.37 | 0.15 | holds |
+| 2. Seats still to act at other stacks | all | 70,401 | 96.5 | 0.21 | 0.10 | holds |
+| | 6-max with short stacks | 17,615 | 94.5 | 0.47 | 0.19 | holds |
+
+- **Five seats left is in.** A hand of 6-max where only the first seat folded is now solved as the 5-max game of the seats
+  left, as with two or three folds. `pfTable.ts` has no limit of its own for a hand's own stacks any more.
+- **The short stack facing deeper ones wasn't the fault's doing.** It misses by as much as before and keeps its own game.
+- **The shared reads hold overall, but not at 20 to 30bb.** By the stored depth a 6-max hand is read at:
+
+  | Depth read | Decisions | Two grades or more apart | False Mistakes |
+  |---|---:|---:|---:|
+  | 80 to 200bb | 111,019 | 0.11 | 0.06 |
+  | 40 to 60bb | 20,945 | 0.58 | 0.24 |
+  | 20 to 30bb | 8,923 | **1.24** | **0.40** |
+
+  These are hands whose effective stacks are within 15% of such a depth, nearly all at tables with short stacks. Section 50
+  had too few of them to see it. It isn't the stored games' fault: those games solved again the new way read no better (1.24
+  and 0.40; 0.57 and 0.25 at 40 to 60bb). Stacks within 5% of the depth are no safe ground either (0.92 and 0.32). So under
+  about 35bb a hand may need its own game, which takes 2 to 15 CPU seconds with three to five seats left. **Not changed
+  here:** it would be choosing on the confirm set, and it needs tables of its own.
+
+### 51.6 The check for untrained moves, and the stored games [M]
+
+The stored games can't be cured without solving them again, so the check that leaves a spot to the chart (18.9, `pfGrade.ts`
+`untrainedMoves`) was looked at too. It asks that a move under 0.5% of the range lose the strongest hand 0.5bb against
+folding. It misses moves whose seats behind did learn a little at the start: at some final tables the small blind never
+limps, and the file has aces' limp winning nothing, so most hands' limp was graded a Mistake.
+
+Each stored game was solved again the new way and the two graded hand by hand (`scripts/pf/untrained_scan.py`), each decision
+weighed by how often it comes up. "Left" is the false Mistakes among the grades the check keeps. The versions were picked on
+347 cash games and 444 presets; these are the checks on every cash game, 300 other presets (final tables) and the 164
+presets that aren't ordinary final tables (satellites, bubbles, real events):
+
+| Leaves the decision to the chart where a move under 0.5% of the range... | Cash: grades lost | left | Final tables: lost | left | Satellites and others: lost | left |
+|---|---:|---:|---:|---:|---:|---:|
+| (no check) | 0% | 0.074% | 0% | 0.168% | 0% | 1.070% |
+| loses the strongest hand 0.5bb against folding (as it was) | 0.226% | 0.061% | 0.74% | 0.142% | 18.7% | 0.426% |
+| ... or, short of all-in, pays it under 10% of the pot | 0.243% | 0.060% | 1.13% | 0.120% | 27.2% | 0.164% |
+| **... and over 10% of the pot less than its best move (shipped)** | 0.240% | 0.060% | 0.96% | 0.120% | 21.4% | 0.152% |
+| ... or is 0.5bb under its best move, whatever it pays | 1.99% | 0.055% | 13.0% | 0.022% | 25.2% | 0.247% |
+
+- **Shipped: the fourth line.** A call or a raise short of all-in counts as untrained where the strongest hand wins less than
+  10% of the pot by it, and has a move worth over 10% of the pot more. The second half came from the satellites: near the
+  bubble only aces call an all-in, which wins them little in prize equity and is still their best move. Those calls are
+  right and stay graded. That half was picked when about 105 of those presets were in, and held on the last 56: 24.3% of the
+  grades lost against 30.5% without it, and 0.13% left against 0.14%. (With 0.5bb in place of that second 10%, raises there
+  that lose 0.49bb slip by: 0.35% left, on the first 157.)
+- **The stricter idea, any move the strongest hand loses 0.5bb by against its own best,** costs the most: 13% of the
+  decisions at final tables, and almost nine in ten of those grades were right. Near the bubble it doesn't even remove the
+  most. A seat that truly never makes a move looks just like that.
+- **As before, the whole decision goes to the chart,** whichever move you made. Dropping the bad move alone would lose fewer
+  grades, but the other moves are shown with their EVs beside it, the wrong one among them.
+- **What changes over everything stored** (read only, no solve): in the cash games 26,393 → 26,682 of 145,983 graded nodes are
+  the chart's, 0.226 → 0.240% of decisions; in the 3,612 tournament presets 194,841 → 201,579 of 1,467,535, 1.22 → 1.67%. The
+  why: of the presets' 0.46 points, 0.29 are 161 spots folded to a small blind that never limps. Satellites lose the most,
+  26.9 → 30.8% of their decisions.
+- **What stays.** Aces' trap call facing a squeeze at 6-max 50bb (18.9) is still graded: with the rake and a call by the
+  hijack it's 1.3% of UTG's range and wins 9.1bb; after a call by the cutoff, 0.2% and 7.4bb, 45% of the pot.
+- In games solved in the browser the wider check sends 6 of 459,195 graded decisions more to the chart.
+- The reason says what the solve has: "The solve never plays call here, so its EV for it is untrained: it has even AA winning
+  nothing by it."
+- `engine/pf_offpath.py`, `scripts/engine/test_pf_offpath.py` and `pfGrade.ts` still share the 0.5%, and the test reads all
+  three constants from the page's code.
+
+### 51.7 Not established, and what's left
+
+- **The stored games still have the fault**, and the check hides only the part it can tell: about 0.06% of decisions in the
+  cash games, 0.12% at final tables and 0.15% near a bubble are false Mistakes against the same game solved the new way, where a game solved in
+  the browser has 0.01%. Solving them again is the cure. It would also give back most of the grades the check drops, as 86 to
+  92% of those were right. The re-solves here (600 to 800 iterations) cost about $0.40 of Modal for the 348 cash games and
+  300 presets, so all 3,960 at the builders' 1,500 iterations would be about $5. Files that keep the answers behind moves no
+  one makes are about twice the size, on the 50 MB they take now.
+- **20 to 30bb stored reads miss the bar** (51.5), from the depth and not from the fault.
+- **The reference is this solver's too**, run longer from another start. The second reference (51.3) shares the first half of
+  the change. What the class-level model itself gets wrong is the same before and after.
+- **3 to 5 and 7 to 8 players, antes and straddles** weren't measured on their own. They're solved by the same code.
+- **Tournament games solved in the browser** have the change and its tests (`scripts/engine/test_pf_tremble.py`), and the
+  presets above were solved with it, but no import of tournament hands was measured.
+- The stacks are generated, as 50.7 says.

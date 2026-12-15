@@ -7,7 +7,7 @@ import { seatsOf } from "@/poker/seats";
 import type { Move } from "@/poker/table";
 import type { AdvisorState } from "@/solver/protocol";
 import { lineSizes } from "./pfLineSizes";
-import { leftNote, PF_LEFT_OWN, PF_LEFT_PLAYERS, requestAt, tableLeft } from "./pfTable";
+import { leftNote, PF_LEFT_PLAYERS, requestAt, tableLeft } from "./pfTable";
 
 const table = (players: number, stack = 100, o: { ante?: number; straddle?: boolean } = {}) => ({ players, stacks: Object.fromEntries(seatsOf(players).map((p) => [p, stack])), ...o });
 const fold = (pos: string): Move => ({ pos, action: "fold" });
@@ -45,11 +45,8 @@ describe("the table left", () => {
     expect(tableLeft(table(6), ["UTG", "HJ", "CO", "BTN"].map(fold))).toMatchObject({ table: { players: 3 }, line: [{ pos: "BTN", action: "fold" }], out: ["UTG", "HJ", "CO"] });
     expect(tableLeft(table(2), [])).toMatchObject({ table: { players: 2 }, out: [] });
   });
-  it("keeps the whole table where more seats are left than asked for", () => {
-    const line = [fold("UTG"), raise("HJ", 2.5)];
-    expect(tableLeft(table(6), line).table.players).toBe(5);
-    expect(tableLeft(table(6), line, PF_LEFT_OWN)).toEqual({ table: table(6), line, out: [] });
-    expect(tableLeft(table(6), [fold("UTG"), ...line.slice(1).map(() => fold("HJ"))], PF_LEFT_OWN).table.players).toBe(4);
+  it("leaves out one seat where one folded first", () => {
+    expect(tableLeft(table(6), [fold("UTG"), raise("HJ", 2.5)])).toMatchObject({ table: { players: 5 }, line: [raise("HJ", 2.5)], out: ["UTG"] });
   });
   it("has the same names for the seats left at every size it leaves", () => {
     for (let n = 3; n <= PF_LEFT_PLAYERS; n++) expect(seatsOf(n)).toEqual(seatsOf(PF_LEFT_PLAYERS).slice(PF_LEFT_PLAYERS - n));

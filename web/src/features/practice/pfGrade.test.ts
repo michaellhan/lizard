@@ -6,7 +6,7 @@ import nodes from "@/test/fixtures/pf_nodes.json";
 import untrained from "@/test/fixtures/pf_untrained.json";
 import { keptHand } from "./keep";
 import { adviceKey, needOf, pfKey } from "./flow";
-import { chartFreqs, gradedOn, optionsAt, pfAgain, PF_MODEL, PF_OFF_PATH, PF_SIZE_TOL, PF_SIZES_READ, pfNodeRead, pfPlayed, pfRead, pfWords, plainReason, UNTRAINED_LOSS, UNTRAINED_SHARE, untrainedMoves, type HeldAnswer, type PfAsked } from "./pfGrade";
+import { chartFreqs, gradedOn, optionsAt, pfAgain, PF_MODEL, PF_OFF_PATH, PF_SIZE_TOL, PF_SIZES_READ, pfNodeRead, pfPlayed, pfRead, pfWords, plainReason, UNTRAINED_LOSS, UNTRAINED_POT, UNTRAINED_SHARE, untrainedMoves, type HeldAnswer, type PfAsked } from "./pfGrade";
 import { dealNext, decide, following, gradeMix, newHand, optionsOf, pfBlocked, pfRunsHere, PF_SOLVE_FIRST, pfSolvable, pfState, rangeAt, setupOf, simOf, stateFor, studyOf, withVillain, type PracticeHand } from "./practice";
 import { reviewed } from "./review";
 import { afterDecision, freshSession, toRecord } from "./session";
@@ -379,7 +379,7 @@ describe("a move the solve never makes", () => {
   // Real answers of the stored grid (scripts/pf/untrained_nodes.py: engine.pf_solve.answer, the worker's entry) and the
   // charts' answers at the same spots (Advisor.advise).
   type Spot = { state: { stack: number; hero: string; hole: string; preflop: Move[] }; solve: AdvisorResponse; chart: AdvisorResponse };
-  const U = untrained as unknown as Record<"hj40" | "co100" | "utg40" | "rare60", Spot>;
+  const U = untrained as unknown as Record<"hj40" | "co100" | "utg40" | "rare60" | "sb3", Spot>;
   const hand = (s: Spot, opts = {}): PracticeHand => {
     let h: PracticeHand = { ...newHand(6, s.state.stack, 0, 7, { pfSolve: true, ...opts }), hero: s.state.hero };
     h = { ...h, hands: { ...h.hands, [s.state.hero]: [s.state.hole.slice(0, 2), s.state.hole.slice(2)] } };
@@ -411,6 +411,28 @@ describe("a move the solve never makes", () => {
     expect(untrainedMoves(U.rare60.solve)).toEqual([]);
     expect(untrainedMoves(U.utg40.solve)).toEqual([]);
     for (const n of Object.values(NODES)) expect(untrainedMoves(n)).toEqual([]);
+  });
+  it("finds a limp the solve never makes that has aces winning nothing, and leaves a rare move that pays them", () => {
+    // a stored final table folded to a 4bb small blind: it jams 76% and never limps, and has AA's limp at -0.005bb of prize
+    // equity against folding, its jam at 1.23
+    const sb = U.sb3.solve;
+    expect(untrainedMoves(sb)).toEqual([{ action: "call", ev: -0.005, top: "AA" }]);
+    expect(pfNodeRead(asked(sb), "SB", "AhAd")).toEqual({ why: "The solve never plays call here, so its EV for it is untrained: it has even AA winning nothing by it." });
+    const limp = (ev: number): AdvisorResponse => {
+      const cells = { ...sb.grid!.cells, AA: { ...sb.grid!.cells.AA!, ev: [1.23, ev, 0] } };
+      return { ...sb, grid: { ...sb.grid!, cells } };
+    };
+    expect(sb.pot_bb! * UNTRAINED_POT).toBeCloseTo(0.249, 6);
+    expect(pfNodeRead(asked(limp(0.2)), "SB", "AhAd")).toHaveProperty("why", expect.stringContaining("it has even AA winning only 0.2bb by it."));
+    expect(pfNodeRead(asked(limp(-0.2)), "SB", "AhAd")).toHaveProperty("why", expect.stringContaining("it has even AA losing 0.2bb by it."));
+    expect(untrainedMoves(limp(0.25))).toEqual([]);
+    // (nor where it's aces' best or near it: by a satellite's bubble little can be won)
+    const little = (jam: number): AdvisorResponse => ({ ...sb, grid: { ...sb.grid!, cells: { AA: { ...sb.grid!.cells.AA!, ev: [jam, 0.1, 0] } } } });
+    expect([untrainedMoves(little(0.1)), untrainedMoves(little(0.34)), untrainedMoves(little(0.36))]).toEqual([[], [], [{ action: "call", ev: 0.1, top: "AA" }]]);
+    // (an all-in is caught by what it loses alone: it leaves the others nothing but to call or fold)
+    const jam = { ...limp(1.5), actions: sb.actions!.map((a) => ({ ...a, freq: a.action === "all-in" ? 0 : 0.5 })) };
+    jam.grid = { ...jam.grid!, cells: { ...jam.grid!.cells, AA: { ...jam.grid!.cells.AA!, ev: [0.1, 1.5, 0] } } };
+    expect(untrainedMoves(jam)).toEqual([]);
   });
   it("grades a chart 3-bet with AA by the chart, not as a 14bb Blunder, and says why", () => {
     // (by the solve's numbers it was: -7.491 against the call's +6.765 in a 4bb pot)

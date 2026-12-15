@@ -56,6 +56,8 @@ import numpy as np
 from gto import pf_game as G
 from gto.pf_classes import CLASSES, PAIR_COMPAT, equity_matrix
 
+from .pf_tremble import Trembling
+
 K = len(CLASSES)
 
 
@@ -292,7 +294,7 @@ def _live(r: np.ndarray, f: np.ndarray) -> np.ndarray:
 
 
 # ----------------------------------------------------------------------------- the game
-class Game(G.Game):
+class Game(Trembling, G.Game):
     """pf_game.Game on engine.pf_engine's tree: per-seat stacks (pot layers, each heads-up flop at its effective depth),
     and the payoff. `model_at(depth)` gives the realization model at a stack depth (engine.pf_model.flop_model).
     `cross` weighs each flop's live ranges by the folded seats' card removal (_live; off: lz4's games)."""

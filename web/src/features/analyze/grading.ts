@@ -18,7 +18,7 @@ import type { DecisionRecord, HandRecord } from "@/data/db";
 import { PRACTICE_SITE } from "@/data/hands";
 import { lineSizes, needsOwn, ownSizesWords, treeOf } from "@/grading/pfLineSizes";
 import { planGames, type KeptGame, type PfNeed, type PlannedGame } from "@/grading/pfPlan";
-import { leftNote, PF_LEFT_OWN, requestAt, tableLeft } from "@/grading/pfTable";
+import { leftNote, requestAt, tableLeft } from "@/grading/pfTable";
 import { pfPlayed, pfReadAt, type PfAsked, type PfSpot } from "@/features/practice/pfGrade";
 import { PF_ICM_PRESETS, PF_ICM_WORDS, pfIcmStage } from "@/features/practice/pfIcmStored";
 import { pfBlocked, PF_SOLVE_FIRST } from "@/features/practice/practice";
@@ -576,7 +576,7 @@ export async function gradeDecision(
     if (!again.data.error && !again.data.skipped && Array.isArray(again.data.actions)) ans = again;
   }
   const tri = read(ans.data);
-  let pf: { pfWhy?: string; noRake?: boolean; depth?: PfDepth; ante?: [number, number]; solved?: string; own?: string; left?: string; solve?: "later" | "tried" | "sized" } = {};
+  let pf: { pfWhy?: string; noRake?: boolean; depth?: PfDepth; ante?: [number, number]; solved?: string; own?: string; left?: string; solve?: "later" | "tried" | "sized" | "solved" } = {};
   // (why no stored game answers the decision, where one doesn't; a game the run may solve: pfSolvable, `demand`)
   const out = street === "preflop" ? pfOut(hand, r) : null;
   let unstored: string | null = out;
@@ -627,7 +627,7 @@ export async function gradeDecision(
           if ("why" in own) pf = { pfWhy: `${by.why} ${own.why}`, ...("later" in asked2 && asked2.later ? { solve: "later" as const } : demand ? { solve: "sized" as const } : {}) };
           else {
             ans = own;
-            pf = { ...near, left: leftNote(t), ...(stored ? {} : { solved: at && !("why" in at) && !at.exact ? pfSolvedNote(at) : "", own: ownSizesWords(its) }) };
+            pf = { ...near, left: leftNote(t), ...(stored ? {} : { solved: at && !("why" in at) && !at.exact ? pfSolvedNote(at) : "", own: ownSizesWords(its), solve: "solved" as const }) };
           }
         }
       }
@@ -642,7 +642,7 @@ export async function gradeDecision(
     const line = linesBefore(r, street, i).preflop;
     const at = practice ? null : pfDepthAt(r.setup.stacks, [...spot.sim.active], r.hand.hero, line, !r.hand.ante && !r.hand.straddle, PF_SOLVE_DEPTHS);
     const near = at && !("why" in at) ? at : null;
-    const left = practice ? null : tableLeft({ players: r.hand.players, ante: r.hand.ante, straddle: !!r.hand.straddle, stacks: r.setup.stacks }, line, near ? undefined : PF_LEFT_OWN);
+    const left = practice ? null : tableLeft({ players: r.hand.players, ante: r.hand.ante, straddle: !!r.hand.straddle, stacks: r.setup.stacks }, line);
     const req: AdvisorState = { ...state, ...(chipTreeOf(hand, r) ? { payouts: [1] } : {}) };
     if (near) {
       req.stack = near.depth;
@@ -661,7 +661,7 @@ export async function gradeDecision(
     else {
       ans = by;
       // (the note: none for a Practice hand or a table at the depth, else how far the stacks are, or that they're its own)
-      pf = { noRake: !practice, solved: !at || near?.exact ? "" : pfSolvedNote(near), ...(left ? { left: leftNote(left) } : {}), ...(near && !near.exact ? { depth: near } : {}), ...(need && !("why" in need) && needsOwn(need) ? { own: ownSizesWords(need) } : {}) };
+      pf = { solve: "solved", noRake: !practice, solved: !at || near?.exact ? "" : pfSolvedNote(near), ...(left ? { left: leftNote(left) } : {}), ...(near && !near.exact ? { depth: near } : {}), ...(need && !("why" in need) && needsOwn(need) ? { own: ownSizesWords(need) } : {}) };
     }
   } else if (street === "preflop" && unstored !== null && demand === null && pfSolvable(hand, r)) {
     // (a run that solves nothing: its time budget is off, so a run that solves asks it again)
@@ -743,6 +743,12 @@ const sizesUnasked = (d: DecisionRecord, h: HandRecord | undefined) =>
 const stacksRefused = (d: DecisionRecord, h: HandRecord | undefined) =>
   !!h && h.site !== PRACTICE_SITE && d.street === "preflop" && d.source === "charts" && /past the \d+% the grade takes\./.test(d.pfWhy ?? "");
 
+/** A Mistake or worse by a game solved in this browser before its solves tried every action a little (docs/ACCURACY.md
+ * section 51): a seat's 3bet could go unlearned there, and a good one read as a Blunder. One graded since is marked
+ * (`pfSolve` "solved"). A run that solves asks it again, once. */
+const solvedBefore = (d: DecisionRecord) =>
+  d.street === "preflop" && d.source === "preflop-solve" && d.pfSolve === undefined && (d.verdict === "Mistake" || d.verdict === "Blunder") && !!d.version?.endsWith(":solved");
+
 const games = new WeakMap<HandRecord, boolean>();
 /** Whether a hand's game is one the preflop solve is stored for, once for each hand, as a hand that reads no more isn't. */
 function pfStored(h: HandRecord): boolean {
@@ -779,7 +785,8 @@ function pfOpen(h: HandRecord): boolean {
  * either the solve takes it or it says why not, so it isn't asked a third time. A run that `solving` (preflop games
  * solved on demand) asks again, besides, a chart's grade of a game no stored solve answers: one its last run's budget
  * stopped (`pfSolve` "later"), one from before runs solved games (none), and a site's decision refused for its sizes
- * from before runs solved games at a hand's own (sizesUnasked). */
+ * from before runs solved games at a hand's own (sizesUnasked); and a Mistake or worse by a game solved here before such
+ * solves learned every move's answer (solvedBefore). */
 export function answeredIds(ds: readonly DecisionRecord[], hands: readonly HandRecord[] = [], solving = false): Set<string> {
   const stored = new Map(hands.map((h) => [h.id, h]));
   return new Set(
@@ -791,6 +798,7 @@ export function answeredIds(ds: readonly DecisionRecord[], hands: readonly HandR
         const h = stored.get(d.handId);
         if (sizeRefused(d, h) || stacksRefused(d, h)) return false;
         if (solving && sizesUnasked(d, h) && pfOpen(h!)) return false;
+        if (solving && h && solvedBefore(d)) return false;
         // (a chart's grade of a game no stored solve answers, from before runs solved them: a run that solves asks it again)
         if (solving && h && d.street === "preflop" && d.source === "charts" && d.pfWhy !== undefined && d.pfSolve === undefined && !pfStored(h) && pfOpen(h)) return false;
         if (!pfUnasked(d)) return true;
