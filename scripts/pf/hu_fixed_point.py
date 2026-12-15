@@ -3,7 +3,7 @@
 
     heavy python scripts/pf/flop_sample.py build --out FEATURES --workers 4                          # once
     heavy python scripts/pf/hu_fixed_point.py run --dir RUN --spec lizard --features FEATURES \\
-        --plan 192x100,32/6x80*18,192x120*2 --workers 3
+        --plan 96x150+12x200,32/8x100*9,32/8x100+12x200,32/8x100*9,128x200+24x200 --workers 3
 
 One round, from a preflop strategy:
 1. the ranges it brings to each of its flop pots (scripts/pf/hu_game.py; seven pots with limps, three without);
@@ -11,7 +11,9 @@ One round, from a preflop strategy:
    tree), and each hand's share of the pot read off the solved root. Every class is in every solve, the ones the range
    doesn't hold at a trace weight: a hand's value against the opponent doesn't depend on its own weight, so the hands
    that don't play this line get their value there too, and nothing is extrapolated;
-3. each class's value over all 1,755 flops from the subset's (scripts/pf/flop_sample.py), with its standard error;
+3. each class's value over all 1,755 flops from the subset's (scripts/pf/flop_sample.py), with its standard error; and,
+   on fewer flops and not every round, the same pots on a finer tree, whose difference class by class from the quick one's
+   is added to the values (pooled over the last few rounds that measured it);
 4. what either player could win by changing their play against the other's: the strategy's exploitability in the real
    game (on this flop tree), not in a model of it. It is the convergence test. Taken on the same values it is picked on, it
    counts the flop subset's noise as winnings; picked on seven eighths of the flops and paid on the other (`held`), it
@@ -20,11 +22,12 @@ One round, from a preflop strategy:
    its solution.
 A fixed point of this is an equilibrium of the whole game, preflop and postflop together.
 
---plan is the rounds, comma separated: FLOPSxITERATIONS[*TIMES], or FLOPS/PARTSxITERATIONS for rounds that take turns over
-PARTS disjoint subsets of FLOPS flops each (the steps average their noise). Subsets are systematic samples
+--plan is the rounds, comma separated: FLOPS[/PARTS]xITERATIONS[+FINExITERATIONS][*TIMES]. With /PARTS the rounds take turns
+over PARTS disjoint subsets of FLOPS flops each, so the steps average their noise; +FINE measures the finer tree on that
+many flops (its rounds take turns over FINE_PARTS disjoint subsets). Subsets are systematic samples
 (gto.flop_library.representative_flops). Every solve is written to RUN/r<round>/ as it finishes and a finished round to
-RUN/round<k>.npz, so a stopped run continues where it was (and a longer plan continues a finished one). At most
---workers processes, each under about 1 GB on the river-blind tree.
+RUN/round<k>.npz, so a stopped run continues where it was (and a longer plan continues a finished one). At most --workers
+processes, each about 130 MB on the quick tree (bk64s32) and up to 900 MB on the finer one (dealt16).
 """
 from __future__ import annotations
 
@@ -51,6 +54,7 @@ PRIOR_W = H.N_IN.astype(float)
 TRACE = 1e-5                      # the least weight of a class in a flop solve, against the range's heaviest class
 # iterations by pot, times --iters: the deeper the stacks against the pot, the slower a solve settles
 ITER_SCALE = {0: 1.5, 1: 1.0, 2: 0.8, 3: 0.6}
+FINE_PARTS, FINE_KEEP = 4, 3      # the finer tree's flops: disjoint subsets taken in turn, and how many of them are pooled
 
 
 # ------------------------------------------------------------------------------------------------------- flop values
@@ -95,9 +99,8 @@ def tree_config(kind: str, pot: float, stack: float, rake=None, menu=None):
 
 
 def floor(r: np.ndarray, trace: float = TRACE) -> np.ndarray:
-    """A range on the scale a flop solve takes it: its heaviest class at 1, every class at least `trace` (0: left out)."""
-    r = r / max(float(r.max()), 1e-300)
-    return np.maximum(r, trace) if trace > 0 else np.where(r < -trace, 0.0, r)
+    """A range on the scale a flop solve takes it: its heaviest class at 1, every class at least `trace`."""
+    return np.maximum(r / max(float(r.max()), 1e-300), trace)
 
 
 def solve_flop(job: dict) -> dict:
@@ -142,13 +145,16 @@ def pots(game: H.Game):
 
 
 def plan(text: str):
-    """"192x100,32/6x80*2" -> [(192, 1, 100), (32, 6, 80), (32, 6, 80)]: flops, parts, iterations."""
+    """"192x100,32/6x80+12x200*2" -> [(192, 1, 100, 0, 0), (32, 6, 80, 12, 200), (32, 6, 80, 12, 200)]: flops, parts and
+    iterations, then the finer tree's flops and iterations."""
     out = []
     for x in text.split(","):
         x, _, n = x.partition("*")
+        x, _, fine = x.partition("+")
         f, _, i = x.partition("x")
         f, _, parts = f.partition("/")
-        out += [(int(f), int(parts or 1), int(i))] * int(n or 1)
+        g, _, j = fine.partition("x")
+        out += [(int(f), int(parts or 1), int(i), int(g or 0), int(j or (i if g else 0)))] * int(n or 1)
     return out
 
 
@@ -187,7 +193,7 @@ class Run:
             self._feat = FS.Features(self.kw["features"])
         return self._feat
 
-    def solve_spots(self, tag: str, prof, pool, flops, iters, tree=None, only=None, trace=TRACE):
+    def solve_spots(self, tag: str, prof, pool, flops, iters, tree=None):
         """Every pot of a strategy on every flop given: {key: [per flop results]} and the ranges solved at."""
         from gto import flop_library as fl
         tree = tree or self.kw["tree"]
@@ -197,9 +203,7 @@ class Run:
         jobs, rng = [], {}
         raises = {n.key: n.raises for n in self.game.flops}
         for key, pot, stack in pots(self.game):
-            if only and key not in only:
-                continue
-            rng[key] = np.stack([floor(reach[key][p], trace) for p in (0, 1)])
+            rng[key] = np.stack([floor(reach[key][p]) for p in (0, 1)])
             for f in flops:
                 jobs.append(dict(key=key, flop=f, pot=pot, stack=stack, reach=rng[key], tree=tree, rake=self.spec.rake,
                                  menu=self.spec.flop_menu,
@@ -217,6 +221,35 @@ class Run:
             with np.load(j["out"]) as z:
                 res.setdefault(j["key"], []).append({k: z[k] for k in z.files})
         return res, rng
+
+
+def tree_delta(sample, coarse, fine, rng):
+    """What a finer tree pays each class more than the quick one on each flop, as sums to divide: {key: (num, den)}, each
+    (2, flops, K), by the opponent's weight in hands that fit beside the class's on the flop."""
+    out = {}
+    for key in fine:
+        num, den = np.zeros((2, len(sample), K)), np.zeros((2, len(sample), K))
+        for i, f in enumerate(sample):
+            C = FS.meet(f)
+            for p in (0, 1):
+                m = (C @ rng[key][1 - p].astype(np.float32)).astype(float)
+                d = fine[key][i]["avg"][p].astype(float) - coarse[key][i]["avg"][p]
+                num[p, i] = np.bincount(CLASS_OF, weights=m * d, minlength=K)
+                den[p, i] = np.bincount(CLASS_OF, weights=m, minlength=K)
+        out[key] = (num, den)
+    return out
+
+
+def add_delta(vals, delta):
+    """The finer tree's differences (tree_delta's sums, maybe pooled over rounds) added to the quick tree's values."""
+    for key, (num, den) in delta.items():
+        v, n = vals[key], num.shape[1]
+        d = num.sum(1) / np.maximum(den.sum(1), 1e-300)
+        v["avg"], v["br"], v["fnum"], v["fden"] = v["avg"] + d, v["br"] + d, num, den
+        r = num - den * d[:, None, :]
+        v["se"] = np.hypot(v["se"], np.sqrt((r ** 2).sum(1) * n / max(n - 1, 1)) / np.maximum(den.sum(1), 1e-300))
+        v["delta"] = d
+    return vals
 
 
 def flop_values(feat, sample, solved, rng):
@@ -243,24 +276,31 @@ def flop_values(feat, sample, solved, rng):
 
 
 def subset_values(vals, keep):
-    """The values the flops `keep` (a mask) alone give, from the whole subset's and each flop's residual."""
-    keep = np.asarray(keep, bool)
-    F, n = len(keep), keep.sum()
-    return {k: v["avg"] + v["resid"][:, keep].sum(1) * F / n for k, v in vals.items()}
+    """The values some of the flops alone give: `keep` picks them by their number (a function of an index array giving a
+    mask), the quick tree's and the finer one's alike."""
+    out = {}
+    for k, v in vals.items():
+        F = v["resid"].shape[1]
+        on = keep(np.arange(F))
+        out[k] = v["avg"] + v["resid"][:, on].sum(1) * F / on.sum()
+        if "fnum" in v:
+            f = keep(np.arange(v["fnum"].shape[1]))
+            num, den = v["fnum"], v["fden"]
+            out[k] = out[k] + (num[:, f].sum(1) / np.maximum(den[:, f].sum(1), 1e-300)
+                               - num.sum(1) / np.maximum(den.sum(1), 1e-300))
+    return out
 
 
 def held_out_gains(game, prof, vals, folds: int = 8):
     """Each player's winnings from a reply picked on the other folds' flops and paid on one fold's, the folds' mean and
     its standard error, mbb a hand: (gain, se) per player."""
-    F = next(iter(vals.values()))["resid"].shape[1]
-    folds = min(folds, F)
+    folds = min([folds] + [v[x].shape[1] for v in vals.values() for x in ("resid", "fnum") if x in v])
     out = []
     for p in (0, 1):
         g = []
         for q in range(folds):
-            on = np.arange(F) % folds == q
-            reply = game.best_reply(prof, p, subset_values(vals, ~on))
-            pay = subset_values(vals, on)
+            reply = game.best_reply(prof, p, subset_values(vals, lambda i: i % folds != q))
+            pay = subset_values(vals, lambda i: i % folds == q)
             g.append(1000 * (game.value(reply, p, pay) - game.value(prof, p, pay)))
         out.append((float(np.mean(g)), float(np.std(g, ddof=1) / np.sqrt(folds))))
     return out
@@ -328,9 +368,11 @@ def lz4_pairs(game: H.Game, e) -> dict:
     return out
 
 
-def evaluate(run: Run, prof, sample, solved, rng):
-    """The values at a strategy's own ranges and what they say of it."""
+def evaluate(run: Run, prof, sample, solved, rng, delta=None):
+    """The values at a strategy's own ranges (with the finer tree's differences, if any) and what they say of it."""
     vals = flop_values(run.feat, sample, solved, rng)
+    quick = {k: v["avg"] for k, v in vals.items()}
+    add_delta(vals, delta or {})
     avg, br = ({k: v[x] for k, v in vals.items()} for x in ("avg", "br"))
     g = run.game
     pre, full = g.gains(prof, avg), g.gains(prof, avg, br_share=br)
@@ -343,7 +385,16 @@ def evaluate(run: Run, prof, sample, solved, rng):
               postflop={k: float(x[:, 0].mean()) for k, x in info.items()},
               se={k: np.median(v["se"], axis=1).tolist() for k, v in vals.items()},
               sd={k: v["sd"].tolist() for k, v in vals.items()})
+    if delta:
+        st.update(fine_flops=next(iter(delta.values()))[0].shape[1], gain_quick=[1000 * x for x in g.gains(prof, quick)],
+                  fine_shift={k: [float(_over(rng[k], p) @ v["delta"][p]) for p in (0, 1)] for k, v in vals.items()})
     return avg, vals, st
+
+
+def _over(r, p):
+    """How a pot's deals spread over player p's classes, ranges r (2, K)."""
+    w = H.N_IN * r[p] * (H.DEAL * r[1 - p][None, :]).sum(1)
+    return w / w.sum()
 
 
 def step_size(k: int, first: float = 0.5) -> float:
@@ -356,21 +407,33 @@ def step_size(k: int, first: float = 0.5) -> float:
 def iterate(run: Run, pool, start: str, step: float, log=print):
     """The plan's rounds, continuing from what is on disk."""
     path = lambda k: os.path.join(run.dir, f"round{k}.npz")                # noqa: E731
-    hist, k = [], 0
+    hist, deltas, k = [], [], 0                                          # deltas: the finer tree's, round by round
     while os.path.exists(path(k)):
         with np.load(path(k)) as z:
             hist.append(json.loads(str(z["stats"])))
+            if hist[-1].get("fine"):
+                deltas.append({n[6:]: (z[n].astype(float), z["fden0" + n[5:]].astype(float)) for n in z.files
+                               if n.startswith("fnum0:")})
         k += 1
     if k:
         with np.load(path(k - 1)) as z:
             prof = {n[5:]: z[n] for n in z.files if n.startswith("next:")}
     else:
         prof = start_profile(run.spec, start)
-    for k, (nf, parts, iters) in list(enumerate(plan(run.kw["plan"])))[k:]:
+    for k, (nf, parts, iters, fine, fine_iters) in list(enumerate(plan(run.kw["plan"])))[k:]:
         t0, c0 = time.time(), _cpu()
         sample = sample_of(nf, parts, k) if run.solver is None else run.feat.flops
         solved, rng = run.solve_spots(f"r{k}", prof, pool, sample, iters)
-        avg, vals, st = evaluate(run, prof, sample, solved, rng)
+        here = None
+        if fine:
+            fs = sample_of(fine, FINE_PARTS, len(deltas)) if run.solver is None else run.feat.flops
+            here = tree_delta(fs, run.solve_spots(f"r{k}-quick", prof, pool, fs, iters)[0],
+                              run.solve_spots(f"r{k}-fine", prof, pool, fs, fine_iters, tree=run.kw["fine_tree"])[0], rng)
+            deltas.append(here)
+        pooled = {key: tuple(np.concatenate([d[key][i] for d in deltas[-FINE_KEEP:]], 1) for i in (0, 1))
+                  for key in (deltas[-1] if deltas else ())}
+        avg, vals, st = evaluate(run, prof, sample, solved, rng, pooled)
+        st["fine"] = fine
         hist.append(st)
         a = step_size(k, step)
         target = run.game.solve({key: H.fit_pairs(avg[key], rng[key]) for key in avg}, 2000)
@@ -380,9 +443,11 @@ def iterate(run: Run, pool, start: str, step: float, log=print):
                   moved=H.distance(run.game, nxt, prof), to_target=H.distance(run.game, target, prof))
         _save(path(k), stats=np.array(json.dumps(st)), **{f"prof:{n}": x for n, x in prof.items()},
               **{f"next:{n}": x for n, x in nxt.items()}, **{f"range:{n}": x for n, x in rng.items()},
-              **{f"{w}:{n}": v[w].astype(np.float32 if w == "resid" else float) for n, v in vals.items()
-                 for w in ("avg", "br", "se", "resid")})
-        log(f"round {k}: {len(sample)} flops; loses {st['gain'][0]:.1f} + {st['gain'][1]:.1f} mbb/hand, held out "
+              **{f"{w}:{n}": v[w].astype(np.float32 if w in ("resid", "fnum", "fden") else float) for n, v in vals.items()
+                 for w in ("avg", "br", "se", "resid", "fnum", "fden", "delta") if w in v},
+              **{f"fnum0:{n}": v[0].astype(np.float32) for n, v in (here or {}).items()},
+              **{f"fden0:{n}": v[1].astype(np.float32) for n, v in (here or {}).items()})
+        log(f"round {k}: {len(sample)} flops{f' + {fine} fine' if fine else ''}; loses {st['gain'][0]:.1f} + {st['gain'][1]:.1f} mbb/hand, held out "
             f"{st['held'][0]:.1f} +- {st['held_se'][0]:.1f} + {st['held'][1]:.1f} +- {st['held_se'][1]:.1f} "
             f"(with postflop {st['gain_post'][0]:.1f} + {st['gain_post'][1]:.1f}); value {st['value'][0]:+.4f}; step {a:.3g}; "
             f"SB f/c/r {' '.join(f'{x:.1f}' for x in st['freq'][''])}; BB vs raise "
@@ -395,14 +460,14 @@ def iterate(run: Run, pool, start: str, step: float, log=print):
 def load_round(d: str, k: int = -1):
     ks = sorted(int(f[5:-4]) for f in os.listdir(d) if f.startswith("round") and f.endswith(".npz"))
     k = ks[k] if k < 0 else k
-    out = {"prof": {}, "next": {}, "avg": {}, "br": {}, "se": {}, "resid": {}, "range": {}, "round": k}
+    out = {"prof": {}, "avg": {}, "resid": {}, "range": {}, "round": k}
     with np.load(os.path.join(d, f"round{k}.npz")) as z:
         for n in z.files:
             if n == "stats":
                 out["stats"] = json.loads(str(z[n]))
             else:
                 a, b = n.split(":", 1)
-                out[a][b] = z[n]
+                out.setdefault(a, {})[b] = z[n]
     return out
 
 
@@ -430,7 +495,7 @@ def compare_lz4(game: H.Game, fp: dict, start: dict) -> dict:
         o = out["pots"][key] = {}
         for p in (0, 1):
             model, solved = H.at_ranges(pairs[key][p], r[1 - p]), start["avg"][key][p]
-            w = H.N_IN * r[p] * (H.DEAL * r[1 - p][None, :]).sum(1)
+            w = _over(r, p)
             o[H.SEATS[p]] = dict(lz4=float(w @ model / w.sum()), solved=float(w @ solved / w.sum()),
                                  by_class=float(np.sqrt(w @ (model - solved) ** 2 / w.sum())))
     against = []
@@ -478,7 +543,7 @@ def transfer(game: H.Game, a: dict, b: dict) -> dict:
         guess[key] = np.stack([H.at_ranges(S[p], r[1 - p]) for p in (0, 1)])
         o = out["pots"][key] = {}
         for p in (0, 1):
-            w = H.N_IN * r[p] * (H.DEAL * r[1 - p][None, :]).sum(1)
+            w = _over(r, p)
             x, y = guess[key][p], b["avg"][key][p]
             o[H.SEATS[p]] = dict(predicted=float(w @ x / w.sum()), solved=float(w @ y / w.sum()),
                                  by_class=float(np.sqrt(w @ (x - y) ** 2 / w.sum())))
@@ -497,8 +562,9 @@ def halves(game: H.Game, rnd: dict, iters: int = 2000) -> dict:
     - `ev_bb`: by decision, how much the two halves differ on a hand's EV loss for a play (mean over the plays the round's
       strategy makes a tenth of the time or more, bb). The whole subset's own error is about half of it."""
     F = next(iter(rnd["resid"].values())).shape[1]
-    vals = {k: dict(avg=rnd["avg"][k], resid=rnd["resid"][k].astype(float)) for k in rnd["avg"]}
-    half = [subset_values(vals, np.arange(F) % 2 == h) for h in (0, 1)]
+    vals = {k: {x: rnd[x][k].astype(float) for x in ("avg", "resid", "fnum", "fden") if k in rnd.get(x, {})}
+            for k in rnd["avg"]}
+    half = [subset_values(vals, lambda i: i % 2 == h) for h in (0, 1)]
     pairs = [{k: H.fit_pairs(v[k], rnd["range"][k]) for k in v} for v in half]
     sol = [game.solve(m, iters) for m in pairs]
     out = dict(flops=F // 2, frequencies=[H.frequencies(game, s) for s in sol], distance=H.distance(game, *sol))
@@ -511,65 +577,6 @@ def halves(game: H.Game, rnd: dict, iters: int = 2000) -> dict:
         ok = np.isfinite(la) & np.isfinite(lb) & (rnd["prof"][n.key] >= 0.1)
         ww = np.where(ok, w[n.key][None, :], 0.0)
         out["ev_bb"][n.key] = float((ww * np.abs(np.where(ok, la - lb, 0.0))).sum() / max(ww.sum(), 1e-300))
-    return out
-
-
-def tree_gap(run: Run, pool, rnd: dict, base: str, other: str, sample, iters: int, only=None, trace: float = 1e-3,
-             folds: int = 4) -> dict:
-    """How far the flop solve's tree moves the answer: some pots solved at a round's ranges on the same flops with two
-    trees (`only` the classes holding `trace` of the heaviest one or more, so that the bigger tree fits in memory).
-
-    Per pot: what `other` pays the small blind more than `base`, share of the pot over its range, with the flops' standard
-    error; the same by class. And what either player could win against the round's strategy with the differences added to
-    its values (picked on some folds' flops and paid on the rest's), beside without: how far the round is from a fixed
-    point of the other tree."""
-    res, rng = {}, None
-    for t in (base, other):
-        res[t], rng = run.solve_spots(f"t{rnd['round']}-{t}", rnd["prof"], pool, sample, iters, tree=t, only=only,
-                                      trace=-trace)
-    out, delta = {"pots": {}, "flops": len(sample)}, {}
-    for key in rng:
-        num, den = np.zeros((2, len(sample), K)), np.zeros((2, len(sample), K))
-        for i, f in enumerate(sample):
-            for p in (0, 1):
-                m = (FS.meet(f) @ rng[key][1 - p].astype(np.float32)).astype(float)
-                d = res[other][key][i]["avg"][p].astype(float) - res[base][key][i]["avg"][p]
-                num[p, i] = np.bincount(CLASS_OF, weights=m * d, minlength=K)
-                den[p, i] = np.bincount(CLASS_OF, weights=m, minlength=K)
-        delta[key] = (num, den)
-        o = out["pots"][key] = {}
-        for p in (0, 1):
-            a, b = num[p] @ rng[key][p], den[p] @ rng[key][p]
-            x = a.sum() / b.sum()
-            o[H.SEATS[p]] = (float(x), float(np.sqrt(((a - x * b) ** 2).sum()) / b.sum()))
-        o["by_class"] = [(num[p].sum(0) / np.maximum(den[p].sum(0), 1e-300)).round(5).tolist() for p in (0, 1)]
-        for t in (base, other):
-            info = np.stack([s["info"] for s in res[t][key]])
-            o[t] = dict(postflop=float(info[:, 0].mean()), cpu=float(info[:, 1].mean()), rss=float(info[:, 3].max()))
-
-    def shifted(keep):
-        v = {k: np.array(x, float) for k, x in rnd["avg"].items()}
-        for key, (num, den) in delta.items():
-            for p in (0, 1):
-                d = num[p, keep].sum(0) / np.maximum(den[p, keep].sum(0), 1e-300)
-                on = rng[key][p] > 0
-                q = H.at_ranges(run.game.eq if p == 0 else 1 - run.game.eq.T, rng[key][1 - p])
-                w = np.sqrt(PRIOR_W * rng[key][p])[on]                 # the classes left out: the line the others lie on
-                A = np.stack([np.ones(K), q], 1)
-                c = np.linalg.lstsq(A[on] * w[:, None], d[on] * w, rcond=None)[0]
-                v[key][p] += np.where(on, d, A @ c)
-        return v
-    g, prof = run.game, rnd["prof"]
-    which = np.arange(len(sample)) % folds
-    gain = np.zeros((folds, 2))
-    for q in range(folds):
-        pick, pay = shifted(which != q), shifted(which == q)
-        for p in (0, 1):
-            gain[q, p] = 1000 * (g.value(g.best_reply(prof, p, pick), p, pay) - g.value(prof, p, pay))
-    out["gain_base"] = [1000 * x for x in g.gains(prof, rnd["avg"])]
-    out["gain_other"], out["gain_other_se"] = gain.mean(0).tolist(), (gain.std(0, ddof=1) / np.sqrt(folds)).tolist()
-    full = shifted(np.ones(len(sample), bool))
-    out["value_shift"] = [g.value(prof, p, full) - g.value(prof, p, rnd["avg"]) for p in (0, 1)]
     return out
 
 
@@ -594,7 +601,8 @@ def main():
     r.add_argument("--spec", choices=sorted(H.SPECS))
     r.add_argument("--features")
     r.add_argument("--plan", help="the rounds: see above")
-    r.add_argument("--tree")
+    r.add_argument("--tree", help="the quick tree, on every flop (bk64s32)")
+    r.add_argument("--fine-tree", help="the finer one, on the plan's +flops (dealt16)")
     r.add_argument("--start", default="lz4", help="lz4, equity, or a round's .npz")
     r.add_argument("--step", type=float, default=0.5)
     r.add_argument("--workers", type=int, default=3)
@@ -605,16 +613,6 @@ def main():
     r = sub.add_parser("halves", help="a round's flops in two disjoint halves: what the subset leaves open")
     r.add_argument("--dir", required=True)
     r.add_argument("--round", type=int, default=-1)
-    r.add_argument("--out")
-    r = sub.add_parser("trees", help="some pots at a round's ranges on two flop trees")
-    r.add_argument("--dir", required=True)
-    r.add_argument("--round", type=int, default=-1)
-    r.add_argument("--base", default="blind")
-    r.add_argument("--other", default="dealt64")
-    r.add_argument("--only", help="flop pots, comma separated (default: all)")
-    r.add_argument("--flops", type=int, default=32)
-    r.add_argument("--iters", type=int, default=300)
-    r.add_argument("--workers", type=int, default=3)
     r.add_argument("--out")
     a = ap.parse_args()
     if a.cmd == "compare":
@@ -632,15 +630,10 @@ def main():
         with open(os.path.join(a.dir, "run.json")) as f:
             game = H.Game(H.SPECS[json.load(f)["spec"]])
         _report(halves(game, load_round(a.dir, a.round)), a.out)
-    if a.cmd == "trees":
-        run = Run(a.dir)
-        only = a.only.split(",") if a.only else None
-        with make_pool(a.workers) as pool:
-            _report(tree_gap(run, pool, load_round(a.dir, a.round), a.base, a.other, sample_of(a.flops, 1, 0), a.iters,
-                             only), a.out)
     if a.cmd == "run":
         new = not os.path.exists(os.path.join(a.dir, "run.json"))
-        d = dict(spec="lizard", features="features", plan="192x100,32/6x80*18,192x120*2", tree="blind")
+        d = dict(spec="lizard", features="features", tree="bk64s32", fine_tree="dealt16",
+                 plan="96x150+12x200,32/8x100*9,32/8x100+12x200,32/8x100*9,128x200+24x200")
         kw = {k: getattr(a, k) if getattr(a, k) is not None else (v if new else None) for k, v in d.items()}
         run = Run(a.dir, **kw)
         with make_pool(a.workers) as pool:

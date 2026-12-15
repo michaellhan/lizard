@@ -230,32 +230,51 @@ class Loop(unittest.TestCase):
             self.assertAlmostEqual(again[-1]["value"][0], hist[-1]["value"][0], places=9)
             self.assertEqual(again[-1]["freq"], hist[-1]["freq"])
 
-    def test_tree_gap_and_halves(self):
-        def solver(job):                                                  # a tree that pays the small blind 1% more
+    def test_finer_tree_and_halves(self):
+        def solver(job):                                                  # a finer tree that pays the small blind 1% more
             x = street_solver(dict(job, iters=30))
-            if job["tree"] == "other":
-                x["avg"] = x["avg"] + np.array([[0.01], [-0.01]], np.float32)
+            if job["tree"] == "fine":
+                x = {k: v + np.array([[0.01], [-0.01]], np.float32) for k, v in x.items()}
             return dict(x, info=np.zeros(5))
+
+        def go(d, plan):
+            r = F.Run(d, solver=solver, feat=self.feat, spec="toy", plan=plan, tree="toy", fine_tree="fine", features="")
+            return r, F.iterate(r, None, "equity", 0.5, log=lambda s: None)
         with tempfile.TemporaryDirectory() as d:
-            r = F.Run(d, solver=solver, feat=self.feat, spec="toy", plan="3x30*2", tree="toy", features="")
-            F.iterate(r, None, "equity", 0.5, log=lambda s: None)
-            rnd = F.load_round(d)
-            g = F.tree_gap(r, None, rnd, "toy", "other", self.feat.flops, 30, folds=3)
-            for o in g["pots"].values():
-                self.assertAlmostEqual(o["SB"][0], 0.01, places=6)
-                self.assertAlmostEqual(o["BB"][0], -0.01, places=6)
-                self.assertLess(o["SB"][1], 1e-6)
-            reach = r.game.reaches(rnd["prof"])
-            flop = sum(0.01 * sum(n.inv) * float((H.PRIOR * reach[n.key][0]) @ H.DEAL @ reach[n.key][1])
-                       for n in r.game.flops)
-            self.assertAlmostEqual(g["value_shift"][0], flop, places=5)
-            self.assertAlmostEqual(g["value_shift"][1], -flop, places=5)
-            t = F.transfer(r.game, rnd, rnd)                               # (to the ranges it was solved at: nothing)
+            r, hist = go(os.path.join(d, "a"), "3x30,3x30+3x30,3x30*2")
+            self.assertEqual([h.get("fine_flops") for h in hist], [None, 3, 3, 3])     # (measured once, used from then on)
+            rnd, g = F.load_round(os.path.join(d, "a")), r.game
+            for x in rnd["delta"].values():
+                np.testing.assert_allclose(x, [[0.01] * K, [-0.01] * K], atol=1e-6)
+            reach = g.reaches(rnd["prof"])
+            flop = sum(0.01 * sum(n.inv) * float((H.PRIOR * reach[n.key][0]) @ H.DEAL @ reach[n.key][1]) for n in g.flops)
+            quick = {k: x - rnd["delta"][k] for k, x in rnd["avg"].items()}
+            for p, sign in ((0, 1), (1, -1)):
+                self.assertAlmostEqual(g.value(rnd["prof"], p, rnd["avg"]) - g.value(rnd["prof"], p, quick), sign * flop,
+                                       places=6)
+            for x in hist[-1]["fine_shift"].values():
+                np.testing.assert_allclose(x, [0.01, -0.01], atol=1e-6)
+            go(os.path.join(d, "b"), "3x30,3x30+3x30")                     # stopped and continued: the same run
+            _, again = go(os.path.join(d, "b"), "3x30,3x30+3x30,3x30*2")
+            self.assertAlmostEqual(again[-1]["value"][0], hist[-1]["value"][0], places=6)
+            t = F.transfer(g, rnd, rnd)                                    # (to the ranges it was solved at: nothing)
             self.assertLess(max(x["by_class"] for o in t["pots"].values() for x in o.values()), 1e-6)
             self.assertLess(max(t["reply"]), 1e-3)
-            h = F.halves(r.game, rnd, 300)
-            self.assertEqual(set(h["distance"]), {n.key for n in r.game.decs})
+            h = F.halves(g, rnd, 300)
+            self.assertEqual(set(h["distance"]), {n.key for n in g.decs})
             self.assertTrue(all(x >= -0.01 for c in h["cross"] for x in c))
+
+    def test_subset_values(self):
+        rs = np.random.default_rng(3)
+        share, w, x = rs.random((2, 8, K)), rs.random((2, 8, K)) + 0.1, rs.random((2, 4, K)) / 10
+        mean = (share * w).sum(1) / w.sum(1)
+        v = {"a": dict(avg=mean, br=mean, se=np.zeros((2, K)), resid=w * (share - mean[:, None]) / w.sum(1)[:, None])}
+        F.add_delta(v, {"a": (x * 2, np.full((2, 4, K), 2.0))})
+        np.testing.assert_allclose(v["a"]["avg"], mean + x.mean(1))
+        np.testing.assert_allclose(v["a"]["se"], x.std(1, ddof=1) / 2)
+        part = F.subset_values(v, lambda i: i % 4 == 1)["a"]
+        np.testing.assert_allclose(part, mean + v["a"]["resid"][:, [1, 5]].sum(1) * 4 + x[:, 1])
+        np.testing.assert_allclose(F.subset_values(v, lambda i: i >= 0)["a"], v["a"]["avg"])
 
     def test_compare_of_lz4_with_itself(self):
         g = H.Game(H.SPECS["lizard"])
@@ -272,7 +291,8 @@ class Loop(unittest.TestCase):
             self.assertAlmostEqual(x, 0.0, places=6)
 
     def test_plan(self):
-        self.assertEqual(F.plan("192x100,32/6x80*2"), [(192, 1, 100), (32, 6, 80), (32, 6, 80)])
+        self.assertEqual(F.plan("192x100,32/6x80*2,32/6x80+12x200"),
+                         [(192, 1, 100, 0, 0), (32, 6, 80, 0, 0), (32, 6, 80, 0, 0), (32, 6, 80, 12, 200)])
         parts = [F.sample_of(32, 6, k) for k in range(6)]
         self.assertEqual(sorted(f for p in parts for f in p), sorted(fl.representative_flops(192)))
         self.assertEqual(F.sample_of(32, 6, 7), parts[1])
