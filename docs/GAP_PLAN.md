@@ -139,7 +139,9 @@ The owner asked to get the remaining 22 non-WORKING rows working. Owner decision
   rounds, and at most 5% of either seat's play loses more than two standard errors, about what chance gives.
   Result after 39 rounds (ACCURACY 47.7): 1 met (0.8 points at most, 2.3%); 3, 4 and 5 met; 2 met in its first half
   by a named cause (that project's solve isn't at a fixed point) and missed as written in its second: its strategy gives
-  up 6.9 + 2.6 mbb/hand against ours, past the samples' error. Whether that is a fail is not decided here.
+  up 6.9 + 2.6 mbb/hand against ours, past the samples' error. It's a miss by the bar's own words, so the 6-max solve
+  waits for the owner's say. Running meanwhile: SolvePoker's game on the two-level tree, as the quick tree alone gave the
+  2.6. Set before it ran: 3 stays met only if that run also settles by 1's rule and is nearer than lz4's 7.4.
 - The arena stays private share-link tables only; its ranked ladder stays out of scope and the row keeps that reason.
 - No PLO preflop solver this run.
 - Screenshot import: the owner will add real poker-room screenshots to `screenshots/real/` (gitignored); test against
