@@ -4,7 +4,9 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { deflateSync, inflateSync } from "node:zlib";
+import type { Lines, Street } from "@/poker/table";
 import type { Img } from "./image";
+import type { ActionKind, OcrLine } from "./numbers";
 
 export const FIXTURES = join(process.cwd(), "src", "features", "analyze", "screenshot", "fixtures");
 
@@ -27,6 +29,47 @@ export interface Truth {
 }
 
 export const truthOf = (dir = FIXTURES): Truth[] => JSON.parse(readFileSync(join(dir, "truth.json"), "utf8")) as Truth[];
+
+/** What a synthetic table with betting holds besides (scripts/screenshot/draw.mjs): the line that was played, and what of
+ * it the picture shows. Amounts are as printed; the line's and the stacks at the start are in big blinds. */
+export interface BettingTruth {
+  file: string;
+  style: string;
+  light: boolean;
+  cardStyle: string;
+  /** degrees the two cards are fanned by */
+  tilt: number;
+  players: number;
+  heroPos: string;
+  hero: string;
+  board: string;
+  sb: number;
+  bb: number;
+  unit: "bb" | "money";
+  ante: number;
+  bbAnte: number;
+  straddle: boolean;
+  pot: number | null;
+  potKind: "total" | "both" | "collected" | "none";
+  stacks: Record<string, number>;
+  bets: Record<string, number>;
+  folded: string[];
+  /** whether the picture shows who folded (a label, backs at the others, a dimmed seat) */
+  foldsShow: boolean;
+  labels: Record<string, ActionKind>;
+  street: Street;
+  over: boolean;
+  toAct: string | null;
+  start: Record<string, number>;
+  anteBB: number;
+  bbAnteBB: number;
+  line: Lines;
+}
+
+export const BETTING = join(FIXTURES, "betting");
+export const bettingTruthOf = (dir = BETTING): BettingTruth[] => JSON.parse(readFileSync(join(dir, "truth.json"), "utf8")) as BettingTruth[];
+/** The text an OCR read in each picture (screenshots:read --record), so the tests read the pictures without one. */
+export const recordedLines = (dir = BETTING): Record<string, OcrLine[]> => JSON.parse(readFileSync(join(dir, "lines.json"), "utf8")) as Record<string, OcrLine[]>;
 
 export function decodePng(buf: Uint8Array): Img {
   const dv = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);

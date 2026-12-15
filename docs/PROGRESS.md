@@ -7537,3 +7537,77 @@ payouts. The Tournaments page now lists 17, each opening in Study or Practice wi
   them), 2 skipped, 5 failed. One was the race above, which passes since. The other four are two tests that fail the same way
   on the build before this branch, rerun at desktop width: Session stats (no decision graded by the charts), and Study's line
   walked by its keys (failed at three widths). The browser was the installed headless shell 1259, not the one Playwright pins.
+
+## 2026-12-15 — W21: screenshot import reads the betting
+
+- **What.** Analyze's "From a screenshot" now reads what is in front of each player, the action a table prints at a seat
+  (fold, check, call, bet, raise, all-in, straddle), who is out (a fold said, no card backs, a dimmed seat), antes (a
+  seat's or the big blind's) and a straddle, and works out the line of play from them. The form offers the lines that
+  fit, the likeliest first (six at most), instead of assuming a single-raised or 3-bet pot; "None of these: set it
+  myself" keeps the old fields. Study opens on the decision the picture shows, with each seat's own starting stack.
+- **Read, worked out, assumed.** Every action carries one of the three: unmarked where the picture prints it, `~` where
+  it follows from the chips, `?` where other sizes or orders fit as well. A line is only as sure as its least sure action,
+  and the form says in words how many lines fit and that their order is a rule of thumb, not a solver's. Where the pot
+  and the bets don't add up, the line says which amount it took instead.
+- **How.** In `web/src/features/analyze/screenshot/`: `ink.ts` takes the text off whatever it stands on (any colour,
+  dimmed plates, light tables) and cuts it into lines; `text.ts` has each line read on its own, and again where unsure
+  (Tesseract as before); `seating.ts` tells stacks from bets and puts bets, labels and folds with seats, keeping the place
+  of a seat whose stack can't be read; `line.ts` tries the ways the street and the streets before it could have gone,
+  replays each through `poker/table.ts` and keeps those that leave the picture's chips, as closely as it prints them.
+  `cards.ts` also reads a card half hidden by the next, an index in the middle of the card, cards a little fanned, and a
+  suit that touches the big pip. The reader is one function for the browser, the tests and the folder command.
+- **A folder in one step.** `npm run screenshots:read` (README, ARCHITECTURE §9) runs the app's reader over
+  `screenshots/real/` or any folder and prints what it read of each picture and the lines that fit, with no player's name.
+- **Measured, on synthetic tables only** (drawn by `scripts/screenshot/make-fixtures.mjs hands`: hands dealt and played
+  out by `hands.mjs`, drawn in a style of `styles.mjs` by `draw.mjs`; no poker room's picture or artwork). Two pools of
+  styles that share no font, colour, plate, chip, label wording, pot label or card back: the reader was tuned on one, and
+  the other was drawn and measured once, after the reader was final. 150 fresh tables of each:
+
+  | Right | Tuned styles | Held-out styles |
+  | --- | --- | --- |
+  | Cards, one by one | 567/588 (96.4%) | 547/587 (93.2%) |
+  | Both hole cards | 141/150 (94.0%) | 124/150 (82.7%) |
+  | Whole board | 70/78 (89.7%) | 65/76 (85.5%) |
+  | Dealer button | 150/150 | 150/150 |
+  | Blinds | 150/150 | 148/150 |
+  | Antes (a seat's, the big blind's) | 37/37 | 39/47 |
+  | Straddle | 8/9 | 10/10 |
+  | Pot | 146/150 (97.3%) | 140/150 (93.3%) |
+  | Number of players | 148/150 | 146/150 |
+  | Your seat | 148/150 | 147/150 |
+  | Stacks by seat | 900/924 (97.4%) | 942/972 (96.9%) |
+  | Bets by seat | 238/246 (96.7%) | 240/259 (92.7%) |
+  | No bet, none read | 666/678 (98.2%) | 699/713 (98.0%) |
+  | In the hand or out | 805/825 (97.6%) | 834/863 (96.6%) |
+  | Printed actions | 291/305 (95.4%) | 314/317 (99.1%) |
+  | This street's betting, first line offered | 126/146 (86.3%) | 116/146 (79.5%) |
+  | ... among the lines offered | 130/146 (89.0%) | 119/146 (81.5%) |
+  | **The whole line, first line offered** | 85/150 (56.7%) | 84/150 (56.0%) |
+  | ... among the lines offered | 89/150 (59.3%) | 88/150 (58.7%) |
+  | ... first, sizes marked assumed left out | 89/150 (59.3%) | 89/150 (59.3%) |
+  | ... first, had nothing been misread | 93/150 (62.0%) | 105/150 (70.0%) |
+  | Whole line first: pictures taken preflop | 66/72 (91.7%) | 62/74 (83.8%) |
+  | Whole line first: later streets | 19/78 (24.4%) | 22/76 (28.9%) |
+  | Actions marked read that were played | 182/182 | 190/192 |
+
+  The whole line is right only when every street's every action and size is (within 0.02bb, or 0.1bb where the table
+  prints big blinds). Past the flop it mostly can't be had from one picture: a pot and the stacks left fit several
+  histories, so the form offers them and marks what it assumed. The numbers on tables the reader was worked on (390 of
+  them) are higher (both hole cards 97.2%, this street 93.4%, whole line 64.4%) and aren't the ones to quote. How often each kind of hand and line turns up in the test hands, and the rule that
+  orders the lines, were both written here, so the whole-line numbers lean the reader's way.
+- **The weak cases.** Light tables read about as well as dark ones (every stack right on 46/46 and 33/38 of them),
+  Georgia's oldstyle figures read (both hole cards on 24/24), cards half hidden or fanned up to ten degrees and cards with the index in the
+  middle read, but these still worst: held-out, both hole cards 15/21 with the index in the middle, 29/38 in Hoefler Text.
+  The older 150-table sweep (no betting drawn): hole cards 150/150, board 147/150, pot 148/150, stacks 860/865 (was 847).
+- **Real screenshots: none yet.** `screenshots/real/` was empty when this ended, so nothing here is measured on a poker
+  room's picture. Put some there and run `npm run screenshots:read`.
+- **Found on the way.** The text reader never loaded under the dev server (its worker lacked the isolation header the page
+  has; production was fine): `web/vite.config.ts` sends it now.
+- **Choices made here.** Lines that fit are ordered by a rule of thumb (common sizes, a raise before a limp, the raiser betting on), six shown;
+  a seat whose stack can't be read keeps its place at 100bb, and no action of such a hand is then called read; a big
+  blind's ante named without a readable amount is taken as one big blind; the tables with betting committed as fixtures
+  are eleven (530 kB), all in the tuned styles, with the text Tesseract read of them so the tests need no OCR.
+- **Bundle.** The reader's own chunk, loaded with the panel: 89.5 kB to 146.0 kB (51.8 kB gzipped). The first script is
+  the same as main's to the byte count: 350.6 kB built as CI builds it (`VITE_SYNC=on VITE_ARENA=on`). Without those two
+  variables both main and this branch come to 361.4 kB, over `postbuild.mjs`'s 358.4: the note on it under W17 is this.
+- Grade: Screenshot import stays PARTIAL (FEATURE_MATRIX) until real screenshots are measured.
