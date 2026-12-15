@@ -338,7 +338,9 @@ function clip(b: Box, face: { w: number; h: number }): Box | null {
 function indexesOf(face: Face, again: () => Face): Index[] {
   let out = indexesIn(face);
   const sure = (ixs: readonly Index[]) => Math.max(-1, ...ixs.map((x) => x.rankConf));
-  if (out.length > 1 || sure(out) >= 0.5) return out;
+  // (two unsure ones side by side are no two cards: a 10 whose halves were each taken for a rank)
+  const ten = out.length === 2 && Math.abs(out[0]!.rankBox.y - out[1]!.rankBox.y) <= 0.2 * out[0]!.rankBox.h && Math.abs(out[0]!.x - out[1]!.x) <= 0.9 * out[0]!.rankBox.h;
+  if ((out.length > 1 && !ten) || sure(out) >= 0.5) return out;
   const other = again();
   for (const f of [face, other])
     for (const blobs of [f.blobs, f.cutAtNeck()]) {
@@ -384,9 +386,7 @@ function indexesIn(face: Face, blobs: readonly Blob[] = face.blobs): Index[] {
       .filter((o) => Math.abs((o.x0 + o.x1) / 2 - rcx) <= 0.6 * Math.max(rbox.w, bw(o)) && bh(o) >= 0.05 * H && bh(o) <= 0.45 * H)
       .sort((a, b) => a.y0 - b.y0)[0];
     // none on its own (it touches the big pip): the ink in the place under the rank where it would be
-    const sbox: Box | null = suit
-      ? boxOf(suit)
-      : clip({ x: Math.round(rbox.x - 0.15 * rbox.w), y: rbox.y + rbox.h + 1, w: Math.round(rbox.w * 1.3), h: Math.round(0.24 * H) }, face);
+    const sbox: Box | null = suit ? boxOf(suit) : suitUnder(face, rbox);
     if (!sbox) continue;
     const sg = face.glyph(sbox);
     if (!sg.grid.length) continue;
@@ -408,6 +408,21 @@ function indexesIn(face: Face, blobs: readonly Blob[] = face.blobs): Index[] {
     out.push({ rank: best.label, rankConf: conf(best.score, best.second), rankBox: rbox, shape, hue, suitBox: sbox, x: face.x0 + rbox.x, suitCut: !suit });
   }
   return out;
+}
+
+/** Where the suit under a rank is when it is no glyph of its own (a small heart that touches the big one): of the boxes
+ * it could have there, the one whose ink looks most like a suit. */
+function suitUnder(face: Face, rank: Box): Box | null {
+  let best: Box | null = null, top = -1;
+  for (const h of [0.24 * face.h, 0.65 * rank.h, 0.8 * rank.h, 0.95 * rank.h])
+    for (const w of [1.3, 1.1, 0.95, 0.8]) {
+      const b = clip({ x: Math.round(rank.x - 0.15 * rank.w), y: Math.round(rank.y + rank.h + 1), w: Math.round((w + 0.15) * Math.max(rank.w, 0.7 * rank.h)), h: Math.round(h) }, face);
+      const g = b && face.glyph(b);
+      if (!b || !g?.grid.length) continue;
+      const s = ranked(scores(g.grid, g.aspect, SUIT_T))[0]?.[1] ?? 0;
+      if (s > top) [best, top] = [b, s];
+    }
+  return best;
 }
 
 /** The index of a card the next one half hides, rank and suit both cut off at its edge: matched by the part that shows,
@@ -481,7 +496,8 @@ function suitOf(ix: Index, fourColour: boolean): { suit: string; conf: number; b
   if (fourColour && FOUR[ix.hue]) {
     const s = FOUR[ix.hue]!;
     const agrees = shapeBest[0] === s;
-    return { suit: s, conf: agrees ? 1 : 0.75, by: agrees ? "colour and shape" : "colour" };
+    // (a shape that is clearly another suit's: perhaps not a four-colour deck)
+    return { suit: s, conf: agrees ? 1 : shapeBest[1] - (ix.shape.get(s) ?? 0) < 0.15 ? 0.75 : 0.45, by: agrees ? "colour and shape" : "colour" };
   }
   const among = TWO[ix.hue];
   if (among) {
@@ -532,7 +548,10 @@ export function scanCards(img: Img, cut: ReturnType<typeof segment> = segment(im
   for (const r of regions) {
     if (!faceLike(r, img)) continue;
     looked++;
-    faces.push(new Face(img, labels, r));
+    const face = new Face(img, labels, r);
+    // (the dealer button's own face: its D would pass for a Q)
+    if (dealer && face.x0 >= dealer.x - 1.3 * dealer.r && face.x0 + face.w <= dealer.x + 1.3 * dealer.r && face.y0 >= dealer.y - 1.3 * dealer.r && face.y0 + face.h <= dealer.y + 1.3 * dealer.r) continue;
+    faces.push(face);
   }
   const found: { face: Face; ix: Index }[] = [];
   for (const face of faces) {
@@ -559,7 +578,9 @@ export function scanCards(img: Img, cut: ReturnType<typeof segment> = segment(im
     if (own[0]) found.splice(found.indexOf(own[0]), 1);
     found.push({ face, ix });
   }
-  const fourColour = found.some(({ ix }) => ix.hue === "blue" || ix.hue === "green");
+  // (a scrap of felt or of an avatar that passes for a card is green or blue too: only a card well read, or as tall as
+  // another, says so)
+  const fourColour = found.some(({ face, ix }) => (ix.hue === "blue" || ix.hue === "green") && (ix.rankConf >= 0.5 || found.some((o) => o.face !== face && Math.abs(o.face.h - face.h) <= 0.1 * face.h)));
   const cards: FoundCard[] = found.map(({ face, ix }) => {
     const s = suitOf(ix, fourColour);
     // the card's box: from its index to the face's right edge, or to the next index in the same face
@@ -576,5 +597,11 @@ export function scanCards(img: Img, cut: ReturnType<typeof segment> = segment(im
       suitBy: s.by,
     };
   });
+  // no card is there twice: the less sure of two alike is the other suit of its colour
+  for (const c of cards) {
+    const twin = cards.find((o) => o !== c && o.code === c.code && o.suitConf >= c.suitConf);
+    const other = twin && !fourColour ? c.code[0]! + { h: "d", d: "h", s: "c", c: "s" }[c.code[1] as "h"]! : "";
+    if (other && !cards.some((o) => o.code === other)) Object.assign(c, { code: other, suitConf: Math.min(c.suitConf, 0.4), conf: Math.min(c.conf, 0.4) });
+  }
   return { cards, dealer, fourColour, looked };
 }

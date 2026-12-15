@@ -64,6 +64,38 @@ describe("stacks and bets", () => {
   });
 });
 
+describe("a seat whose stack wasn't read", () => {
+  const rest = () => seats().slice(0, 6);
+  it("keeps its place where its name or its action was read: left out, everyone's position would shift", () => {
+    for (const l of [line("Orca", 700, 241), line("Fold", 700, 222, FELT)]) {
+      const r = run([...rest(), l]);
+      expect(r.seats).toHaveLength(4);
+      const s = r.seats.find((x) => x.stack.unread)!;
+      expect(s.stack).toMatchObject({ conf: 0, allIn: false });
+      expect(s.plate.x).toBeGreaterThan(600);
+      expect(s.label?.kind ?? null).toBe(l.text === "Fold" ? "fold" : null);
+    }
+  });
+  it("isn't made of your buttons, an empty seat, the table's name or a word in the middle", () => {
+    for (const ls of [
+      [line("Fold", 480, 520), line("Call $6", 590, 520), line("Raise $18", 710, 520)],
+      [line("Check", 400, 520), line("Bet $6", 520, 520)],
+      [line("Empty", 700, 250)],
+      [line("Table Kestrel", 780, 20, FELT)],
+      [line("Lizard", 460, 250, FELT)],
+    ])
+      expect(run([...rest(), ...ls]).seats.filter((s) => s.stack.unread), ls[0]!.text).toEqual([]);
+  });
+});
+
+describe("an amount cut in two", () => {
+  it("is put together, and is to check", () => {
+    const r = run([...seats().slice(0, 7), line("$99.", 690, 259), line("50", 722, 259)]);
+    expect(r.seats).toHaveLength(4);
+    expect(by(r, 99.5).stack.conf).toBeLessThan(0.6);
+  });
+});
+
 describe("labels and buttons", () => {
   it("takes an action on the plate, or on a tag at its edge, as that seat's", () => {
     const r = run([...seats(), line("Raise", 100, 222, FELT), line("Fold", 700, 278)]);
@@ -95,6 +127,18 @@ describe("who is still in", () => {
     const r = run(seats({ top: 70, right: 75 }));
     expect([by(r, 45).in, by(r, 200).in, by(r, 120).in]).toEqual([false, false, true]);
     expect(by(r, 45).inConf).toBeLessThan(0.9);
+  });
+  it("of dimmed plates over two grounds, both are dimmed", () => {
+    const r = run(seats({ left: 100, top: 100, right: 50 }));
+    expect([by(r, 120).in, by(r, 45).in, by(r, 200).in]).toEqual([false, false, false]);
+  });
+  it("doesn't take for card backs what is at the dimmed seats as much as at the others", () => {
+    const at = (x: number, y: number) => ({ x: x - 20, y: y + 22, w: 44, h: 30, fill: 0.95 });
+    const all = run(seats({ left: 70, top: 70 }), { shapes: [at(100, 250), at(400, 60), at(700, 250)] as never });
+    expect([by(all, 120).in, by(all, 45).in, by(all, 200).in]).toEqual([false, false, true]);
+    const one = run(seats(), { shapes: [at(700, 250)] as never });
+    expect([by(one, 120).in, by(one, 45).in, by(one, 200).in]).toEqual([false, false, true]);
+    expect(by(one, 200).inWhy).toMatch(/card backs/);
   });
   it("goes by another hand face up", () => {
     const r = run(seats(), { shown: [{ x: 60, y: 180, w: 70, h: 50 }] });

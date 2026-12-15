@@ -28,6 +28,9 @@ describe("parseAmount", () => {
     // the OCR's usual digit slips in a line of figures
     ["1O0", 100, "money", undefined],
     ["l25", 125, "money", undefined],
+    // a comma dropped, beside one kept or not
+    ["1 773,500", 1773500, "money", undefined],
+    ["694 500", 694500, "money", undefined],
   ])("%s", (text, value, unit, currency) => {
     const a = parseAmount(text);
     expect(a?.value).toBeCloseTo(value);

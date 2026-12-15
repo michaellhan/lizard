@@ -75,7 +75,7 @@ export function readTable(size: { width: number; height: number }, scan: CardSca
   const heroBox = hero ? boxOf(hero.cards) : (lowestLoose?.box ?? null);
   const sat = seating({
     lines: text,
-    skip: text.filter((l) => l.text === blinds?.from || (blinds?.box && besideOf(l.box, blinds.box)) || pots.some((p) => p.from === l.text && overlaps({ ...p.box, w: p.box.w + 1, h: p.box.h + 1 }, l.box)) || /p[o0]t\b/i.test(l.text)),
+    skip: text.filter((l) => l.text === blinds?.from || (blinds?.box && besideOf(l.box, blinds.box)) || pots.some((p) => overlaps({ x: p.box.x + 0.3 * p.box.w, y: p.box.y + 0.3 * p.box.h, w: 0.4 * p.box.w, h: 0.4 * p.box.h }, l.box)) || /p[o0]t\b/i.test(l.text)),
     board,
     pot: pot?.box ?? null,
     hero: hero ? heroBox : null,

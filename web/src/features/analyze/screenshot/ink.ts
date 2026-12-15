@@ -132,8 +132,10 @@ export function inkOf(img: Img, labels: Int32Array, regions: readonly Region[], 
     if (b.w >= 7 * s && b.h >= 7 * s && fill < 0.17) continue;
     if (b.h >= 1.3 * usual && b.w <= 2.2 * s && b.h > 13 * s) continue;
     if (m.strength < FAINT * 1.3 || b.h > Math.max(3 * usual, 24 * s) || b.w > 14 * usual) continue;
-    // a chip, a pip or an icon: as wide as it is tall, solid, taller than the letters, and no letter as tall beside it
-    if (b.h >= 1.7 * usual && fill >= 0.58 && b.w / b.h > 0.75 && b.w / b.h < 1.35 && !raw.some((o) => o !== m && Math.abs(o.box.h - b.h) <= 0.2 * b.h && Math.abs(o.box.y - b.y) <= 0.2 * b.h && Math.max(o.box.x - (b.x + b.w), b.x - (o.box.x + o.box.w)) <= 0.5 * b.h)) continue;
+    // a chip, a pip or an icon: as wide as it is tall, solid, taller than the letters, and nothing as tall beside it on its
+    // line (the o of a large "Pot" has its P)
+    const beside = (o: Box) => o.h >= 0.8 * b.h && o.h <= 2 * b.h && Math.min(Math.abs(o.y - b.y), Math.abs(o.y + o.h - b.y - b.h)) <= 0.2 * b.h && Math.max(o.x - (b.x + b.w), b.x - (o.x + o.w)) <= 0.5 * b.h;
+    if (b.h >= 1.45 * usual && fill >= 0.58 && b.w / b.h > 0.75 && b.w / b.h < 1.35 && !raw.some((o) => o !== m && beside(o.box))) continue;
     for (const p of m.px) {
       ink[p] = Math.min(255, (dist[p]! / m.strength) * 275);
       markAt[p] = marks.length;

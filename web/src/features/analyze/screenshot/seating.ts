@@ -45,10 +45,11 @@ const gapY = (a: Box, b: Box) => Math.max(a.y, b.y) - Math.min(a.y + a.h, b.y + 
 const boxGap = (a: Box, b: Box) => Math.hypot(Math.max(0, -overlapX(a, b)), Math.max(0, gapY(a, b)));
 
 /** Whether a point is where a seat would be, going by the others: across the table's upright axis from one of them, or on
- * that axis. (Tables seat their players evenly on both sides, and the axis is the seats' own, or the pot's.) */
+ * that axis. (Tables seat their players evenly on both sides.) */
 function ringed(c: Pt, seats: readonly Pt[], pot: Box | null, tall: number, loosely = 1): boolean {
   const xs = seats.map((s) => s.x), ys = seats.map((s) => s.y);
-  const axes = [(Math.min(...xs) + Math.max(...xs)) / 2, ...(pot ? [centreOf(pot).x] : [])];
+  // (with a side seat missing the seats' own middle is off: then the lowest seat's, or the highest's)
+  const axes = [(Math.min(...xs) + Math.max(...xs)) / 2, ...(pot ? [centreOf(pot).x] : []), xs[ys.indexOf(Math.max(...ys))]!, xs[ys.indexOf(Math.min(...ys))]!];
   return axes.some((x) => {
     if (Math.abs(c.x - x) <= 1.5 * tall * loosely) return c.y < Math.min(...ys) + tall || c.y > Math.max(...ys) - tall;
     return seats.some((s) => Math.abs(2 * x - c.x - s.x) <= 1.5 * tall * loosely && Math.abs(c.y - s.y) <= 1.5 * tall * loosely && Math.abs(s.x - x) > 1.5 * tall);
@@ -109,7 +110,7 @@ export function seating({ lines, skip, board, pot, hero, shown, shapes, again, l
     const as = all.length > 1 && full.length === 1 ? full : all;
     if (as.length !== 1 || actions.has(l)) return null;
     const a = as[0]!;
-    const others = l.words.filter((w) => /[a-z0-9]{2}/i.test(w.text) && !(w.box.x < a.box.x + a.box.w && a.box.x < w.box.x + w.box.w));
+    const others = l.words.filter((w) => /[a-z0-9]{2}/i.test(w.text) && overlapX(w.box, a.box) < 0.3 * Math.min(w.box.w, a.box.w));
     return others.length ? null : { amount: a.amount, allIn: false, conf: Math.min(1, a.conf / 85), box: a.box, from: l.text };
   };
   const amounts = rest.flatMap((l) => {
@@ -293,13 +294,16 @@ export function seating({ lines, skip, board, pot, hero, shown, shapes, again, l
   const light = plates.map((p) => p.line.contrast ?? 0);
   const top = Math.max(...light);
   const sorted = [...light].sort((a, b) => a - b);
-  const jump = sorted.slice(1).map((v, i) => ({ at: (v + sorted[i]!) / 2, by: sorted[i]! / Math.max(1, v) })).sort((a, b) => a.by - b.by)[0];
+  // (the widest step in how bright they are; of two about as wide, the upper one: dimmed plates over two grounds differ)
+  const steps = sorted.slice(1).map((v, i) => ({ at: (v + sorted[i]!) / 2, by: sorted[i]! / Math.max(1, v) }));
+  const jump = steps.filter((s) => s.by <= Math.min(...steps.map((x) => x.by)) + 0.1).at(-1);
   const dimBelow = top > 0 && jump && jump.by < 0.82 ? jump.at : 0;
   // (what looks like a back at a dimmed seat or two, and at none of the bright ones, is something else: a piece of the rim)
   const found = backsAt(seats, shapes, lines, tall, again);
   const heroSeat = hero ? nearest(seats, centreOf(hero)) : -1;
-  const against = dimBelow && found ? seats.filter((s, i) => i !== heroSeat && s.label?.kind !== "fold" && light[i]! >= dimBelow !== found.has(i)).length : 0;
-  const backs = found && against > found.size ? null : found;
+  const others = seats.flatMap((s, i) => (i !== heroSeat && s.label?.kind !== "fold" ? [i] : []));
+  const against = dimBelow && found ? others.filter((i) => light[i]! >= dimBelow !== found.has(i)).length : 0;
+  const backs = found && (against > found.size || against * 2 > others.length) ? null : found;
   seats.forEach((s, i) => {
     const say = (v: boolean, conf: number, why: string) => Object.assign(s, { in: v, inConf: conf, inWhy: why });
     const faceUp = shown.some((b) => nearest(seats, centreOf(b)) === i);
@@ -312,6 +316,7 @@ export function seating({ lines, skip, board, pot, hero, shown, shapes, again, l
     else if (s.stack.allIn) say(true, 0.8, "all-in");
     else if (backs) say(false, 0.75, "no cards at the seat");
     else if (dimBelow) say(true, 0.7, "the seat isn't dimmed");
+    else if (shown.length) say(false, 0.5, "no cards shown at the seat");
   });
   return { seats, buttons, loose };
 }
@@ -332,7 +337,8 @@ export function nearest(seats: readonly { plate: Box }[], p: Pt): number {
 function backsAt(seats: readonly SeatSpot[], shapes: readonly Shape[], lines: readonly OcrLine[], tall: number, again?: SeatingInput["again"]): Set<number> | null {
   const hit = (a: Box, b: Box) => overlapX(a, b) > 0 && gapY(a, b) < 0;
   // (a round one, an avatar or a chip, fills less of its box)
-  const like = shapes.filter((s) => s.fill >= 0.84 && s.h >= 1.3 * tall && s.h <= 8 * tall && s.w / s.h >= 0.5 && s.w / s.h <= 2.6 && !lines.some((l) => /[a-z0-9]{2}/i.test(l.text) && l.conf >= 50 && l.box.h <= 1.8 * tall && hit(l.box, s)));
+  const squarish = (s: Shape) => s.fill >= 0.84 || (s.fill >= 0.79 && Math.abs(s.w / s.h - 1) > 0.08);
+  const like = shapes.filter((s) => squarish(s) && s.h >= 1.3 * tall && s.h <= 8 * tall && s.w / s.h >= 0.5 && s.w / s.h <= 2.6 && !lines.some((l) => /[a-z0-9]{2}/i.test(l.text) && l.conf >= 50 && l.box.h <= 1.8 * tall && hit(l.box, s)));
   const at = like.flatMap((s) => {
     const i = nearest(seats, centreOf(s));
     const p = seats[i]?.plate;

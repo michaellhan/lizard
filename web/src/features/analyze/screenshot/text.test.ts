@@ -4,7 +4,7 @@ import { segment } from "./image";
 import { inkOf, textLines, type InkLine, type Mark } from "./ink";
 import type { OcrWord } from "./numbers";
 import type { TBlock } from "./ocrPrep";
-import { readLines, withPoints, withSign, type Ocr } from "./text";
+import { readLines, withPoints, withSign, withUnit, type Ocr } from "./text";
 
 const mark = (x: number, y: number, w: number, h: number): Mark => ({ x, y, w, h, strength: 255 });
 /** Letters 8 wide and 12 tall every 10 px, with a low mark after each place in `points`. */
@@ -48,6 +48,14 @@ describe("a currency sign read as a figure", () => {
   });
   it("is left, and unsure, where the ink can't be counted", () => {
     expect(withSign(word("54.50"), inkLine(2).letters, "$")).toMatchObject({ text: "54.50", conf: 45 });
+  });
+});
+
+describe("big blinds misread", () => {
+  it("are put right after a figure, less surely, and nowhere else", () => {
+    expect(withUnit([word("66"), word("EB")])).toMatchObject([{ text: "66" }, { text: "BB", conf: 75 }]);
+    expect(withUnit([word("66"), word("BB", 96)])[1]).toMatchObject({ text: "BB", conf: 96 });
+    for (const ws of [["Orca", "EB"], ["EB"], ["66", "Orca"]]) expect(withUnit(ws.map((w) => word(w))).map((w) => w.text)).toEqual(ws);
   });
 });
 

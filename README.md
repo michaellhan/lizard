@@ -51,6 +51,14 @@ Typecheck, lint and the web unit tests. `npm run build` produces `web/dist/`, an
 Library assembler tests. The solver's own suites are `npm run test:solver` (about 12 minutes of CPU; some tests
 need the library at `solver/gto/static/flop_library/`) and `npm run test:solver-js`.
 
+```bash
+npm run screenshots:read
+```
+
+Runs Analyze's screenshot reader over the pictures in `screenshots/real/` (gitignored: never commit them) and prints what
+was read off each, and the lines of play that fit its chips. Another folder: `npm run screenshots:read -- DIR`; the
+other options are in `docs/ARCHITECTURE.md` §9. It needs Playwright's Chromium (`npx playwright install chromium`).
+
 ### Faster flops: the local solver
 
 Settings → Solver backend → Local Python solver, then run:
