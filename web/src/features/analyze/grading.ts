@@ -14,6 +14,8 @@
 // charts grade it, and `pfWhy` says how far. Any other game is asked what it always was.
 import type { DecisionRecord, HandRecord } from "@/data/db";
 import { PRACTICE_SITE } from "@/data/hands";
+import { lineSizes, needsOwn, ownSizesWords, treeOf } from "@/grading/pfLineSizes";
+import { planGames, type KeptGame, type PfNeed, type PlannedGame } from "@/grading/pfPlan";
 import { pfPlayed, pfReadAt, type PfAsked, type PfSpot } from "@/features/practice/pfGrade";
 import { PF_ICM_PRESETS, PF_ICM_WORDS, pfIcmStage } from "@/features/practice/pfIcmStored";
 import { pfBlocked, PF_SOLVE_FIRST } from "@/features/practice/practice";
@@ -376,15 +378,21 @@ async function askPf({ triage: _t, library_only: _l, ...state }: AdvisorState, a
 }
 
 /** A run's preflop solves on demand (grading/pfDemand.ts PfDemand, loaded only once a run has one to solve): the node at a
- * decision, its game solved first where it must be and the run's budget allows; `later` where the budget stopped it. */
+ * decision, its game solved first where it must be and the run's budget allows; `later` where the budget stopped it.
+ * `need`: what the decision's line needs of the tree, so a run can solve one game for several (gradeHands). */
 export interface PfOnDemand {
-  node(state: AdvisorState): Promise<PfAsked & { later?: true }>;
+  node(state: AdvisorState, need?: PfNeed): Promise<PfAsked & { later?: true }>;
+  /** the games this browser solved before and keeps */
+  kept?(): Promise<readonly KeptGame[]>;
+  /** seconds of the run's budget left */
+  left?(): number;
 }
 
-/** The node of the game a decision is solved in (`PfOnDemand`), asked at the charts' raise sizes, as the stored games are. */
-async function askSolved({ triage: _t, library_only: _l, ...state }: AdvisorState, demand: PfOnDemand): Promise<PfAsked & { later?: true }> {
+/** The node of the game a decision is solved in (`PfOnDemand`), asked at the charts' raise sizes, as the stored games are,
+ * but for the levels of raise, the limpers and the 3-way flops its line needs (`need`: grading/pfLineSizes.ts). */
+async function askSolved({ triage: _t, library_only: _l, ...state }: AdvisorState, demand: PfOnDemand, need?: PfNeed): Promise<PfAsked & { later?: true }> {
   try {
-    const a = await demand.node({ ...state, study: true, preflop_solve: true, pf_tree: { sizing: "chart" } });
+    const a = await demand.node({ ...state, study: true, preflop_solve: true, pf_tree: need ? treeOf(need) : { sizing: "chart" } }, need);
     if ("data" in a && a.data.cancelled) throw new SolverError("cancelled", "cancelled");
     return a;
   } catch (e) {
@@ -392,6 +400,10 @@ async function askSolved({ triage: _t, library_only: _l, ...state }: AdvisorStat
     return { failed: e instanceof Error ? e.message : String(e) };
   }
 }
+
+/** What a decision waiting for its game says until the run gets to it, and after a run that ended before it did. */
+export const PF_WAITS =
+  "This hand's preflop is solved in this browser when its turn comes: a run solves first the games that answer the most of your decisions for their time, and one that ends or is stopped before this one leaves it to the charts, for the next run.";
 
 type Earlier = Pick<DecisionRecord, "ownBet" | "flopAggr" | "turnAggr" | "firstIn" | "callers" | "ownCheck">;
 
@@ -450,6 +462,9 @@ export async function fillEarlier(
   return out;
 }
 
+/** Why a run with no time to solve in leaves a game unsolved. */
+const PF_BUDGET_OFF = "This run solves no preflop game (its time budget is off).";
+
 /** One of your decisions graded, as kept: the grade and what it stands on, or why it isn't graded. */
 export async function gradeDecision(
   hand: Pick<HandRecord, "id" | "setup"> & Partial<Pick<HandRecord, "site" | "tournament">>,
@@ -503,7 +518,7 @@ export async function gradeDecision(
     if (!again.data.error && !again.data.skipped && Array.isArray(again.data.actions)) ans = again;
   }
   const tri = read(ans.data);
-  let pf: { pfWhy?: string; noRake?: boolean; depth?: { depth: number; eff: number; dev: number }; ante?: [number, number]; solved?: string; solve?: "later" | "tried" } = {};
+  let pf: { pfWhy?: string; noRake?: boolean; depth?: { depth: number; eff: number; dev: number }; ante?: [number, number]; solved?: string; own?: string; solve?: "later" | "tried" | "sized" } = {};
   // (why no stored game answers the decision, where one doesn't; a game the run may solve: pfSolvable, `demand`)
   const out = street === "preflop" ? pfOut(hand, r) : null;
   let unstored: string | null = out;
@@ -526,11 +541,31 @@ export async function gradeDecision(
       delete equal.stacks;
       // (a chip EV Practice hand on the tournament tree: asked with one prize, as Practice asks it)
       const asked = await askPf(at && (!at.exact || anteOff) ? equal : chipTreeOf(hand, r) ? { ...state, payouts: [1] } : state, ask);
-      const by = practice ? pfReadAt(spot, ans.data, asked) : pfPlayed(spot, m, asked, ans.data);
-      if ("why" in by) pf = { pfWhy: by.why };
-      else {
+      const line = linesBefore(r, street, i).preflop;
+      // (what the line needs of a game: the charts' sizes, or, where a raise of it is off them, its own)
+      const need = at && !practice ? lineSizes({ players: r.hand.players, stacks: Object.fromEntries(Object.keys(r.setup.stacks).map((p) => [p, at.depth])), ante: game?.ante, straddle: !!r.hand.straddle }, asTable, line, m) : null;
+      const allins = need && !("why" in need) ? need.allins : undefined;
+      const by = practice ? pfReadAt(spot, ans.data, asked) : pfPlayed(spot, m, asked, ans.data, allins);
+      const near = { noRake: !practice, ...(at && !at.exact ? { depth: at } : {}), ...(game && anteOff ? { ante: [game.ante, r.hand.ante] as [number, number] } : {}) };
+      if (!("why" in by)) {
         ans = by;
-        pf = { noRake: !practice, ...(at && !at.exact ? { depth: at } : {}), ...(game && anteOff ? { ante: [game.ante, r.hand.ante] as [number, number] } : {}) };
+        pf = near;
+      } else if (!need || demand === undefined || ("why" in need ? false : !needsOwn(need))) {
+        pf = { pfWhy: by.why, ...(need && demand ? { solve: "sized" as const } : {}) };
+      } else if ("why" in need) {
+        // (nor a game at its own sizes: the solver's tree can't hold the line)
+        pf = { pfWhy: `${by.why} A game at this hand's own sizes can't be solved either: ${need.why}.`, solve: "sized" };
+      } else if (demand === null) {
+        pf = { pfWhy: `${by.why} ${PF_BUDGET_OFF}`, solve: "later" };
+      } else {
+        // (the stored game's table, at the hand's own raise sizes, solved in this browser: docs/ACCURACY.md section 46)
+        const at2 = await askSolved(equal, demand, need);
+        const own = pfPlayed(spot, m, at2, ans.data, allins);
+        if ("why" in own) pf = { pfWhy: `${by.why} ${own.why}`, solve: "later" in at2 && at2.later ? "later" : "sized" };
+        else {
+          ans = own;
+          pf = { ...near, solved: at && !("why" in at) && !at.exact ? pfSolvedNote(at) : "", own: ownSizesWords(need) };
+        }
       }
     }
   }
@@ -550,18 +585,20 @@ export async function gradeDecision(
       req.stacks = own;
       req.stack = own[r.hand.hero] ?? state.stack;
     }
-    const asked = await askSolved(req, demand);
-    const by = practice ? pfReadAt(spot, ans.data, asked) : pfPlayed(spot, m, asked, ans.data);
-    if ("why" in by) pf = { pfWhy: by.why, solve: "later" in asked && asked.later ? "later" : "tried" };
+    // (a site's hand at its own raise sizes where the charts' are too far off)
+    const need = practice ? null : lineSizes({ players: r.hand.players, stacks: req.stacks ?? Object.fromEntries(Object.keys(r.setup.stacks).map((p) => [p, req.stack ?? 0])), ante: r.hand.ante, straddle: !!r.hand.straddle }, r.setup, linesBefore(r, street, i).preflop, m);
+    const asked: PfAsked & { later?: true } = need && "why" in need ? { unsolved: `${unstored} A game at this hand's own stacks and sizes can't be solved either: ${need.why}.` } : await askSolved(req, demand, need ?? undefined);
+    const by = practice ? pfReadAt(spot, ans.data, asked) : pfPlayed(spot, m, asked, ans.data, need && !("why" in need) ? need.allins : undefined);
+    if ("why" in by) pf = { pfWhy: by.why, solve: "later" in asked && asked.later ? "later" : practice ? "tried" : "sized" };
     else {
       ans = by;
       const near = at && !("why" in at) ? at : null;
       // (the note: none for a Practice hand or a table at the depth, else how far the stacks are, or that they're its own)
-      pf = { noRake: !practice, solved: !at || near?.exact ? "" : pfSolvedNote(near), ...(near && !near.exact ? { depth: near } : {}) };
+      pf = { noRake: !practice, solved: !at || near?.exact ? "" : pfSolvedNote(near), ...(near && !near.exact ? { depth: near } : {}), ...(need && !("why" in need) && needsOwn(need) ? { own: ownSizesWords(need) } : {}) };
     }
   } else if (street === "preflop" && unstored !== null && demand === null && pfSolvable(hand, r)) {
     // (a run that solves nothing: its time budget is off, so a run that solves asks it again)
-    pf = { pfWhy: `${unstored} This run solves no preflop game (its time budget is off).`, solve: "later" };
+    pf = { pfWhy: `${unstored} ${PF_BUDGET_OFF}`, solve: "later" };
   }
   const source = ans.provenance.source;
   const label = describeProvenance(ans.provenance);
@@ -572,7 +609,7 @@ export async function gradeDecision(
   const flopPot = source === "library" && street === "flop" ? potBefore(r, "flop", 0) : undefined;
   const g = gradeAgainst(ans.data, m, basisOf(ans.provenance, { res: ans.data, ...(flopPot ? { flopPot } : {}) }));
   // (the site's words beside any the grade has)
-  const note = [g?.note, pf.solved !== undefined ? pf.solved : pf.depth ? pfDepthNote(pf.depth) : "", pf.ante ? pfAnteNote(...pf.ante) : "", pf.noRake ? (pf.solved !== undefined ? PF_NO_RAKE_SOLVED : PF_NO_RAKE) : ""].filter(Boolean).join("; ");
+  const note = [g?.note, pf.solved !== undefined ? pf.solved : pf.depth ? pfDepthNote(pf.depth) : "", pf.own, pf.ante ? pfAnteNote(...pf.ante) : "", pf.noRake ? (pf.solved !== undefined ? PF_NO_RAKE_SOLVED : PF_NO_RAKE) : ""].filter(Boolean).join("; ");
   if (!g) return ungraded(matchMove(ans.data, m) ? "the answer gave no pot to measure the EV lost against" : `your ${moveLabel(m)} isn't among the answer's actions`, source, label, tri);
   // (the grade's best: by EV, of the actions within the answer's noise of the top the most played; by frequency the most
   // played, yours where you tie it)
@@ -622,6 +659,17 @@ const pfUnasked = (d: DecisionRecord) => d.street === "preflop" && d.source === 
 const sizeRefused = (d: DecisionRecord, h: HandRecord | undefined) =>
   !!h && h.site !== PRACTICE_SITE && d.street === "preflop" && d.source === "charts" && /^The (line has left the solve's sizes|solve has no such move here)/.test(d.pfWhy ?? "") && !/past the \d+%/.test(d.pfWhy ?? "");
 
+/** ...and one a game at the hand's own sizes may grade (docs/ACCURACY.md section 46), which no run has asked yet: its
+ * reason is a raise, a limp, a call or an all-in the charts' tree doesn't have, and it isn't marked as asked so
+ * (`pfSolve` "sized"). A run that solves asks it again, once. */
+const sizesUnasked = (d: DecisionRecord, h: HandRecord | undefined) =>
+  !!h &&
+  h.site !== PRACTICE_SITE &&
+  d.street === "preflop" &&
+  d.source === "charts" &&
+  d.pfSolve !== "sized" &&
+  /past the \d+% a raise is read within|no move of that kind here|tree doesn't hold this line|chips in aren't the solve's/.test(d.pfWhy ?? "");
+
 const games = new WeakMap<HandRecord, boolean>();
 /** Whether a hand's game is one the preflop solve is stored for, once for each hand, as a hand that reads no more isn't. */
 function pfStored(h: HandRecord): boolean {
@@ -657,7 +705,8 @@ function pfOpen(h: HandRecord): boolean {
  * a chart's preflop grade from before Analyze asked the preflop solve, in `hands` of a stored game: it's graded again, and
  * either the solve takes it or it says why not, so it isn't asked a third time. A run that `solving` (preflop games
  * solved on demand) asks again, besides, a chart's grade of a game no stored solve answers: one its last run's budget
- * stopped (`pfSolve` "later"), and one from before runs solved games (none). */
+ * stopped (`pfSolve` "later"), one from before runs solved games (none), and a site's decision refused for its sizes
+ * from before runs solved games at a hand's own (sizesUnasked). */
 export function answeredIds(ds: readonly DecisionRecord[], hands: readonly HandRecord[] = [], solving = false): Set<string> {
   const stored = new Map(hands.map((h) => [h.id, h]));
   return new Set(
@@ -668,6 +717,7 @@ export function answeredIds(ds: readonly DecisionRecord[], hands: readonly HandR
         if (d.pfSolve === "later" && solving) return false;
         const h = stored.get(d.handId);
         if (sizeRefused(d, h)) return false;
+        if (solving && sizesUnasked(d, h) && pfOpen(h!)) return false;
         // (a chart's grade of a game no stored solve answers, from before runs solved them: a run that solves asks it again)
         if (solving && h && d.street === "preflop" && d.source === "charts" && d.pfWhy !== undefined && d.pfSolve === undefined && !pfStored(h) && pfOpen(h)) return false;
         if (!pfUnasked(d)) return true;
@@ -691,6 +741,8 @@ export interface GradeRun {
   /** hands gone through */
   hands: number;
   stopped: boolean;
+  /** preflop games the run's budget never reached: their decisions are the charts', for the next run (PF_WAITS) */
+  unsolved?: number;
 }
 
 /** Your decisions in these hands graded in turn, the hands in the order given, each decision already kept (`done`)
@@ -710,10 +762,29 @@ export async function gradeHands(
     deepen?: ReadonlyMap<string, DecisionRecord>;
     /** preflop games no stored solve answers, solved within the run's budget; null: the budget is off */
     demand?: PfOnDemand | null;
+    /** The preflop decisions that need a game solved are left to the charts as the hands go by, then solved for together,
+     * the fewest games in the order grading/pfPlan.ts puts them: this gets each game's decisions, graded again, to keep in
+     * their place (`k` of `n` games). Without it each is solved for as it's met. */
+    onSolved?: (k: number, n: number, ds: DecisionRecord[]) => void | Promise<void>;
+    /** ...and this, before each game: how many of the decisions it answers */
+    onGame?: (k: number, n: number, decisions: number) => void;
   } = {},
 ): Promise<GradeRun> {
   const pause = opts.pause ?? (() => new Promise<void>((res) => setTimeout(res, 0)));
   const run: GradeRun = { graded: 0, hands: 0, stopped: false };
+  type Waits = { state: AdvisorState; need?: PfNeed; h: HandRecord; r: ReplayedHand; street: Street; i: number };
+  const waits: Waits[] = [];
+  // (the game the decision being graded asked for, if any)
+  const met: { asked: Pick<Waits, "state" | "need"> | null } = { asked: null };
+  const demand: PfOnDemand | null | undefined =
+    opts.demand && opts.onSolved
+      ? {
+          node: (state, need) => {
+            met.asked = { state, ...(need ? { need } : {}) };
+            return Promise.resolve({ unsolved: PF_WAITS, later: true as const });
+          },
+        }
+      : opts.demand;
   for (const [k, h] of hands.entries()) {
     if (opts.signal?.aborted) return { ...run, stopped: true };
     let r: ReplayedHand;
@@ -728,7 +799,9 @@ export async function gradeHands(
       const prev = opts.deepen?.get(id);
       if (opts.deepen ? !prev : done.has(id)) continue;
       try {
-        const d = await gradeDecision(h, r, street, i, ask, opts.now?.(), scope, opts.demand);
+        met.asked = null;
+        const d = await gradeDecision(h, r, street, i, ask, opts.now?.(), scope, demand);
+        if (met.asked) waits.push({ ...(met.asked as Pick<Waits, "state" | "need">), h, r, street, i });
         ds.push(prev ? deepened(prev, d) : d);
       } catch (e) {
         if (opts.signal?.aborted) {
@@ -744,5 +817,37 @@ export async function gradeHands(
     await opts.onHand?.(k + 1, hands.length, ds);
     await pause();
   }
+  if (!waits.length || !opts.demand || !opts.onSolved) return run;
+  const plan = planGames(waits, (await opts.demand.kept?.()) ?? []);
+  for (const [k, g] of plan.entries()) {
+    if (opts.signal?.aborted) return { ...run, stopped: true };
+    const left = opts.demand.left?.() ?? Infinity;
+    // (nothing left to solve with: the rest keep the charts' grade, and PF_WAITS says why; a game far past what's left isn't
+    // even asked for its estimate, which builds its tree)
+    if (!g.kept && (left <= 0 || g.guess > 2 * left)) {
+      run.unsolved = (run.unsolved ?? 0) + 1;
+      continue;
+    }
+    opts.onGame?.(k + 1, plan.length, g.items.length);
+    const ds = await solvedFor(g, opts.demand, ask, scope, opts);
+    if (ds.length) await opts.onSolved(k + 1, plan.length, ds);
+    if (ds.length < g.items.length) return { ...run, stopped: true };
+    await pause();
+  }
   return run;
+}
+
+/** A planned game's decisions graded again with it, fewer where the run was stopped part way. */
+async function solvedFor<T extends { state: AdvisorState; h: HandRecord; r: ReplayedHand; street: Street; i: number }>(g: PlannedGame<T>, demand: PfOnDemand, ask: Ask, scope: GradeScope, opts: { signal?: AbortSignal; now?: () => number }): Promise<DecisionRecord[]> {
+  const ds: DecisionRecord[] = [];
+  const one: PfOnDemand = { node: (state, need) => demand.node({ ...state, pf_tree: g.tree }, need) };
+  for (const w of g.items) {
+    try {
+      ds.push(await gradeDecision(w.h, w.r, w.street, w.i, ask, opts.now?.(), scope, one));
+    } catch (e) {
+      if (opts.signal?.aborted) return ds;
+      throw e;
+    }
+  }
+  return ds;
 }

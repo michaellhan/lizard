@@ -66,9 +66,20 @@ MB_BASE, MB_PER_WORK = 90.0, 0.0118
 # the most the worker builds in the browser, whatever the device (Pyodide's 32-bit heap is 4 GB at most, and a tab
 # near 2 GB is at risk on most devices); the page sets a lower cap a device (web/src/features/study/pfCap.ts)
 MAX_MB_BROWSER = 2048.0
-OPTION_KEYS = ("open_limps", "opens", "flop3", "cold", "sizing", "five", "straddler")
+OPTION_KEYS = ("open_limps", "opens", "flop3", "cold", "sizing", "five", "straddler", "at", "limpers")
 # the 5bet's own size, x the 4bet (pf_tree "five": a number in this range; 0 or "none": no 5bet; "jam": all-in)
 FIVE_LIMITS = (1.8, 3.5)
+# A hand's own sizes over the charts' (pf_tree "at", with sizing "chart"; pf_engine.AT_KEYS): each level's multiplier of
+# the bet faced, the other callers' and limpers' chips on top, or "jam". The limits are the ones Study's own sizes keep
+# (pf_study.SIZE_LIMITS, FIVE_LIMITS): a raise over limpers as an open (a blind's to as much as its 3bet), the big
+# blind's 3bet of the small blind as one in position. web/src/grading/pfLineSizes.ts has the page's copy; the tests hold the two equal.
+AT_LIMITS = {"open": PS.SIZE_LIMITS["open"], "sb_open": PS.SIZE_LIMITS["sb_open"], "iso": PS.SIZE_LIMITS["open"],
+             "blind_iso": (PS.SIZE_LIMITS["open"][0], PS.SIZE_LIMITS["blind_3bet"][1]), "ip_3bet": PS.SIZE_LIMITS["ip_3bet"],
+             "blind_3bet": PS.SIZE_LIMITS["blind_3bet"], "bvb_3bet": PS.SIZE_LIMITS["ip_3bet"],
+             "four_x": PS.SIZE_LIMITS["four_x"], "five_x": FIVE_LIMITS}
+# ... and each level's mark in a game's key, after "_at"
+AT_CODES = {"open": "o", "sb_open": "so", "iso": "i", "blind_iso": "bi", "ip_3bet": "t", "blind_3bet": "bt",
+            "bvb_3bet": "vt", "four_x": "f", "five_x": "v"}
 HERE = os.path.dirname(os.path.abspath(__file__))
 STORE_DIR = os.path.join(HERE, "pf")
 
@@ -102,6 +113,10 @@ class Spec:
     chart: bool = False
     straddler: Optional[str] = None
     five: Optional[float] = None
+    # (2026-12-15, W19) with the charts' sizes, the levels of raise at a hand's own (pf_engine.AT_KEYS order; 0: all-in)
+    # and the only seats that may limp (with open_limps; none: every seat)
+    at: Tuple[Tuple[str, float], ...] = ()
+    limpers: Tuple[str, ...] = ()
 
     @property
     def three_way(self) -> bool:
@@ -120,10 +135,13 @@ class Spec:
         if not self.equal:
             out.append("each seat's own stack (side pots; not measured against a fuller solve)")
         if self.open_limps:
-            out.append("limps from any seat (not measured against a fuller solve)")
+            out.append(f"limps from {' and '.join(self.limpers) or 'any seat'} (not measured against a fuller solve)")
         if self.opens:
             out.append("opens by position: " + ", ".join(f"{p} {v:g}bb" for p, v in self.opens))
-        if self.chart:
+        if self.at:
+            out.append(f"raises sized for the hand, {', '.join(self.at_words())}, and the rest at the charts' sizes (not "
+                       "measured against published solves at these sizes)")
+        elif self.chart:
             out.append(CHART_WORDS)
         if self.straddle and self.straddler:
             out.append(f"a straddle from the {self.straddler}, acting last before the flop (not measured against a "
@@ -136,6 +154,18 @@ class Spec:
             out.append("a 7-9 handed tree with " + " and ".join(
                 x for x, on in (("3-way flops", self.three_way), ("cold calls", self.cold_calls)) if on))
         return out
+
+    def at_words(self) -> List[str]:
+        """The levels of raise at a hand's own size, each in words."""
+        first = 2.0 if self.straddle else 1.0
+        words = {"open": "opens {}", "sb_open": "the small blind's open {}",
+                 "iso": "raises over limpers {} plus the limpers' chips",
+                 "blind_iso": "a blind's raise over limpers {} plus the limpers' chips",
+                 "ip_3bet": "3bets {}", "blind_3bet": "3bets from a blind {}",
+                 "bvb_3bet": "the big blind's 3bet of the small blind {}", "four_x": "4bets {}", "five_x": "5bets {}"}
+        firsts = ("open", "sb_open", "iso", "blind_iso")
+        return [words[k].format("to %gbb" % round(v * first, 2) if k in firsts else "to %gx the raise" % v) if v > 0 else
+                words[k].replace(" plus the limpers' chips", "").format("all-in") for k, v in self.at]
 
     def forced_words(self) -> Optional[str]:
         """The antes and the straddle in words, with what they leave unmeasured (None: neither)."""
@@ -192,7 +222,7 @@ class Spec:
         if self.limps and self.players > 2 and not self.open_limps:
             k += "_l"
         if self.open_limps:
-            k += "_L"
+            k += "_L" + "-".join(self.limpers)
         for p, v in self.opens:
             k += f"_o{p}{v:g}"
         if self.flop3 is not None and self.three_way != (self.players <= 6):
@@ -203,6 +233,8 @@ class Spec:
             k += "_ch"
         if self.five is not None:
             k += f"_5x{self.five:g}"
+        if self.at:
+            k += "_at" + "".join(f"-{AT_CODES[n]}" + (f"{v:g}" if v > 0 else "J") for n, v in self.at)
         return k
 
     def label(self) -> str:
@@ -221,6 +253,8 @@ class Spec:
         if self.chart:
             bits.append("the charts' raise sizes (opens 2.5bb, SB 3bb, 3bets 3x / 4x from the blinds, 4bets 2.3x, each "
                         "plus the chips others put in, to the half big blind)")
+            if self.at:
+                bits.append("but " + ", ".join(self.at_words()))
         else:
             bits.append(f"opens {sz.open:g}bb (SB {sz.sb_open:g}), 3bets {sz.ip_3bet:g}x / {sz.blind_3bet:g}x from the "
                         f"blinds, 4bets {sz.four_x:g}x")
@@ -229,7 +263,8 @@ class Spec:
         if self.opens:
             bits.append("opens " + ", ".join(f"{p} {v:g}bb" for p, v in self.opens))
         if self.open_limps:
-            bits.append(f"any seat may limp or over-limp (a raise over limpers: the open plus 1bb a limper)")
+            bits.append(f"{' and '.join(self.limpers) or 'any seat'} may limp or over-limp (a raise over limpers: " +
+                        ("3x, 4x from the blinds, plus their chips)" if self.chart else "the open plus 1bb a limper)"))
         elif self.limps and self.players > 2:
             bits.append(f"the small blind may complete when folded to (the big blind raises it to {sz.iso:g}bb)")
         lim = self.limits()
@@ -252,7 +287,8 @@ class Spec:
         root = E.build(pos, self.seat_stacks(), sizes=self.sizes_obj(), max_players=3 if self.three_way else 2,
                        ante=self.ante, straddle=self.straddle, sb_limp=self.limps and not self.open_limps,
                        cold4=self.cold_calls, limps=self.open_limps, opens=dict(self.opens),
-                       sizing="chart" if self.chart else "tree", straddler=self.straddler, five=self.five)
+                       sizing="chart" if self.chart else "tree", straddler=self.straddler, five=self.five,
+                       at=dict(self.at), limpers=self.limpers or None)
         return root, pos
 
     def nodes(self) -> int:
@@ -393,8 +429,41 @@ def spec_of(state: dict) -> Tuple[Optional[Spec], Optional[str]]:
             return None, "five: 'jam', 'none' or a size, x the 4bet"
         if not FIVE_LIMITS[0] <= five <= FIVE_LIMITS[1]:
             return None, f"five: a 5bet of {FIVE_LIMITS[0]:g} to {FIVE_LIMITS[1]:g}x the 4bet"
+    raw_at = tree.get("at") or {}
+    if not isinstance(raw_at, dict):
+        return None, "at: a size by level of raise"
+    if raw_at and not chart:
+        return None, "at: a hand's own sizes go with the charts' (sizing 'chart')"
+    bad = [k for k in raw_at if k not in E.AT_KEYS]
+    if bad:
+        return None, f"at: unknown level {bad[0]!r} (levels: {', '.join(E.AT_KEYS)})"
+    at = []
+    for k in E.AT_KEYS:
+        if k not in raw_at:
+            continue
+        v = raw_at[k]
+        if v == "jam":
+            at.append((k, 0.0))
+            continue
+        try:
+            v = round(float(v), 2)
+        except (TypeError, ValueError):
+            return None, f"at: {k} must be a number or 'jam'"
+        lo_a, hi_a = AT_LIMITS[k]
+        if not lo_a <= v <= hi_a:
+            return None, f"at: {k} must be {lo_a:g} to {hi_a:g}"
+        at.append((k, v))
+    raw_l = tree.get("limpers") or []
+    if not isinstance(raw_l, (list, tuple)):
+        return None, "limpers: the seats that may limp"
+    limpers = tuple(p for p in pos if p in {str(x).upper() for x in raw_l})
+    if len(limpers) != len(raw_l) or pos[-1] in limpers:
+        return None, f"limpers: seats that can limp at this table ({', '.join(pos[:-1])})"
+    if limpers and n > 2 and not straddle:
+        open_limps = True
     return Spec(n, stacks, round(ante, 4), straddle, (rate, cap) if rate > 0 else None, tuple(sizes),
-                sb_limp and not open_limps, open_limps, tuple(opens), flop3, cold, chart, straddler, five), None
+                sb_limp and not open_limps, open_limps, tuple(opens), flop3, cold, chart, straddler, five, tuple(at),
+                limpers if open_limps else ()), None
 
 
 # ----------------------------------------------------------------------------- the stored solves

@@ -283,10 +283,12 @@ export function pfRead(h: PracticeHand, res: AdvisorResponse, asked: PfAsked | u
  * open, an 11bb 3bet where the solve's is 10bb), so a raise within PF_SIZE_TOL of the solve's, on the line or yours, is
  * read at the solve's size and the label says so (PF_SIZES_READ); one farther off leaves the decision with the chart: an
  * EV of a raise to 12bb isn't one of a raise to 8bb. `res`: the charts' answer at the spot, whose frequencies are set
- * beside the solve's (chartFreqs). */
-export function pfPlayed(spot: PfSpot, m: Move, asked: PfAsked | undefined, res?: AdvisorResponse): PfRead {
-  const read = readNode(asked, spot.hero, spot.hole, PF_SIZE_TOL);
-  if ("why" in read) return read;
+ * beside the solve's (chartFreqs). `allins`: the line's all-ins at other stacks than the game's (grading/pfLineSizes.ts),
+ * which the walk says nothing of, read within the same tolerance. */
+export function pfPlayed(spot: PfSpot, m: Move, asked: PfAsked | undefined, res?: AdvisorResponse, allins: readonly Moved[] = []): PfRead {
+  const got = readNode(asked, spot.hero, spot.hole, PF_SIZE_TOL);
+  if ("why" in got) return got;
+  const read = { ...got, moved: [...got.moved, ...allins.filter((a) => a.who !== "you" && offBy(a) <= PF_SIZE_TOL + 1e-9)] };
   const { node } = read;
   const off = chipsOff(spot, node, Math.max(0, ...read.moved.map(offBy)));
   if (off) return chart(off);

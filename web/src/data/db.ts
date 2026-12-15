@@ -276,8 +276,10 @@ export interface DecisionRecord {
   /** ...in a game no stored solve answers, where the run's solve on demand (grading/pfDemand.ts) was had: "later", its
    * time budget ran out or was off, so a run that solves asks it again; "tried", the solve couldn't grade it for another
    * reason (too big, the worker refused, a line off its tree), so it isn't asked again. None on a grade from before
-   * 2026-12-14, which a run that solves asks again too (features/analyze/grading.ts answeredIds) */
-  pfSolve?: "later" | "tried";
+   * 2026-12-14, which a run that solves asks again too (features/analyze/grading.ts answeredIds). "sized" (since
+   * 2026-12-15, a site's hand): nor at the hand's own raise sizes (grading/pfLineSizes.ts), so a size refusal without it
+   * is asked again once */
+  pfSolve?: "later" | "tried" | "sized";
   /** a site's preflop decision the preflop solve graded at other stacks than the table's: the stored game's depth it was read
    * against, in bb (features/analyze/grading.ts pfDepthAt; `note` says so in words) */
   pfDepth?: number;

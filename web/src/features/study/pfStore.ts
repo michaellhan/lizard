@@ -7,8 +7,9 @@ import type { AdvisorResponse } from "@/solver/protocol";
 /** seconds a chunk runs; the iterations a 6-max solve takes to its target (the bar before the first measure) */
 export const PF_CHUNK = 4;
 export const PF_ITERS = 1000;
-/** finished solves kept in the browser (~0.3 MB each at 6-max), the oldest dropped: Study's and the grade's (Analyze's runs can solve a few games each) */
-export const PF_KEEP = 12;
+/** finished solves kept in the browser (~0.3 MB each at 6-max), the oldest dropped: Study's and the grade's (an Analyze
+ * run solves ten or so, at its hands' own raise sizes, and a later import reads them again) */
+export const PF_KEEP = 40;
 
 /** A solve's status (pf_study.Solve.status). */
 export interface PfStatus {
@@ -52,6 +53,9 @@ export interface PfKept {
   it: number;
   mbb: number | null;
   at: number;
+  /** a game the grade solved: its table and its tree as they were asked (grading/pfPlan.ts), so a later run finds the
+   * kept games its hands' sizes fit. None on one Study solved, or kept before 2026-12-15 */
+  game?: { table: string; tree: unknown };
 }
 
 let dbP: Promise<IDBPDatabase> | null = null;
@@ -69,6 +73,22 @@ export const pfCache = {
       return ((await (await pfDb())?.get("solves", k)) as PfKept | undefined) ?? null;
     } catch {
       return null;
+    }
+  },
+  /** Every kept solve of a solver build that says its game, the newest first, without its solve. */
+  async games(version: string): Promise<NonNullable<PfKept["game"]>[]> {
+    try {
+      const d = await pfDb();
+      if (!d) return [];
+      const range = pfCacheKey(version, "");
+      const got: [number, NonNullable<PfKept["game"]>][] = [];
+      for (let c = await d.transaction("solves").store.openCursor(); c; c = await c.continue()) {
+        const v = c.value as PfKept;
+        if (v.game && String(c.key).startsWith(range)) got.push([v.at, v.game]);
+      }
+      return got.sort((a, b) => b[0] - a[0]).map(([, g]) => g);
+    } catch {
+      return [];
     }
   },
   async del(k: string): Promise<void> {

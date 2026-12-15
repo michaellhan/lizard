@@ -48,6 +48,7 @@ import {
   pfSolvable,
   pfSolvedNote,
   PF_SOLVE_DEPTHS,
+  PF_WAITS,
   type PfOnDemand,
   roleOf,
   situationAt,
@@ -689,10 +690,10 @@ describe("preflop by the stored solve", () => {
       const later = await gradeDecision({ id: "x", site: "PokerStars" }, site(line, "BTN", short), "preflop", 3, pair(CHART_OPENED, NODES.opened).ask, 0, "library", solving({ unsolved: "past the budget", later: true }).demand);
       expect(later).toMatchObject({ source: "charts", byEv: false, pfWhy: "past the budget", pfSolve: "later" });
       const tried = await gradeDecision({ id: "x", site: "PokerStars" }, site(line, "BTN", short), "preflop", 3, pair(CHART_OPENED, NODES.opened).ask, 0, "library", solving({ unsolved: "too big" }).demand);
-      expect(tried).toMatchObject({ source: "charts", pfWhy: "too big", pfSolve: "tried" });
+      expect(tried).toMatchObject({ source: "charts", pfWhy: "too big", pfSolve: "sized" });
       // (a node short of finished is no grade: pfGrade.ts readNode)
       const part = await gradeDecision({ id: "x", site: "PokerStars" }, site(line, "BTN", short), "preflop", 3, pair(CHART_OPENED, NODES.opened).ask, 0, "library", solving(answer({ ...RUN, pf_solve: { ...(RUN.pf_solve as object), done: false } })).demand);
-      expect(part).toMatchObject({ source: "charts", pfSolve: "tried" });
+      expect(part).toMatchObject({ source: "charts", pfSolve: "sized" });
       expect(part.pfWhy).toMatch(/hasn't finished/);
       // (a run with its budget off says so, and a run that solves asks it again)
       const off = await gradeDecision({ id: "x", site: "PokerStars" }, site(line, "BTN", short), "preflop", 3, pair(CHART_OPENED, NODES.opened).ask, 0, "library", null);
@@ -759,8 +760,173 @@ describe("preflop by the stored solve", () => {
       for (const solving of [false, true]) {
         const ids = answeredIds(ds, [practice, site], solving);
         expect(["line", "own"].filter((x) => ids.has(x))).toEqual([]);
-        expect(["far", "farOwn", "kind", "table"].every((x) => ids.has(x))).toBe(true);
+        expect(ids.has("table")).toBe(true);
+        // (a raise past the 10%, a move the charts' tree hasn't: asked again once by a run that solves games at a hand's own
+        // sizes, and never after one did)
+        expect(["far", "farOwn", "kind"].every((x) => ids.has(x))).toBe(!solving);
+        const asked = answeredIds(ds.map((d) => ({ ...d, pfSolve: "sized" as const })), [practice, site], solving);
+        expect(["far", "farOwn", "kind", "table"].every((x) => asked.has(x))).toBe(true);
       }
+    });
+
+    describe("at the hand's own raise sizes (docs/ACCURACY.md section 46)", () => {
+      /** the node of the game solved at a 3bet of 3.5 times the open, 8.75bb, where the stored game's is to 7.5bb */
+      const OWN_KEY = "lz4_6max_100bb_ch_at-t3.5";
+      const own = (o: object = {}) => ({ ...RUN, actions: NODES.opened.actions!.map((a) => (a.action === "raise" ? { ...a, amount_bb: 8.75 } : a)), pf_solve: { ...(RUN.pf_solve as object), key: OWN_KEY }, ...o }) as AdvisorResponse;
+      const raised = (to: number) => [...OPEN, { pos: "BTN", action: "raise", to } as Move];
+      const grade = (r: ReplayedHand, node: AdvisorResponse, demand: PfOnDemand | null | undefined, stored: AdvisorResponse = NODES.opened) =>
+        gradeDecision({ id: "x", site: "PokerStars" }, r, "preflop", 3, pair(CHART_OPENED, stored).ask, 0, "library", demand === undefined ? solving(answer(node)).demand : demand);
+
+      it("solves the stored game's table with the line's raises in it, grades by EV, and says the sizes it was solved at", async () => {
+        const s = solving(answer(own()));
+        const g = await grade(site(raised(9)), own(), s.demand);
+        expect(s.asked).toHaveLength(1);
+        expect(s.asked[0]).toMatchObject({ study: true, preflop_solve: true, stack: 100, pf_tree: { sizing: "chart", at: { ip_3bet: 3.5 } } });
+        expect(s.asked[0]).not.toHaveProperty("stacks");
+        expect(g).toMatchObject({ source: "preflop-solve", byEv: true, matched: "raise" });
+        expect(g.evLossBb).not.toBeNull();
+        expect(g).not.toHaveProperty("pfWhy");
+        expect(g.label).toContain("run in this browser");
+        expect(g.label).toContain(`${PF_SIZES_READ}: your raise to 9bb as 8.75bb`);
+        expect(g.note).toContain("solved in this browser at this hand's own sizes: a 3bet to 8.75bb (your only raise there, so what its size costs isn't graded)");
+        expect(g.note).toContain(PF_NO_RAKE_SOLVED);
+        expect(g.version).toBe(`build:t+pf:${OWN_KEY}:solved`);
+      });
+      it("leaves a decision the stored game takes to it, and asks nothing of the demand", async () => {
+        const s = solving(answer(own()));
+        const g = await grade(site(raised(8)), own(), s.demand);
+        expect(s.asked).toHaveLength(0);
+        expect(g).toMatchObject({ source: "preflop-solve", version: expect.not.stringContaining("solved") });
+        // (and one the stored game refuses for another reason than its sizes: no game of its own would take it either)
+        const rough = await grade(site(raised(8)), own(), s.demand, { ...NODES.opened, rough: true } as AdvisorResponse);
+        expect(s.asked).toHaveLength(0);
+        expect(rough).toMatchObject({ source: "charts", pfSolve: "sized", pfWhy: expect.stringContaining("rarely plays") });
+      });
+      it("solves nothing for a line the solver's tree can't hold, and says which raise or call it is", async () => {
+        const s = solving(answer(own()));
+        const g = await grade(site(raised(20)), own(), s.demand);
+        expect(s.asked).toHaveLength(0);
+        expect(g).toMatchObject({ source: "charts", byEv: false, evLossBb: null, pfSolve: "sized" });
+        expect(g.label).toBe("Preflop charts · approximate");
+        expect(g.pfWhy).toBe(
+          "The solve has no such move here: you played raise 20bb, and it has raise 7.5bb, call, fold, past the 10% a raise is read within. A game at this hand's own sizes can't be solved either: your raise to 20bb is past the sizes it takes for a 3bet (2 to 5 times the raise).",
+        );
+        // (the same at the hand's own stacks, no stored game's)
+        const t = await grade(site(raised(20), "BTN", short), own(), s.demand);
+        expect(s.asked).toHaveLength(0);
+        expect(t.pfWhy).toMatch(/^The stacks are too far .* A game at this hand's own stacks and sizes can't be solved either: your raise to 20bb is past/);
+      });
+      it("marks what the run left: for one with more time, asked and refused, the budget off", async () => {
+        const later = await grade(site(raised(9)), own(), solving({ unsolved: "past the budget.", later: true }).demand);
+        expect(later).toMatchObject({ source: "charts", pfSolve: "later" });
+        expect(later.pfWhy).toMatch(/^The solve has no such move here.* past the budget\.$/);
+        const refused = await grade(site(raised(9)), own(), solving({ unsolved: "too big." }).demand);
+        expect(refused).toMatchObject({ source: "charts", pfSolve: "sized", pfWhy: expect.stringMatching(/too big\.$/) });
+        const off = await grade(site(raised(9)), own(), null);
+        expect(off).toMatchObject({ source: "charts", pfSolve: "later", pfWhy: expect.stringContaining("This run solves no preflop game (its time budget is off).") });
+        const none = await gradeDecision({ id: "x", site: "PokerStars" }, site(raised(9)), "preflop", 3, pair(CHART_OPENED, NODES.opened).ask);
+        expect(none.pfSolve).toBeUndefined();
+      });
+      it("asks a hand's own stacks and its own sizes in one game", async () => {
+        const s = solving(answer(own()));
+        const g = await grade(site(raised(9), "BTN", short), own(), s.demand);
+        expect(s.asked[0]).toMatchObject({ stacks: pfOwnStacks(short), pf_tree: { sizing: "chart", at: { ip_3bet: 3.5 } } });
+        expect(g).toMatchObject({ source: "preflop-solve", byEv: true });
+        expect(g.note).toContain(pfSolvedNote(null));
+        expect(g.note).toContain("at this hand's own sizes: a 3bet to 8.75bb");
+      });
+      it("leaves a Practice hand to its own game: its sizes are the table's", async () => {
+        const { rec, replayed } = kept(table("BB", [...OPEN, ...TO_BB]), CHART_BB, NODES.offSize, 2);
+        const s = solving(answer(own()));
+        const g = await gradeDecision(rec, replayed, "preflop", yours(replayed), pair(CHART_BB, NODES.offSize).ask, 0, "library", s.demand);
+        expect(s.asked).toHaveLength(0);
+        expect(g.source).toBe("charts");
+      });
+    });
+
+    describe("a run's games, solved for together", () => {
+      const hand = (n: number, size: string) =>
+        [
+          `PokerStars Hand #${n}: Hold'em No Limit ($0.50/$1.00 USD) - 2026/12/01 10:00:00 ET`,
+          "Table 'T' 6-max Seat #4 is the button",
+          ...["Ann", "Bob", "Cat", "Hero", "Dan", "Eve"].map((p, i) => `Seat ${i + 1}: ${p} ($100 in chips)`),
+          "Dan: posts small blind $0.50",
+          "Eve: posts big blind $1",
+          "*** HOLE CARDS ***",
+          "Dealt to Hero [Ah Kd]",
+          "Ann: raises $1.50 to $2.50",
+          "Bob: folds",
+          "Cat: folds",
+          `Hero: raises $${(Number(size) - 2.5).toFixed(2)} to $${size}`,
+          "Dan: folds",
+          "Eve: folds",
+          "Ann: folds",
+          "*** SUMMARY ***",
+          "Total pot $6.50 | Rake $0",
+        ].join("\n");
+      const hands = ["9", "7.50", "8.60", "20", "6"].map((s, i) => ({ id: `h${i}`, site: "PokerStars", text: hand(i + 1, s) }) as HandRecord);
+      const at = (st: AdvisorState) => ((st.pf_tree as { at?: { ip_3bet?: number } }).at?.ip_3bet ?? 3) * 2.5;
+      const node = (to: number) => ({ ...RUN, actions: NODES.opened.actions!.map((a) => (a.action === "raise" ? { ...a, amount_bb: to } : a)) }) as AdvisorResponse;
+      const run = async (o: { left?: number; abortAt?: number; kept?: { table: string; tree: { sizing: "chart" } }[] } = {}) => {
+        const asked: AdvisorState[] = [];
+        const first: DecisionRecord[] = [];
+        const again: [number, number, DecisionRecord[]][] = [];
+        const games: [number, number, number][] = [];
+        const ctl = new AbortController();
+        const demand: PfOnDemand = {
+          node: async (st) => {
+            asked.push(st);
+            if (asked.length === o.abortAt) {
+              ctl.abort();
+              throw new SolverError("cancelled", "cancelled");
+            }
+            return answer(node(at(st)));
+          },
+          kept: async () => o.kept ?? [],
+          ...(o.left !== undefined ? { left: () => o.left! } : {}),
+        };
+        const r = await gradeHands(hands, "preflop", new Set(), pair(CHART_OPENED, NODES.opened).ask, {
+          pause: async () => {},
+          signal: ctl.signal,
+          demand,
+          onHand: (_k, _n, ds) => void first.push(...ds),
+          onGame: (...a) => void games.push(a),
+          onSolved: (k, n, ds) => void again.push([k, n, ds]),
+        });
+        return { r, asked, first, again, games };
+      };
+
+      it("grades every hand first, then solves the fewest games, the one most decisions wait for before the others", async () => {
+        const { r, asked, first, again, games } = await run();
+        expect(r).toEqual({ graded: 5, hands: 5, stopped: false });
+        // (each hand at once: by the stored game, by the charts with why, or by the charts until its game is solved)
+        expect(first.map((d) => [d.source, d.pfSolve])).toEqual([["charts", "later"], ["preflop-solve", undefined], ["charts", "later"], ["charts", "sized"], ["charts", "later"]]);
+        expect(first[0]!.pfWhy).toContain(PF_WAITS);
+        // (9bb and 8.6bb are one game, 8.75bb's; 6bb another)
+        expect(games).toEqual([[1, 2, 2], [2, 2, 1]]);
+        expect(asked.map((s) => s.pf_tree)).toEqual([3.5, 3.5, 2.5].map((x) => ({ sizing: "chart", at: { ip_3bet: x } })));
+        expect(again.map(([k, n, ds]) => [k, n, ds.map((d) => [d.id, d.source, d.byEv])])).toEqual([
+          [1, 2, [["h0|preflop|3", "preflop-solve", true], ["h2|preflop|3", "preflop-solve", true]]],
+          [2, 2, [["h4|preflop|3", "preflop-solve", true]]],
+        ]);
+      });
+      it("leaves the games its budget has no time for to the charts, and counts them", async () => {
+        const { r, asked, again } = await run({ left: 0 });
+        expect(r).toEqual({ graded: 5, hands: 5, stopped: false, unsolved: 2 });
+        expect([asked, again]).toEqual([[], []]);
+      });
+      it("keeps what a stopped run had solved", async () => {
+        const { r, again } = await run({ abortAt: 2 });
+        expect(r.stopped).toBe(true);
+        expect(again.map(([, , ds]) => ds.map((d) => d.id))).toEqual([["h0|preflop|3"]]);
+      });
+      it("without a place to put them, solves each as it's met", async () => {
+        const s = solving(answer(node(8.75)));
+        const out: DecisionRecord[] = [];
+        await gradeHands([hands[0]!], "preflop", new Set(), pair(CHART_OPENED, NODES.opened).ask, { pause: async () => {}, demand: s.demand, onHand: (_k, _n, ds) => void out.push(...ds) });
+        expect(s.asked).toHaveLength(1);
+        expect(out[0]).toMatchObject({ source: "preflop-solve", byEv: true });
+      });
     });
   });
 });

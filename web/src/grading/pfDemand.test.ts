@@ -3,6 +3,7 @@ import type { AdvisorResponse, AdvisorState } from "@/solver/protocol";
 import { SolverError, type Provenance, type SolveResult } from "@/solver/types";
 import { pfCache, pfCacheKey } from "@/features/study/pfStore";
 import { keptStatus, PfDemand, pfDemandWhy, type PfDemandStatus } from "./pfDemand";
+import { tableKey } from "./pfPlan";
 
 // A worker as engine/pf_solve.py answers the preflop-solve request (the protocol of features/study/pfSolve.ts): a game it
 // holds no solve of is "pf_unsolved" with its estimate; {"run"} chunks a solve on, {"export"} packs it, {"load"} hands one
@@ -92,6 +93,23 @@ describe("a game no stored solve is of, solved for the grade", () => {
     // (dropped, solved again and kept)
     expect(w2.sent.some((s) => (s.preflop_solve as { run?: number }).run !== undefined)).toBe(true);
     expect(await pfCache.get(pfCacheKey("test", KEY))).toMatchObject({ blob: "UEZTMQ==" });
+  });
+  it("keeps a game with its table and tree, so a later run finds those its hands' sizes fit, the newest first", async () => {
+    const tree = { sizing: "chart", at: { sb_open: 2.5 } };
+    const w = worker();
+    const d = new PfDemand(w.ask, { budgetS: 600, now: w.now, version: "test" });
+    expect(d.left()).toBe(600);
+    await d.node({ ...STATE, pf_tree: tree } as AdvisorState);
+    expect(d.left()).toBe(600 - 16);
+    expect(await pfCache.get(pfCacheKey("test", KEY))).toMatchObject({ game: { table: tableKey(STATE), tree } });
+    await pfCache.put(pfCacheKey("test", "older"), { blob: "x", it: 1, mbb: 1, at: 1, game: { table: "t", tree: { sizing: "chart" } } });
+    // (a game Study solved says nothing of itself, another sizing isn't the grade's, another build's solve isn't this one's)
+    await pfCache.put(pfCacheKey("test", "study"), { blob: "x", it: 1, mbb: 1, at: 2 });
+    await pfCache.put(pfCacheKey("test", "solver"), { blob: "x", it: 1, mbb: 1, at: 3, game: { table: "t", tree: null } });
+    await pfCache.put(pfCacheKey("other", "theirs"), { blob: "x", it: 1, mbb: 1, at: 4, game: { table: "t", tree: { sizing: "chart" } } });
+    expect(await new PfDemand(w.ask, { budgetS: 600, version: "test" }).kept()).toEqual([{ table: tableKey(STATE), tree }, { table: "t", tree: { sizing: "chart" } }]);
+    expect(await new PfDemand(w.ask, { budgetS: 600 }).kept()).toEqual([]);
+    for (const k of [pfCacheKey("test", "older"), pfCacheKey("test", "study"), pfCacheKey("test", "solver"), pfCacheKey("other", "theirs")]) await pfCache.del(k);
   });
   it("doesn't start a game its time budget can't fit, and says a run with more can", async () => {
     const w = worker({ estimate: 400 });

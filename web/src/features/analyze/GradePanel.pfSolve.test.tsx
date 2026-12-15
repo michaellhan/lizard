@@ -73,7 +73,8 @@ const panel = (decisions: DecisionRecord[] = []) => {
   fireEvent.change(screen.getByRole("combobox", { name: "Grade" }), { target: { value: "library" } });
   return { got, v };
 };
-const btnOpen = (ds: DecisionRecord[]) => ds.find((d) => d.street === "preflop" && d.pos === "BTN")!;
+// (the last kept of it: by the charts as the hands go by, then by its game once that's solved)
+const btnOpen = (ds: DecisionRecord[]) => ds.findLast((d) => d.street === "preflop" && d.pos === "BTN")!;
 
 describe("solving a preflop game in a run", () => {
   beforeEach(() => {
@@ -91,6 +92,9 @@ describe("solving a preflop game in a run", () => {
     const line = await screen.findByRole("status", { name: "Preflop solve progress" });
     expect(line).toHaveTextContent(`Solving this game’s preflop in this browser (${LABEL}): 0%`);
     expect(line).toHaveTextContent("the class-level model, not a full solve");
+    // (which of the run's games, and how many decisions wait for it; the decision is the charts' till then, and says so)
+    expect(line).toHaveTextContent("game 1 of 1, for 1 decision.");
+    expect(btnOpen(got.flat())).toMatchObject({ source: "charts", pfSolve: "later", pfWhy: expect.stringContaining("when its turn comes") });
     open();
     expect(await screen.findByText(new RegExp(`^Done: .* Preflop: solved ${LABEL.replace(/[()']/g, ".")} in this browser\\.$`))).toBeInTheDocument();
     expect(screen.queryByRole("status", { name: "Preflop solve progress" })).toBeNull();

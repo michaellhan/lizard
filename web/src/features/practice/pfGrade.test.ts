@@ -727,6 +727,21 @@ describe("a site's raise near the solve's size", () => {
     if ("why" in same) throw new Error(same.why);
     expect(same.provenance.approximateLabel).toBe(PF_MODEL);
   });
+  it("reads the line's all-in at a stack near the game's as a raise near its size, and its chips as far off", () => {
+    // BTN is all-in, for 4bb less than the solve's game has it: the walk says nothing of it, the page does
+    // (grading/pfLineSizes.ts)
+    const h = spot("SB", ["Ah", "Kd"], [...OPEN, { pos: "BTN", action: "all-in" }]);
+    const here = at(h);
+    const node = { ...NODES.other, notes: [], pot_bb: here.sim.pot + 4, to_call_bb: (here.sim.cur?.curBet ?? 0) - 0.5 + 4, actions: NODES.other.actions!.filter((a) => a.action !== "raise") } as AdvisorResponse;
+    const off = { who: "BTN", want: here.sim.cur!.curBet, to: here.sim.cur!.curBet + 4 };
+    expect(pfPlayed(here, CALL, asked(node))).toMatchObject({ why: expect.stringMatching(/The chips in/) });
+    const r = pfPlayed(here, CALL, asked(node), undefined, [off]);
+    if ("why" in r) throw new Error(r.why);
+    expect(r.provenance.approximateLabel).toContain(`${PF_SIZES_READ}: BTN's raise to ${off.want}bb as ${off.to}bb`);
+    // (your own all-in is your move, not the line's; one past the tolerance isn't read)
+    expect(pfPlayed(here, CALL, asked(node), undefined, [{ ...off, who: "you" }])).toHaveProperty("why");
+    expect(pfPlayed(here, CALL, asked(node), undefined, [{ ...off, want: off.to * 0.85 }])).toHaveProperty("why");
+  });
   it("won't take an all-in for a raise, however near", () => {
     expect(pfPlayed(at(btn()), { pos: "BTN", action: "all-in", to: 7.6 }, asked(NODES.opened))).toHaveProperty("why");
   });
