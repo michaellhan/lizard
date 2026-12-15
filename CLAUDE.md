@@ -12,9 +12,9 @@
 - Long CPU or memory jobs (builds, solves, sweeps, rebuilding stored games) run on Modal (owner, 2026-12-15), not on this
   Mac or the mini: `scripts/cloud/lizard-cloud` (its header says how), one container a job, as many at once as the work
   splits into, from a frozen copy of the code. Modal's monthly limit ($500 in December 2026) is shared with byegram, whose
-  site stops when it's reached: check what's used first (`ssh byegram@cloud 'journalctl --user -u byegram-guard -n 3 -o cat'`)
+  site stops when it's reached: check what's used first (`ssh -o HostKeyAlias=cloud byegram@aws-server 'journalctl --user -u byegram-guard -n 3 -o cat'`)
   and keep a single submission under about $25 unless the owner has agreed to more. Never put such jobs on the AWS server
-  (`cloud`: two cores, and the live trading bots run there). The mini, under `heavy` and from
+  (`aws-server` on the tailnet, `cloud` before 2026-12-15: two cores, and the live trading bots run there). The mini, under `heavy` and from
   `~/projects/poker/lizard/library-build/runs/<name>/`, is for what needs its data or Apple hardware. Never edit, commit or
   switch branches in the mini's clone itself (its `local.repo-sync` fast-forwards it to `origin/main`). On this Mac, route
   anything over about a minute of CPU (the solver test suites, the full Vitest) through `heavy` (or `calm` for timing
