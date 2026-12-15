@@ -1,8 +1,9 @@
 // The New session form: the table's size and stack, your seat, what's played (full hands, preflop only, one kind of pot,
 // push/fold or a tournament), in one kind of pot an assumed profile to exploit, the ante, rake and straddle, chips carried
-// and your own bet sizes, and in a stored game the preflop solve as what grades preflop, at its raise sizes if you ask. A
-// change you make goes to `onApply` as soon as the form is whole (a typed field once you've paused), so it needs no New
-// session; New session starts again at once. It keeps a setup that can start as a saved scenario.
+// and your own bet sizes, how your decisions are put to you (WaysFields.tsx), and in a stored game the preflop solve as
+// what grades preflop, at its raise sizes if you ask. A change you make goes to `onApply` as soon as the form is whole (a
+// typed field once you've paused), so it needs no New session; New session starts again at once. It keeps a setup that
+// can start as a saved scenario.
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { SaveScenario } from "@/features/saved/SaveScenario";
 import {
@@ -54,6 +55,8 @@ import {
   stageDraft,
   TournamentFields,
 } from "./TournamentFields";
+import { waysOf, type PlayWays } from "./ways";
+import { WaysFields } from "./WaysFields";
 
 /** How many hands hold a preflop decision the stored solve can't grade, at 100bb, playing the charts, by table size: the
  * games at the charts' own raise sizes, lz4 (scripts/pf_practice_coverage.py --chart-sizes, 10,000 hands at 2 to 5 players and
@@ -152,6 +155,7 @@ export function SetupForm({
   // (the note is said once a box is changed: ticked by default, it would put your move below the first screen)
   const [pfSaid, setPfSaid] = useState(false);
   const [rake, setRake] = useState(opts.rake ? String(opts.rake) : "");
+  const [ways, setWays] = useState<PlayWays>(() => waysOf(opts));
   const [cap, setCap] = useState(opts.rakeCap ? String(opts.rakeCap) : "");
   const [sizeText, setSizeText] = useState<Record<SizeStreet, string>>(
     () =>
@@ -240,6 +244,7 @@ export function SetupForm({
             : opponents === "live"
               ? { opponents: "live" as const }
               : {}),
+        ...ways,
       }
     : null;
   // (null with the form unfinished, as there's no game yet to say anything of)
@@ -649,6 +654,7 @@ export function SetupForm({
           {action ? LOOSE_NOTE : LIVE_NOTE}
         </p>
       )}
+      <WaysFields ways={ways} onWays={setWays} />
       {game && (!pfNo || pfRun) && (
         <>
           <label

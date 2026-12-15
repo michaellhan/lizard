@@ -27,8 +27,10 @@ import { ComboQuiz } from "./ComboQuiz";
 import { DrillsPanel } from "./DrillsPanel";
 import { MultiTables, TablesBar } from "./MultiTables";
 import { handHint, HINT_SOURCE } from "./hint";
-import { HintReveal, Kbd, KeyCap, REVEAL_NOTE, RevealedMix } from "./HintReveal";
-import { AheadLine, AskAhead, Carried, DecisionView, FallbackMoves, fmt, HandLine, KeepHand, optionLabel, PlayedOut, ReviewMistakes, RunText, ScoreStrip, SeatView, SpotRange, useHandKeys, type RangeLook } from "./PracticeParts";
+import { ariaKeys, keyFor, type Bindings } from "@/features/shortcuts/shortcuts";
+import { useBindings } from "@/features/shortcuts/useShortcuts";
+import { HintReveal, KeyCap, KeyName, REVEAL_NOTE, RevealedMix } from "./HintReveal";
+import { AheadLine, AskAhead, Carried, DecisionView, FallbackMoves, fmt, HandLine, KeepHand, Looking, optionLabel, PlayedForYou, PlayedOut, ReviewMistakes, RunText, ScoreStrip, SeatView, SpotRange, useHandKeys, YourNumber, type RangeLook } from "./PracticeParts";
 import { gradedOn, optionsAt } from "./pfGrade";
 import { aheadOption, isNextKey, keyHints, optionFromKey, shownOrder } from "./keys";
 import { KeysHelp } from "./KeysHelp";
@@ -41,6 +43,10 @@ import { SetupForm } from "./SetupForm";
 import { assumedWords, readWords } from "./exploit";
 import { answering } from "./TableTile";
 import { useHandSounds } from "./sounds";
+import { HandPicture } from "@/features/picture/HandPicture";
+import { ClockLine } from "./ClockLine";
+import { MixForm, type MixKeys } from "./MixForm";
+import { acted, asksMix, HUNT_STOPPED, rollAt, waysWords } from "./ways";
 
 export { optionLabel };
 
@@ -149,7 +155,7 @@ function HoldemPractice({ pace = PACE, pause, guard }: { pace?: number; pause?: 
           </Link>
         )}
         <button type="button" aria-expanded={help} onClick={() => setHelp(!help)} className="hidden rounded-md border border-border px-2 py-1 text-xs text-muted hover:bg-surface-2 sm:inline-block">
-          Keyboard<Kbd>?</Kbd>
+          Keyboard<KeyName id="help" />
         </button>
       </div>
       {help && <KeysHelp onClose={() => setHelp(false)} />}
@@ -267,6 +273,7 @@ function FullHands({ pace, pause, guard, active }: { pace: number; pause?: numbe
       (back?.isConnected && back !== document.body ? back : saidRef.current)?.focus({ preventScroll: true });
     }
   }, [asking]);
+  useEffect(() => room.setOver("link", asking !== null), [room, asking]);
   const answerLink = (replace: boolean) => {
     if (!asking) return;
     const { setup: s, name } = asking;
@@ -386,6 +393,7 @@ function FullHands({ pace, pause, guard, active }: { pace: number; pause?: numbe
             {session.opts.exploit ? ` · exploiting ${assumedWords(session.opts.exploit)}` : ""}
             {session.opts.pfSolve ? ` · preflop graded by the preflop solve${session.opts.pfSizes ? ", at its raise sizes" : ""}` : ""}
             {othersPlay(session.opts) === "live" ? " · live opponents (assumed)" : othersPlay(session.opts) === "loose" ? " · more action (assumed)" : ""}
+            {waysWords(session.opts).map((w) => ` · ${w}`).join("")}
           </summary>
           <div ref={place} className="mt-2 flex flex-wrap items-center gap-2" />
           <p className="mt-2 text-xs text-muted">{opponentsNote(session.opts)}</p>
@@ -427,26 +435,30 @@ function FullHands({ pace, pause, guard, active }: { pace: number; pause?: numbe
 }
 
 /** The options in the order shown, each with its place in the answer's own list and the key drawn on it. */
-const keyed = <A extends { action: string; amount_bb?: number | null }>(opts: readonly A[]) => {
+const keyed = <A extends { action: string; amount_bb?: number | null }>(opts: readonly A[], mine: Bindings) => {
   const order = shownOrder(opts);
-  const hints = keyHints(order.map((k) => opts[k]!.action));
+  const hints = keyHints(order.map((k) => opts[k]!.action), mine);
   return order.map((k, i) => [opts[k]!, k, hints[i]!] as const);
 };
 
 /** Today's page, one table: the seats and board, your move, your last decision, the hand's log and your decisions. */
 function OneTable({ room, snap, active, side }: { room: Room; snap: RoomSnapshot; active: boolean; side: ReactNode }) {
   const { session, tables, kept } = snap;
-  const { hand, answer, failed, error, last, lastRange } = tables[0]!;
+  const { hand, answer, failed, error, last, lastRange, passing, stalled } = tables[0]!;
   const shown = answer && gradedOn(hand, answer);
   const [rangeLook, setRangeLook] = useState<RangeLook>("mix");
   const [retrying, setRetrying] = useState(false);
   const retry = useMemo(() => ({ getClient: room.retryClient, onOpen: setRetrying }), [room]);
+  useEffect(() => {
+    room.setOver("retry", retrying);
+    return () => room.setOver("retry", false);
+  }, [room, retrying]);
   const keepAll = useSettings((s) => s.keepHands);
   const setSettings = useSettings((s) => s.set);
 
   const sim = useMemo(() => simOf(hand), [hand]);
   const phase = useMemo(() => phaseOf(hand, sim), [hand, sim]);
-  useHandSounds(hand);
+  useHandSounds(hand, passing);
   // an opponent's move under way, or your preflop played for you in a drill; what stopped it, said by seat
   const moving = phase.kind === "villain" || phase.kind === "auto" ? phase : null;
   const alert = error ?? (failed && moving ? `${seatLabel(moving.seat, hand.players)}'s move failed: ${failed}` : null);
@@ -457,8 +469,11 @@ function OneTable({ room, snap, active, side }: { room: Room; snap: RoomSnapshot
   const handKey = `${hand.seed}|${hand.n}`;
   const [aheadFor, setAheadFor] = useState<string | null>(null);
   const ahead = aheadFor === handKey;
-  const live = !hand.result && phase.kind !== "over";
-  const canAhead = live && !(phase.kind === "hero" && (answer || failed));
+  const live = !hand.result && phase.kind !== "over" && !passing;
+  // (answered by frequency, ways.ts: your options are MixForm's, with the keys passed to it, and no pick is set ahead)
+  const mixing = asksMix(session.opts, tables.length);
+  const mixKeys = useRef<MixKeys | null>(null);
+  const canAhead = live && !mixing && !(phase.kind === "hero" && (answer || failed));
   const playedAhead = useRef<string | null>(null);
   useEffect(() => {
     if (!ahead || phase.kind !== "hero" || !answer || retrying || playedAhead.current === spotKey) return;
@@ -470,7 +485,7 @@ function OneTable({ room, snap, active, side }: { room: Room; snap: RoomSnapshot
   // your range beside the table: at your turn, this spot's (its strategy kept back until you act or reveal); between your
   // turns, your last decision's in this hand
   const here = phase.kind === "hero" && shown ? rangeAt(hand, shown.data, shown.provenance, sim) : null;
-  const range = phase.kind === "hero" && shown ? here : hand.decisions.length > 0 ? lastRange : null;
+  const range = phase.kind === "hero" && shown ? here : acted(hand) ? lastRange : null;
   const rangeProv = here ? (modelled(hand, shown!.provenance) ?? shown!.provenance) : range ? (last?.provenance ?? null) : null;
   const rangeEmpty =
     phase.kind === "hero" && shown
@@ -485,37 +500,39 @@ function OneTable({ room, snap, active, side }: { room: Room; snap: RoomSnapshot
   // Analyze; G the last decision's range; H and Shift+H are HintReveal's. None under an open retry, whose options look
   // the same and whose press must not play a move here
   const keyable = active && !retrying;
+  const bound = useBindings();
   useHandKeys(keyable, (e, tag) => {
     const k = e.key.toLowerCase();
     if (k === "g" && range) return setRangeLook((l) => (l === "mix" ? "weight" : "mix"));
     if (k === "f" && canAhead) return setAheadFor(ahead ? null : handKey);
+    if (phase.kind === "hero" && answer && mixing) return mixKeys.current?.(e, tag);
     if (phase.kind === "hero" && answer) {
       const opts = optionsAt(hand, answer, sim);
       const order = shownOrder(opts);
       const i = optionFromKey(e.key, order.map((k) => opts[k]!.action));
       if (i >= 0) room.choose(order[i]!);
-    } else if (hand.result && (phase.kind === "over" || hand.run)) {
+    } else if (hand.result && !passing && (phase.kind === "over" || hand.run)) {
       // (Enter or Space on a focused button or link is that control's own)
       if (isNextKey(e.key)) {
         if (k !== "n" && /^(BUTTON|A|SUMMARY)$/.test(tag)) return;
         e.preventDefault();
         room.nextHand();
       } else if (k === "o" && runKind(hand, sim)) room.runOut();
-      else if (k === "k" && (kept?.key !== keyOf(session, hand) || kept.st === "error")) room.keep();
+      else if (k === "k" && !stalled && (kept?.key !== keyOf(session, hand) || kept.st === "error")) room.keep();
     }
   });
   // once the hand is over, the next one is a key away
   const nextRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
-    if (hand.result && active) nextRef.current?.focus({ preventScroll: true });
-  }, [hand.result, active]);
+    if (hand.result && active && !passing) nextRef.current?.focus({ preventScroll: true });
+  }, [hand.result, active, passing]);
 
   // (wide: the table, your move and how it graded on the left, the score and your range on the right; narrow: one under
   // the other)
   return (
     <div className="space-y-3 lg:grid lg:grid-cols-[minmax(0,1fr)_380px] lg:items-start lg:gap-4 lg:space-y-0">
       <div className="min-w-0 space-y-3">
-        <section aria-label="Table" className="space-y-3 panel p-3">
+        <section aria-label="Table" className={`space-y-3 panel p-3 ${passing ? "opacity-60" : ""}`}>
           <div className="flex flex-wrap items-center gap-3">
             <div role="group" aria-label="Board" className="flex gap-1">
               {hand.board.map((c, i) =>
@@ -570,31 +587,33 @@ function OneTable({ room, snap, active, side }: { room: Room; snap: RoomSnapshot
               )}
             </div>
           )}
-          {seeking(hand) && !alert && (
+          {passing && <Looking passed={session.passed ?? 0} />}
+          {!passing && <PlayedForYou hand={hand} />}
+          {seeking(hand) && !alert && !passing && (
             <p role="status" className="flex items-center gap-2 text-sm text-muted">
               <span className="inline-block h-2 w-2 animate-pulse rounded-full bg-accent" />
               Dealing {potLabel(hand.pot!)}: the preflop is played for you
               {hand.tries ? ` (deal ${hand.tries + 1})` : ""}…
             </p>
           )}
-          {phase.kind === "villain" && !alert && !seeking(hand) && (
+          {phase.kind === "villain" && !alert && !passing && !seeking(hand) && (
             <p role="status" className="flex items-center gap-2 text-sm text-muted">
               <span className="inline-block h-2 w-2 animate-pulse rounded-full bg-accent" />
               {seatLabel(phase.seat, hand.players)} is thinking…
             </p>
           )}
-          {phase.kind === "deal" && <p className="text-sm text-muted">Dealing the {phase.street}…</p>}
+          {phase.kind === "deal" && !passing && <p className="text-sm text-muted">Dealing the {phase.street}…</p>}
           {canAhead && (
             <div className="flex flex-wrap items-center gap-2 text-sm">
               <button
                 type="button"
                 aria-pressed={ahead}
-                aria-keyshortcuts={keyable ? "F" : undefined}
+                aria-keyshortcuts={keyable ? ariaKeys("fold", bound) : undefined}
                 onClick={() => setAheadFor(ahead ? null : handKey)}
                 className={`rounded-md border px-3 py-1 ${ahead ? "border-accent bg-accent/15 text-text" : "border-border bg-surface-2 text-muted hover:bg-surface-3 hover:text-text"}`}
               >
                 <span aria-hidden className="mr-1.5 text-xs text-faint">
-                  F
+                  {keyFor("fold", bound)}
                 </span>
                 Check/fold
               </button>
@@ -603,15 +622,18 @@ function OneTable({ room, snap, active, side }: { room: Room; snap: RoomSnapshot
               </span>
             </div>
           )}
-          {phase.kind === "hero" && !answer && !failed && (
+          {phase.kind === "hero" && !answer && !failed && !passing && (
             <p role="status" className="flex items-center gap-2 text-sm">
               <span className="inline-block h-2 w-2 animate-pulse rounded-full bg-accent" />
               {answering(sim, hand)}…
             </p>
           )}
-          {phase.kind === "hero" && answer && (
+          {phase.kind === "hero" && answer && snap.clock && !hand.revealed && <ClockLine key={`clock|${spotKey}`} room={room} clock={snap.clock} />}
+          {phase.kind === "hero" && answer && mixing && <MixForm key={`mix|${spotKey}`} options={optionsAt(hand, answer, sim)} keysRef={mixKeys} onAnswer={(f) => room.answerMix(f)} />}
+          {phase.kind === "hero" && answer && !mixing && session.opts.rng && <YourNumber n={rollAt(hand)} to={session.opts.rng} />}
+          {phase.kind === "hero" && answer && !mixing && (
             <div role="group" aria-label="Your options" className="flex flex-wrap gap-2">
-              {keyed(optionsAt(hand, answer, sim)).map(([a, k, hint]) => (
+              {keyed(optionsAt(hand, answer, sim), bound).map(([a, k, hint]) => (
                 <button
                   key={a.action}
                   type="button"
@@ -624,7 +646,7 @@ function OneTable({ room, snap, active, side }: { room: Room; snap: RoomSnapshot
               ))}
             </div>
           )}
-          {phase.kind === "hero" && (
+          {phase.kind === "hero" && !passing && (
             <HintReveal
               key={spotKey}
               keys={keyable}
@@ -649,8 +671,9 @@ function OneTable({ room, snap, active, side }: { room: Room; snap: RoomSnapshot
               <FallbackMoves hand={hand} onMove={(a) => room.ungraded(a)} />
             </div>
           )}
-          {hand.result && (phase.kind === "over" || hand.run) && (
+          {hand.result && !passing && (phase.kind === "over" || hand.run) && (
             <div className="flex flex-wrap items-center gap-3">
+              {stalled && <p className="basis-full text-sm text-warn">{HUNT_STOPPED}</p>}
               <p role="status" className="text-sm">
                 {hand.result.folded
                   ? "You folded"
@@ -685,22 +708,25 @@ function OneTable({ room, snap, active, side }: { room: Room; snap: RoomSnapshot
                   className="rounded-md border border-border px-3 py-1.5 text-sm hover:bg-surface-2"
                 >
                   {runKind(hand, sim) === "played" ? "Run it out" : "Show hands"}
-                  <Kbd>O</Kbd>
+                  <KeyName id="runout" />
                 </button>
               )}
               <button ref={nextRef} type="button" onClick={() => room.nextHand()} className="rounded-md bg-accent px-3 py-1.5 text-sm font-medium text-bg hover:bg-accent-strong">
                 Next hand
-                <Kbd>N</Kbd>
+                <KeyName id="next" />
               </button>
-              <KeepHand
-                kept={kept?.key === keyOf(session, hand) ? kept : null}
-                all={keepAll}
-                onKeep={() => room.keep()}
-                onAll={(all) => {
-                  setSettings({ keepHands: all });
-                  if (all && kept?.key !== keyOf(session, hand)) room.keep();
-                }}
-              />
+              {!stalled && (
+                <KeepHand
+                  kept={kept?.key === keyOf(session, hand) ? kept : null}
+                  all={keepAll}
+                  onKeep={() => room.keep()}
+                  onAll={(all) => {
+                    setSettings({ keepHands: all });
+                    if (all && kept?.key !== keyOf(session, hand)) room.keep();
+                  }}
+                />
+              )}
+              {!stalled && <HandPicture key={`picture|${hand.seed}|${hand.n}`} of={{ kind: "practice", hand }} />}
             </div>
           )}
         </section>

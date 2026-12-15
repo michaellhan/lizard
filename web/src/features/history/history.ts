@@ -11,6 +11,7 @@ import { profileName } from "@/features/practice/exploit";
 import { handLabel, isHandKey } from "@/features/practice/handFilter";
 import { isPotDrill, POT_DRILLS } from "@/features/practice/practice";
 import { isTextureFilter } from "@/features/practice/texture";
+import { autoWords, mixScoreText, mixSums, readWays as setupWays, timeoutWords, waysWords } from "@/features/practice/ways";
 import { describeLock, type Lock } from "@/features/study/locks";
 import { fromSearch } from "@/features/study/studyState";
 import { scored, type Grade } from "@/grading/grade";
@@ -317,6 +318,9 @@ export interface SessionRow {
   /** full hands: hands played, and net over them (null preflop only) */
   hands?: number;
   net?: number | null;
+  /** full hands' decisions that no grade counts (practice/ways.ts), in words: what the mixes scored and against what, and
+   * how many ran out of time or were played for you as not close */
+  aside?: string;
   /** exploit sessions: the net over the hands where every move of the opponent's after the flop was the profile's, and
    * the hands left out; null for one kept before 2026-11-10, when the opponent played the equilibrium (exploit.ts) */
   readNet?: { hands: number; net: number; off: number } | null;
@@ -349,21 +353,33 @@ const gradedBy = (sources: Record<string, unknown> | null) => ({ graded: sources
 /** A row's provenance that has no counts. */
 const said = (text: string) => ({ graded: text, against: text });
 
+/** A session's mixes scored, those against a solve apart from those that weren't, each with what they were against. */
+function mixesText(kept: unknown): string {
+  const t = Object.fromEntries(Object.entries(obj(kept) ?? {}).flatMap(([k, c]) => (obj(c) && num(obj(c)!.n) ? [[k, obj(c)!]] : [])));
+  const sums = mixSums(Object.fromEntries(Object.entries(t).map(([k, c]) => [k, { n: num(c.n), score: num(c.score), ne: num(c.ne), loss: num(c.loss), lossPct: num(c.lossPct) }])));
+  const by = sourcesText(Object.fromEntries(Object.entries(t).map(([k, c]) => [k, c.n])));
+  const parts = [sums.solved && mixScoreText(sums.solved), sums.unsolved && `${mixScoreText(sums.unsolved)} not a solve`].filter(Boolean);
+  return parts.length ? `Mix score ${parts.join(", ")} (${by})` : "";
+}
+
 /** A kept session as a row of the history. */
 export function rowOf(s: SessionRecord): SessionRow {
   const m = s.meta ?? {};
-  const base = { id: s.id, kind: s.kind, at: num(s.startedAt), n: num(s.decisions), split: sessionSplit(s) };
+  const aside = [mixesText(m.mixes), num(m.timeouts) ? timeoutWords(num(m.timeouts)) : "", num(m.auto) ? autoWords(num(m.auto), num(m.passed)) : ""].filter(Boolean).join(" · ");
+  const base = { id: s.id, kind: s.kind, at: num(s.startedAt), n: num(s.decisions), split: sessionSplit(s), ...(aside ? { aside } : {}) };
+  // (how a full-hands session's decisions were put to you, practice/ways.ts)
+  const ways = waysWords(setupWays(m) ?? {}).map((w) => ` · ${w}`).join("");
   if (isTournamentKind(s.kind)) {
     const t = obj(m.tournament);
     const game = t && s.kind === "tournament" ? describeTournament({ payouts: Array.isArray(t.payouts) ? t.payouts.filter((x): x is number => typeof x === "number") : [], ...(obj(t.field) ? { field: t.field as { players: number; avg: number } } : {}) }) : [];
     const stacks = Object.entries(obj(t?.stacks) ?? {}).map(([p, v]) => `${p} ${num(v)}`).join(", ");
-    const what = [`${num(m.players) || "?"} players`, ...(stacks ? [`stacks ${stacks}`] : []), ...game, ...(num(m.ante) ? [`ante ${num(m.ante)}`] : []), ...(m.preflopOnly ? ["stops at the flop"] : []), ...(m.carry ? ["played out"] : []), ...(m.seat && m.seat !== "moves" ? [`seat ${str(m.seat)}`] : [])].join(" · ");
+    const what = [`${num(m.players) || "?"} players`, ...(stacks ? [`stacks ${stacks}`] : []), ...game, ...(num(m.ante) ? [`ante ${num(m.ante)}`] : []), ...(m.preflopOnly ? ["stops at the flop"] : []), ...(m.carry ? ["played out"] : []), ...(m.seat && m.seat !== "moves" ? [`seat ${str(m.seat)}`] : [])].join(" · ") + ways;
     return { ...base, what, hands: num(m.hands), ...gradedBy(obj(m.sources)) };
   }
   if (s.kind === "exploit") {
     const read = obj(m.exploit);
     const numbers = read && obj(read.lock) ? describeLock(read.lock as Lock) : "";
-    const what = [`${profileName(read?.profile)} (assumed${numbers ? `: ${numbers}` : ""})`, `${num(m.players) || "?"} players`, `${num(m.stack) || "?"}bb`, ...(isPotDrill(m.pot) ? [POT_DRILLS[m.pot].label.toLowerCase()] : [])].join(" · ");
+    const what = [`${profileName(read?.profile)} (assumed${numbers ? `: ${numbers}` : ""})`, `${num(m.players) || "?"} players`, `${num(m.stack) || "?"}bb`, ...(isPotDrill(m.pot) ? [POT_DRILLS[m.pot].label.toLowerCase()] : [])].join(" · ") + ways;
     // (no plain net: only the hands the profile played count, apart; a session from before it did has none)
     const r = obj(m.read);
     return { ...base, what, hands: num(m.hands), readNet: r ? { hands: num(r.hands), net: num(r.net), off: num(r.off) } : null, ...gradedBy(obj(m.sources)) };
@@ -373,7 +389,7 @@ export function rowOf(s: SessionRecord): SessionRow {
     const game = `${num(m.ante) ? ` · ante ${num(m.ante)}` : ""}${m.straddle ? " · straddle" : ""}${m.carry ? " · chips carried" : ""}${m.sizes ? " · your own sizes" : ""}${num(m.rake) ? ` · rake ${num(m.rake)}%` : ""}`;
     // (a filter picks what's dealt, so a session under one is said to be)
     const dealt = [...(isTextureFilter(m.board) ? boardWords(m.board) : []), ...(isHandKey(m.hand) ? [handLabel(m.hand).toLowerCase()] : [])].map((w) => ` · ${w}`).join("");
-    const what = `${num(m.players) || "?"} players · ${num(m.stack) || "?"}bb${game}${kind}${dealt}${m.seat && m.seat !== "moves" ? ` · seat ${str(m.seat)}` : ""}`;
+    const what = `${num(m.players) || "?"} players · ${num(m.stack) || "?"}bb${game}${kind}${dealt}${m.seat && m.seat !== "moves" ? ` · seat ${str(m.seat)}` : ""}${ways}`;
     return {
       ...base,
       what,

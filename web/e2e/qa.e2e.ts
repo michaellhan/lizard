@@ -669,7 +669,8 @@ for (const f of FORMATS) {
         continue;
       }
       // (a call or check where there's one, so hands reach the flop rather than ending in a jam; else the first)
-      const keep = options(page).filter({ hasText: /^\d?(call|check)/ });
+      // (by its name: its text starts with the key drawn on it)
+      const keep = page.getByRole("group", { name: "Your options" }).getByRole("button", { name: /^(call|check)/ });
       await ((await keep.count()) ? keep.first() : options(page).first()).click();
       await expect(next.or(options(page).first())).toBeVisible({ timeout: 120_000 });
       const said = await last.innerText();

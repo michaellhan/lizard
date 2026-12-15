@@ -156,7 +156,7 @@ export function regraded(at: PracticeHand, d: Decision, res: AdvisorResponse, pr
   const r = decide(at, res, i, provenance, sim);
   if ("error" in r) return { why: r.error };
   if (!r.decision.grade) return { why: "Fast's answer can't grade it (no best response to the read here)" };
-  return { decision: { ...r.decision, move: d.move, study: d.study, quick } };
+  return { decision: { ...r.decision, move: d.move, study: d.study, quick, ...(d.roll ? { roll: d.roll } : {}) } };
 }
 
 /** What a page says of a decision re-checked at Fast: "Re-checked at Fast: Mistake → Correct", or the same grade. Null

@@ -235,7 +235,8 @@ async function newSession(page: Page, set: () => Promise<unknown>) {
 
 /** Plays check or call where it can, the first option where it can't, until `done` says stop; `hands` at most. */
 async function playPassively(page: Page, done: () => Promise<boolean>, moves = 60) {
-  const passive = options(page).filter({ hasText: /^\s*(check|call)/i }).first();
+  // (by its name: its text starts with the key drawn on it)
+  const passive = page.getByRole("group", { name: "Your options" }).getByRole("button", { name: /^(check|call)/ }).first();
   for (let i = 0; i < moves && !(await done()); i += 1) {
     await expect(options(page).first().or(nextHand(page))).toBeVisible({ timeout: 120_000 });
     if (await nextHand(page).isVisible()) await nextHand(page).click();
@@ -289,6 +290,8 @@ test("Session stats: a real session's figures in History, each way of grading ap
   await newSession(page, async () => {
     await page.getByLabel("Players").selectOption("2");
     await page.getByLabel("Stack in big blinds").fill("40");
+    // (heads-up at 40bb has a stored preflop solve, which would grade it by EV)
+    await page.getByLabel("Grade preflop by the preflop solve").uncheck();
   });
   // a chart's frequency before the flop and a live solve's EV after it, in the one session
   const score = page.getByText("Decisions graded", { exact: true }).first();

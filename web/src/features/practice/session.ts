@@ -10,6 +10,7 @@ import { PRIZE_UNIT } from "@/solver/provenance";
 import { playedByRead } from "./exploit";
 import { carries, othersPlay, playsOn, simOf, type Decision, type GameOptions, type HandOptions, type HandResult, type PracticeHand, type SessionOptions } from "./practice";
 import { reviewed, withReviewed, type Reviewed } from "./review";
+import { mixTally, rollTally, waysOf, type MixTally, type RollTally } from "./ways";
 
 export interface PracticeSession {
   id: string;
@@ -42,6 +43,15 @@ export interface PracticeSession {
    * many Fast couldn't grade. Kept with the session, so a reload doesn't count only what's still in Review (none: nothing
    * re-checked yet) */
   rechecked?: Rechecked;
+  /** with a random number (ways.ts): the decisions that had one, and how many went the way it pointed. No grade is in it */
+  rolls?: RollTally;
+  /** answered by frequency (ways.ts): the mixes scored, by what answered. None of them is in the score above */
+  mixes?: MixTally;
+  /** decisions you ran out of time at (ways.ts): checked or folded for you, and in nothing above */
+  timeouts?: number;
+  /** decisions played for you as not close (ways.ts), and the hands that had no other: neither is in anything above */
+  auto?: number;
+  passed?: number;
 }
 
 export interface Rechecked {
@@ -88,11 +98,19 @@ export const afterDeal = (s: PracticeSession): PracticeSession => ({ ...s, dealt
 export const atTables = (s: PracticeSession, n: number): PracticeSession => (n > s.tables ? { ...s, tables: n } : s);
 
 /** The session after your decision `d` at the hand `h` as it stood when you decided; `table`, above one table (from 1).
- * One not graded isn't counted, and one made after Reveal is only noted as that. */
+ * One not graded isn't counted: one made after Reveal, out of time or for you is only noted as that, and one answered by
+ * frequency has its own tally. */
 export function afterDecision(s: PracticeSession, h: PracticeHand, d: Decision, table?: number): PracticeSession {
-  if (!d.grade) return d.revealed ? { ...s, revealed: (s.revealed ?? 0) + 1 } : s;
+  if (!d.grade) {
+    const mixes = mixTally(s.mixes, d);
+    // (nothing to note: the same session, so nothing is written for it)
+    if (!d.revealed && !d.timedOut && !d.auto && mixes === s.mixes) return s;
+    return { ...s, ...(mixes ? { mixes } : {}), ...(d.revealed ? { revealed: (s.revealed ?? 0) + 1 } : {}), ...(d.timedOut ? { timeouts: (s.timeouts ?? 0) + 1 } : {}), ...(d.auto ? { auto: (s.auto ?? 0) + 1 } : {}) };
+  }
+  const rolls = rollTally(s.rolls, d);
   return {
     ...s,
+    ...(rolls ? { rolls } : {}),
     score: addScore(s.score, d.grade),
     sources: addSource(s.sources, d.provenance?.source),
     cells: addCell(s.cells, d.street, d.provenance?.source, d.grade, versionOf(d.provenance), { seat: h.hero, pot: handPot(h.lines.preflop, simOf(h)) }),
@@ -116,8 +134,11 @@ export function afterRecheck(s: PracticeSession, h: PracticeHand, was: Decision,
   const cells = dropCell(s.cells, was.street, was.provenance?.source, was.grade, versionOf(was.provenance), at);
   const tally = s.byPot[at.pot];
   const r = s.rechecked ?? NONE_RECHECKED;
+  // (Fast's mix lays the numbers out again, so the same number can point elsewhere)
+  const [hit, hits] = [rollTally(undefined, was)?.hit ?? 0, rollTally(undefined, now)?.hit ?? 0];
   return {
     ...s,
+    ...(s.rolls && hit !== hits ? { rolls: { ...s.rolls, hit: s.rolls.hit + hits - hit } } : {}),
     rechecked: { ...r, done: r.done + 1, changed: r.changed + (was.grade.verdict !== now.grade.verdict ? 1 : 0) },
     score: regradeScore(s.score, was.grade, now.grade, o.place),
     sources: less ? addSource(less, now.provenance?.source) : s.sources,
@@ -193,6 +214,11 @@ export const toRecord = (s: PracticeSession, tables = 1): SessionRecord => ({
     ...(s.opts.sizes ? { sizes: s.opts.sizes } : {}),
     ...(s.opts.rake ? { rake: s.opts.rake, ...(s.opts.rakeCap ? { rakeCap: s.opts.rakeCap } : {}) } : {}),
     ...(s.revealed ? { revealed: s.revealed } : {}),
+    ...waysOf(s.opts),
+    ...(s.rolls ? { rolls: s.rolls } : {}),
+    ...(s.mixes ? { mixes: s.mixes } : {}),
+    ...(s.timeouts ? { timeouts: s.timeouts } : {}),
+    ...(s.auto ? { auto: s.auto, ...(s.passed ? { passed: s.passed } : {}) } : {}),
     byPot: s.byPot,
     sources: s.sources,
     cells: s.cells ?? {},

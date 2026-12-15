@@ -7397,3 +7397,51 @@ Workstream W11 of the second GAP_PLAN run (ACCURACY section 18.13).
   changes, then passed: flaky, not W18's.
 - CPU on the mini: 22.4 core hours (the stored build 21.6, `library-build/runs/w18-stored`; the bounty study 0.8,
   `library-build/runs/w18-bounty`).
+
+## 2026-12-15 — W22: six study features from GTO Wizard's public pages (random number, frequency answers, time limit, close decisions, custom shortcuts, hand picture)
+
+None of the six was in Practice, Study or Analyze before (the arena has a clock of its own). The first four are fields of
+Full hands' setup (`web/src/features/practice/ways.ts`, `WaysFields.tsx`), each left out of a setup where it's off, so an
+old session, scenario or link reads as it did; they travel in the setup link and in what's kept of a session. None touches
+a grade: `grading/`, `pfGrade.ts` and Analyze's grading are unchanged (W19's). They aren't on Drills or Combos.
+
+- **Random number.** 1 to 100, from the hand's seed and the decision, so a reload shows the same one. The answer's actions
+  are laid along it in the order of your options; you set whether high or low is the more aggressive end, and the rule is
+  on screen before you act. The review says which action it pointed to, whether you took it, and that the verdict is by EV
+  or by the mix and never by the number; a tally beside the score counts it.
+- **Frequency answers** (`MixForm.tsx`, one table only). A slider an action, 100% to give. Score: for each action the lower
+  of your share and the answer's, added up, out of 100; beside it the EV your mix gives up where every action has one. The
+  hand goes on with a move drawn from your mix by the decision's number. That move has no grade and is in no total; the
+  scores have a tally of their own, a solve's apart from a chart's or the rules'.
+- **Time limit** (`ClockLine.tsx`). 7, 15, 25 or 40 seconds. Out of time: a check where that's free, else a fold, ungraded,
+  counted as out of time, out of the streak, leaks and Analyze's stats (`ungraded: "time"` on the kept hand). The clock
+  runs for the table in front, waits while the page is hidden or covered, ends at Reveal, and after two in a row the
+  session waits for you.
+- **Only close decisions.** Close: the two best actions' EVs within 1, 2 or 5% of the pot; where the answer has no EVs, a
+  second action taken at least 20% of the time. Others are played for you by the answer's best, said so, and left out of
+  grades, totals and stats (`ungraded: "auto"`). A hand with nothing close goes by uncounted; after 40 in a row it stops
+  and offers to look on.
+- **Custom shortcuts** (`features/shortcuts/`). Practice's 15 and Study's 3 keys in one list. A press is turned once, where
+  it's heard, into the default key of the action it's bound to, so the handlers (`keys.ts`, `studyKey`) stay as they were.
+  Settings asks for a press, refuses a key the page or browser needs, offers a swap for a taken one, and resets one or all;
+  the letter drawn on each option (`keyHints`), buttons, `aria-keyshortcuts` and the key list follow. Caps Lock no longer counts as Shift.
+- **Hand picture** (`features/picture/`). "Save as picture" on a finished Practice hand and on a hand in Analyze. The hand
+  is made into one model, laid out as plain steps (tested without a canvas), and drawn on a canvas in the page; the panel
+  and what draws it load on the first press. Every verdict has what graded it, the foot the whole provenance, and a
+  decision with no grade its reason. Screen names only behind a box that starts off; your own, the hand number, the date
+  and a tournament's name never.
+- **Found by the e2e:** the frequency form and the hint were siblings with the same React key, so a second decision drew the
+  form twice. Fixed, with a test that failed before.
+- FEATURE_MATRIX: the first four in the Postflop trainer row's Notes (its grade unchanged); two rows, Hand picture
+  (Analysis) and Custom shortcuts (Other), both WORKING by the owner's rule of 2026-11-08; 76 rows.
+- Found by the full browser suite, on main before this: since cd0d02b2 an option's text starts with its key, so the 7k tests
+  no longer found "call" or "check", folded every hand and ran CI's second e2e shard past its 25 minutes (the last two
+  deploys' e2e were cancelled by it). They now go by the button's name. The local session-stats check waited for a chart's
+  grade at heads-up 40bb, which has a stored solve: it unticks that now.
+- Gates: typecheck (each commit), lint and qa:typecheck clean. Vitest 4,453 passed, 26 skipped, 2 failed on their time
+  limits while `heavy` had the run paused, both passing alone. Production build, first script 350,911 of 358,400 bytes.
+  Browser suite, 194 tests, one worker, headless Chrome for Testing 160: 181 passed, 2 skipped, 11 failed: the seven 7k and
+  the session-stats check, which pass with the repairs above, and `content.e2e.ts` "the line walked by its breadcrumb" at
+  three widths. That one passes in CI's older Chromium and fails the same on a branch without this work: in Chrome 160 the
+  focus goes to "← Back" at the end of the line, and Study takes no number key from a button. Not fixed here. Not tried: Safari,
+  Firefox, a real phone.

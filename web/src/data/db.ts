@@ -192,8 +192,9 @@ export interface HandRecord {
    * they're in the history but not in your stats or grades */
   playedFor?: "preflop";
   /** your decisions Practice's Reveal showed you the answer to first, each "street|index in that street's line": they're
-   * in the history, and in no grade */
+   * in the history, and in no grade. The ones set aside for another reason are here too, and in `ungraded` with why */
   revealed?: string[];
+  ungraded?: Record<string, SetAside>;
   /** a Practice hand's rake and own sizes, as its Study line has them: a history doesn't carry them. An imported hand has
    * none, so its line is never taken for a raked game's. A tournament's prizes left in prize equity (`tournament`), as its
    * answers were asked, so Analyze asks them so too; `chipEv`, a tournament played in chip EV (W18), whose preflop
@@ -209,6 +210,11 @@ export interface HandRecord {
   importName: string;
   importedAt: number;
 }
+
+/** Why a Practice decision isn't graded, other than Reveal: drawn from the frequencies you gave for it ("mix"), or made
+ * for you as your time ran out ("time") or it wasn't a close decision ("auto"). The last two were never your moves, so
+ * your stats leave them out too. */
+export type SetAside = "mix" | "time" | "auto";
 
 /** One of your graded decisions in an imported hand. */
 export interface DecisionRecord {

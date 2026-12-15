@@ -246,7 +246,8 @@ function SessionItem({ r, common }: { r: SessionRow; common: string | null }) {
             </Link>
           </>
         )}
-        {r.against !== common && <span className="block text-xs text-muted">Graded against: {r.graded}</span>}
+        {r.aside && <span className="block text-xs text-muted">{r.aside}</span>}
+        {r.against !== common && (r.n > 0 || !r.aside) && <span className="block text-xs text-muted">Graded against: {r.graded}</span>}
       </span>
       {/* (narrow: the figures start a line of their own; on a phone the net beside the count, the grades under them) */}
       <span aria-hidden className="basis-full xl:hidden" />

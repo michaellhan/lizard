@@ -9,7 +9,7 @@ import { kvGet, kvSet } from "@/data/db";
 import { listRanges } from "@/data/saved";
 import { ComboHelp } from "./ComboHelp";
 import { isNextKey } from "./keys";
-import { Kbd } from "./HintReveal";
+import { KeyName } from "./HintReveal";
 import { useHandKeys } from "./PracticeParts";
 import {
   answered,
@@ -332,7 +332,7 @@ export function ComboQuiz({ rand = Math.random, active = true }: { rand?: () => 
               {picked !== null && (
                 <button ref={nextRef} type="button" onClick={() => deal(rangeFor(choice))} className="rounded-md bg-accent px-3 py-1.5 text-sm font-medium text-bg hover:bg-accent-strong">
                   Next question
-                  <Kbd>N</Kbd>
+                  <KeyName id="next" />
                 </button>
               )}
               <details

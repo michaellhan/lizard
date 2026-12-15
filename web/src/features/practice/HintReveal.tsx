@@ -1,6 +1,9 @@
 // Hint, Reveal and Copy for AI: what a decision offers beside the options. Each draws what it's given, for full hands
 // and the drills alike. Reveal's rule is kept by whoever holds the decision (room.ts, DrillsPanel.tsx); this says it.
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { keyFor, type ShortcutId } from "@/features/shortcuts/shortcuts";
+import { keyHeard, useBindings } from "@/features/shortcuts/useShortcuts";
+import { takenByField } from "./keys";
 import { ProvenanceBadge } from "@/components/ProvenanceBadge";
 import { bb, pct } from "@/components/actions";
 import { whoOf } from "@/grading/grade";
@@ -16,24 +19,27 @@ export const REVEAL_NOTE = "Answer seen first: not graded.";
 /** Reveal's rule, on its button. */
 export const REVEAL_TIP = "Show the answer (then not graded)";
 
-/** Your hand's mix: each action, how often it's played, and its EV where `hasEv`. `chose`: your action, marked. */
-export function MixTable({ mix, hasEv, labelOf, chose, unit = "bb" }: { mix: Mix; hasEv: boolean; labelOf: (a: Mix[number]) => string; chose?: string; unit?: string }) {
+/** Your hand's mix: each action, how often it's played, and its EV where `hasEv`. `chose`: your action, marked. `yours`: how
+ * often you said you'd take each, beside it (your action was then drawn, not chosen: it isn't marked as yours). */
+export function MixTable({ mix, hasEv, labelOf, chose, yours, unit = "bb" }: { mix: Mix; hasEv: boolean; labelOf: (a: Mix[number]) => string; chose?: string; yours?: readonly number[]; unit?: string }) {
   return (
     <table className="w-full max-w-md text-left text-xs">
       <thead className="text-muted">
         <tr>
           <th className="py-0.5 font-normal">Action</th>
+          {yours && <th className="py-0.5 text-right font-normal">Yours</th>}
           <th className="py-0.5 text-right font-normal">Played</th>
           {hasEv && <th className="py-0.5 text-right font-normal">EV {unit}</th>}
         </tr>
       </thead>
       <tbody>
-        {mix.map((a) => (
+        {mix.map((a, i) => (
           <tr key={a.action} className={a.action === chose ? "text-accent" : ""}>
             <td className="py-0.5">
               {labelOf(a)}
               {a.action === chose && " ← you"}
             </td>
+            {yours && <td className="py-0.5 text-right">{pct(yours[i] ?? 0)}</td>}
             <td className="py-0.5 text-right">{pct(a.freq)}</td>
             {hasEv && <td className="py-0.5 text-right">{a.rough && a.ev !== null ? "≈" : ""}{bb(a.ev)}</td>}
           </tr>
@@ -71,11 +77,11 @@ export function HintReveal({ hint, source, onReveal, revealed, keys = false }: {
   useEffect(() => {
     if (!keys) return;
     const on = (e: KeyboardEvent) => {
-      const tag = (e.target as HTMLElement | null)?.tagName ?? "";
-      if (e.repeat || e.metaKey || e.ctrlKey || e.altKey || /^(INPUT|SELECT|TEXTAREA)$/.test(tag)) return;
+      if (e.repeat || e.metaKey || e.ctrlKey || e.altKey || takenByField(e)) return;
       const c = now.current;
-      if (e.key === "h") setSaid(c.said === null ? c.hint() : null);
-      else if (e.key === "H" && !c.revealed) c.onReveal?.();
+      const key = keyHeard(e, "practice");
+      if (key === "h") setSaid(c.said === null ? c.hint() : null);
+      else if (key === "H" && !c.revealed) c.onReveal?.();
     };
     window.addEventListener("keydown", on);
     return () => window.removeEventListener("keydown", on);
@@ -84,12 +90,12 @@ export function HintReveal({ hint, source, onReveal, revealed, keys = false }: {
     <div className="space-y-2 text-sm">
       <div className="flex flex-wrap items-center gap-2">
         <button type="button" aria-expanded={said !== null} onClick={() => setSaid(said === null ? hint() : null)} className="rounded-md border border-border px-3 py-1.5 hover:bg-surface-2">
-          Hint{keys && <Kbd>H</Kbd>}
+          Hint{keys && <KeyName id="hint" />}
         </button>
         {!revealed && (
           <>
             <button type="button" disabled={!onReveal} onClick={() => onReveal?.()} title={REVEAL_TIP} className="rounded-md border border-border px-3 py-1.5 hover:bg-surface-2 disabled:opacity-50">
-              Reveal{keys && <Kbd>Shift+H</Kbd>}
+              Reveal{keys && <KeyName id="reveal" />}
             </button>
           </>
         )}
@@ -151,6 +157,12 @@ export function KeyCap({ children }: { children: string }) {
       {children}
     </kbd>
   );
+}
+
+/** The key an action has now (features/shortcuts), as Kbd shows one; nothing where it has none. */
+export function KeyName({ id }: { id: ShortcutId }) {
+  const key = keyFor(id, useBindings());
+  return key ? <Kbd>{key}</Kbd> : null;
 }
 
 /** A key's name beside a control, for the eye only (the control's name stays its label). */

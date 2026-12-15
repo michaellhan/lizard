@@ -18,7 +18,8 @@ import { Lessons } from "@/features/plan/LessonsPanel";
 import { PlanSteps, StartHere, usePlan } from "@/features/plan/PlanPage";
 import { profileName } from "@/features/practice/exploit";
 import { HandStory } from "@/features/practice/HandStory";
-import { Kbd, KeyCap } from "@/features/practice/HintReveal";
+import { KeyCap, KeyName } from "@/features/practice/HintReveal";
+import { useBindings } from "@/features/shortcuts/useShortcuts";
 import { isNextKey, keyHints, optionFromKey } from "@/features/practice/keys";
 import { DecisionView, optionLabel, useHandKeys } from "@/features/practice/PracticeParts";
 import { CAPPED_WORDS } from "@/grading/grade";
@@ -467,7 +468,7 @@ function RetryPanel({ m, next, onChanged, onOpen }: { m: MistakeRecord; next: Mi
   };
 
   const options = asked.st === "ready" ? asked.answer.mix : [];
-  const hints = keyHints(options.map((a) => a.action));
+  const hints = keyHints(options.map((a) => a.action), useBindings());
   const finished = Boolean(done) || asked.st === "failed";
   useHandKeys((asked.st === "ready" && !done) || finished, (e, tag) => {
     const i = done ? -1 : optionFromKey(e.key, options.map((a) => a.action));
@@ -487,7 +488,7 @@ function RetryPanel({ m, next, onChanged, onOpen }: { m: MistakeRecord; next: Mi
     <div className="flex flex-wrap items-center gap-3">
       <button ref={nextRef} type="button" onClick={() => onOpen(next)} className="rounded-md bg-accent px-3 py-1.5 text-sm font-medium text-bg hover:bg-accent-strong">
         {next ? "Next one due" : "Done"}
-        <Kbd>N</Kbd>
+        <KeyName id="next" />
       </button>
       {!done && m.study && (
         <Link to={`/study?${m.study}`} className="text-accent hover:underline">

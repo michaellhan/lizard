@@ -6,7 +6,7 @@
 // reached a showdown, who collected what (nothing after your fold unless the others ran it out, or after the preflop
 // in a preflop-only hand: the hand isn't played out). A hand dealt to a pot has your preflop in it as a move like any
 // other, drawn from the charts: the history says so, and its record is marked, so Analyze doesn't take those moves for yours.
-import type { HandRecord } from "@/data/db";
+import type { HandRecord, SetAside } from "@/data/db";
 import { PRACTICE_SITE } from "@/data/hands";
 import { heroDecisions, recordOf } from "@/features/analyze/analyze";
 import { sessionImport } from "@/features/analyze/sessions";
@@ -109,21 +109,31 @@ export function handHistory(h: PracticeHand, head: { site: string; number: strin
   return out.join("\n") + "\n";
 }
 
-/** Your decisions made after Reveal, by where Analyze finds them: the street and the move's index on that street's line
- * (your moves on a street are your decisions there, in order: only a preflop played for you has others, and it has no
- * decisions). */
-export function revealedMoves(h: Pick<PracticeHand, "hero" | "lines" | "decisions">): string[] {
+/** Your decisions that aren't for grading, by where Analyze finds them, the street and the move's index on that street's
+ * line (your moves on a street are your decisions there, in order: only a preflop played for you has others, and it has no
+ * decisions), each with why: made after Reveal, drawn from the frequencies you gave, or made for you, as
+ * time ran out or it wasn't a close one. */
+function setAside(h: Pick<PracticeHand, "hero" | "lines" | "decisions">): [string, "reveal" | SetAside][] {
   return STREETS.flatMap((s) => {
     const mine = h.lines[s].flatMap((m, i) => (m.pos === h.hero ? [i] : []));
-    return h.decisions.filter((d) => d.street === s).flatMap((d, k) => (d.revealed && mine[k] !== undefined ? [`${s}|${mine[k]}`] : []));
+    return h.decisions
+      .filter((d) => d.street === s)
+      .flatMap((d, k): [string, "reveal" | SetAside][] => {
+        const why = d.auto ? "auto" : d.timedOut ? "time" : d.answered ? "mix" : d.revealed ? "reveal" : null;
+        return why && mine[k] !== undefined ? [[`${s}|${mine[k]}`, why]] : [];
+      });
   });
 }
+
+/** Where Analyze finds the decisions it doesn't grade. */
+export const revealedMoves = (h: Parameters<typeof setAside>[0]): string[] => setAside(h).map(([k]) => k);
 
 /** The finished hand as Analyze keeps it: under Practice's site, kept with the session's other hands. */
 export function practiceRecord(h: PracticeHand, session: { id: string; startedAt: number }, at: Date): HandRecord {
   const text = practiceHistory(h, session.startedAt, at);
   const replayed = importHand(text);
-  const revealed = revealedMoves(h);
+  const aside = setAside(h);
+  const other = aside.filter((x): x is [string, SetAside] => x[1] !== "reveal");
   const r = recordOf(text, replayed, {
     id: sessionImport(session.id),
     name: `Practice, ${new Date(session.startedAt).toLocaleString()}`,
@@ -137,7 +147,10 @@ export function practiceRecord(h: PracticeHand, session: { id: string; startedAt
     ...(h.result?.cut ? { end: "preflop only" } : {}),
     // (Analyze's money totals leave a tournament's out: these chips were no cash game's)
     ...(h.tournament ? { tournament: "Practice" } : {}),
-    ...(revealed.length ? { revealed } : {}),
+    // (the one list says what isn't graded, and the other why, where it isn't Reveal: a build that knows only the first
+    // grades none of them either)
+    ...(aside.length ? { revealed: aside.map(([k]) => k) } : {}),
+    ...(other.length ? { ungraded: Object.fromEntries(other) } : {}),
     // (what the history can't say, for its Study links, and whether its raises were offered at the preflop solve's sizes,
     // which Analyze reads a spot by)
     // (and a prize-equity hand's prizes, which the history can't say: Analyze asks its answers in prize equity too, and

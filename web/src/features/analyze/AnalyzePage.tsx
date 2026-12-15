@@ -22,7 +22,7 @@ import { HH_SITES } from "@/hh/parse";
 import { finalSim, importHand, type ReplayedHand } from "@/hh/replay";
 import { seatLabel, seatsOf } from "@/poker/seats";
 import type { Move, Street } from "@/poker/table";
-import { filesName, filterHands, filterKey, hhFiles, lostByHand, prepare, SKIP_TEXT, STREETS, studyLinkAt, withMyHand, type Prepared, type SkipKind } from "./analyze";
+import { asideWords, filesName, filterHands, filterKey, hhFiles, lostByHand, prepare, SKIP_TEXT, STREETS, studyLinkAt, withMyHand, type Prepared, type SkipKind } from "./analyze";
 import { CLASSIC_SITE, classicRecords, readClassicHands, type ClassicImport } from "./classic";
 import { decisionNote } from "./DecisionTables";
 import { FilterBar } from "./FilterBar";
@@ -42,6 +42,7 @@ import { LIMITS } from "@/features/solve/setup";
 import { handOut } from "@/features/review/fromAnalyze";
 import { ADD_RULE } from "@/features/review/schedule";
 import { AddToReview } from "./AddToReview";
+import { HandPicture } from "@/features/picture/HandPicture";
 import { About } from "@/components/About";
 import { SAMPLE_NAME, sampleFiles } from "./samples";
 
@@ -823,7 +824,7 @@ function HandDetail({ hand, decisions, exploits, onSaved, onClose }: { hand: Han
         Pot {fmt(sim.pot)}bb ({hand.end}).
         {hand.site === PRACTICE_SITE ? ` Played in Practice${hand.playedFor ? ", preflop from the charts" : ""}.` : hand.site === CLASSIC_SITE ? " From the older gto-solver site." : ""}
         {decisions.length ? "" : " Not graded yet."}
-        {hand.revealed?.length ? ` ${hand.revealed.length === 1 ? "One decision" : `${hand.revealed.length} decisions`} after Reveal: not graded.` : ""}
+        {hand.revealed?.length ? ` ${asideWords(hand)}` : ""}
         {h.ante > LIMITS.ante && ` Ante over ${LIMITS.ante}bb: doesn't open in Study.`}
         {h.tournament && " Tournament hand: chips, no ICM; “with prizes” opens Tournaments."}
       </p>
@@ -835,7 +836,10 @@ function HandDetail({ hand, decisions, exploits, onSaved, onClose }: { hand: Han
           ))}
         </ul>
       )}
-      <HandNotes key={hand.id} hand={hand} onSaved={onSaved} />
+      <div className="flex flex-wrap items-center gap-2">
+        <HandPicture key={hand.id} of={{ kind: "analyze", hand, replayed: r, decisions }} />
+      </div>
+      <HandNotes key={`notes|${hand.id}`} hand={hand} onSaved={onSaved} />
     </section>
   );
 }

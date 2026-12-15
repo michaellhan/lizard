@@ -11,9 +11,11 @@ import { rowKeys } from "@/components/rowKeys";
 import { bb, pct } from "@/components/actions";
 import { GRADE_WAYS, sourcesText, WAY_WORDS, wayFigures } from "@/features/history/history";
 import { seatLabel, seatsOf } from "@/poker/seats";
+import { keyFor } from "@/features/shortcuts/shortcuts";
+import { useBindings } from "@/features/shortcuts/useShortcuts";
 import { useSettings } from "@/state/settings";
 import { MAX_TABLES } from "./keep";
-import { DecisionView, FallbackMoves, fmt, KeepHand, optionLabel, RangeView, ReviewMistakes, signed, useHandKeys } from "./PracticeParts";
+import { DecisionView, FallbackMoves, fmt, KeepHand, optionLabel, RangeView, ReviewMistakes, signed, useHandKeys, YourNumber } from "./PracticeParts";
 import { PlayingCard } from "@/components/PlayingCard";
 import { KeyCap } from "./HintReveal";
 import { isNextKey, keyHints, optionFromKey, shownOrder } from "./keys";
@@ -21,8 +23,11 @@ import { PRIZE_UNIT } from "@/solver/provenance";
 import { anyHandOnly, INSTANT_FLOPS, isPotDrill, phaseOf, POT_DRILLS, simOf } from "./practice";
 import { optionsAt } from "./pfGrade";
 import { flopsNote, seatOf, seatsFor, spotOf, type Room, type RoomSnapshot, type RoomTable, type Spot } from "./room";
+import { HandPicture } from "@/features/picture/HandPicture";
+import { ClockLine } from "./ClockLine";
 import { keyOf, type PracticeSession } from "./session";
 import { resultLine, Spinner, stateOf, TableTile, verdictLine, type TableState } from "./TableTile";
+import { rollAt } from "./ways";
 
 const CONTROL = "rounded border border-border bg-surface-2 px-1.5 py-1";
 
@@ -205,17 +210,21 @@ function Dock({ room, snap, state, head }: { room: Room; snap: RoomSnapshot; sta
   const seat = seatLabel(h.hero, h.players);
   const moving = ph.kind === "villain" || ph.kind === "auto" ? ph : null;
   const ready = t.answer;
+  const { rng } = snap.session.opts;
   const key = t.turnKey ?? "";
   const options = optionsAt(h, ready, sim);
   const order = shownOrder(options);
-  const hints = keyHints(order.map((k) => options[k]!.action));
+  const bound = useBindings();
+  const hints = keyHints(order.map((k) => options[k]!.action), bound);
+  const helpKey = keyFor("help", bound);
   const next = queue[0];
+  const skipKey = keyFor("skip", bound);
   const more = queue.filter((i) => i !== focus).length;
   const busy = tables.filter((x) => !x.hand.result && !x.failed && !x.spent).length;
   // (where the spot is, as a next one at the same table can be ready at once, and a line that hasn't changed isn't read out;
   // and a table behind yours, as one you've picked stays in front while it thinks)
   const said = ready
-    ? `Table ${focus + 1}: your turn, ${sim.current}, pot ${fmt(sim.pot)}bb`
+    ? `Table ${focus + 1}: your turn, ${sim.current}, pot ${fmt(sim.pot)}bb${rng ? `, your number ${rollAt(h)}` : ""}`
     : [state.tone === "fail" ? `Table ${focus + 1}: ${state.text.replace(/\.$/, "")}` : "", next === undefined ? "" : `Table ${next + 1}: your turn`].filter(Boolean).join(". ");
   return (
     <>
@@ -237,10 +246,12 @@ function Dock({ room, snap, state, head }: { room: Room; snap: RoomSnapshot; sta
               ))}
             </span>
           )}
-          {ready && <span className="ml-auto hidden text-xs text-faint sm:inline">Letters or 1–9 · ? all keys</span>}
+          {ready && <span className="ml-auto hidden text-xs text-faint sm:inline">Letters or 1–9{helpKey && ` · ${helpKey} all keys`}</span>}
         </div>
         {ready && (
           <>
+            {snap.clock && <ClockLine key={`clock|${focus}|${key}`} room={room} clock={snap.clock} />}
+            {rng && <YourNumber n={rollAt(h)} to={rng} />}
             {/* (the guard shows on nothing: it's over before you'd read it, and dimming each new spot read as a fault) */}
             <div role="group" aria-label="Your options" aria-disabled={guarded || undefined} className="flex flex-wrap gap-2">
               {order.map((k, i) => [options[k]!, k, i] as const).map(([a, k, i]) => (
@@ -278,15 +289,20 @@ function Dock({ room, snap, state, head }: { room: Room; snap: RoomSnapshot; sta
             )}
           </div>
         )}
+        {t.stalled && (
+          <button type="button" className="rounded-md border border-border px-3 py-1.5 hover:bg-surface-2" onClick={() => room.dealFinished()}>
+            Look on
+          </button>
+        )}
         {!ready && next !== undefined && (
           <p>
             Table {next + 1} is waiting for you ·{" "}
             <button type="button" className="underline" onClick={() => room.skip()}>
-              Go (S)
+              Go{skipKey && ` (${skipKey})`}
             </button>
           </p>
         )}
-        {!ready && next === undefined && state.tone !== "fail" && (
+        {!ready && next === undefined && state.tone !== "fail" && !t.stalled && (
           <p className="flex items-center gap-2 text-muted">
             <Spinner />
             {busy ? `No table needs you yet: working on ${busy} table${busy === 1 ? "" : "s"}.` : "Dealing the next hands…"}
@@ -480,6 +496,7 @@ export function MultiTables({ room, snap, active, pressRef, side }: { room: Room
                   toDock();
                 }}
               />
+              <HandPicture of={{ kind: "practice", hand: ended.hand }} />
             </section>
           )}
           {session.review.length > 0 && <ReviewMistakes review={session.review} />}

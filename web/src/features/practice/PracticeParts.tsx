@@ -26,23 +26,28 @@ import { exploitNote } from "./exploit";
 const many = (n: number, one: string) => `${n.toLocaleString()} ${one}${n === 1 ? "" : "s"}`;
 import { takenByField } from "./keys";
 import { pfWords } from "./pfGrade";
-import { CopyForAi, Kbd, MixTable, REVEAL_NOTE } from "./HintReveal";
+import { keyHeard } from "@/features/shortcuts/useShortcuts";
+import { CopyForAi, KeyName, MixTable, REVEAL_NOTE } from "./HintReveal";
 import { chipsAfter, optionLabel, runEnd, sayMove, setupOf, shownCards, simOf, type Decision, type HandTournament, type PracticeHand, type RangeAt } from "./practice";
 import { RECHECK_WORDS, recheckLine, recheckNote, recheckWords, type RecheckStatus } from "./recheck";
 import { mistakes, recent, type Reviewed } from "./review";
 import { LEVEL_HANDS, leftOf, levelOf } from "./tournamentPlay";
 import { sessionUnit, type Kept, type PracticeSession } from "./session";
 import { retrySpot, SessionRetry } from "./SessionRetry";
+import { autoWords, gradedByWords, MIX_EV_RULE, MIX_RULE, mixLossText, mixRead, mixScoreText, mixSums, rollHint, rollRead, timeoutWords, type Roll } from "./ways";
 
 export const fmt = (x: number) => String(Math.round(x * 100) / 100);
 export { optionLabel };
 export const signed = (x: number) => `${x > 0 ? "+" : x < 0 ? "−" : ""}${fmt(Math.abs(x))}`;
 
+/** A key as the handlers know it: the default one of the action it's bound to (features/shortcuts). */
+export type HandKey = { key: string; preventDefault: () => void };
+
 /** Keys for a view of the hand while its tab is shown, `tag` being what's focused (the latest handler, read through a ref:
  * the listener stays, and it's set as the page commits, so a key pressed once the new options show never reaches the last
  * spot's handler). A held key doesn't repeat into the next spot; a modifier, or typing in a field, is someone else's
  * (keys.ts `takenByField`). */
-export function useHandKeys(active: boolean, onKey: (e: KeyboardEvent, tag: string) => void): void {
+export function useHandKeys(active: boolean, onKey: (e: HandKey, tag: string) => void): void {
   const handler = useRef(onKey);
   useLayoutEffect(() => {
     handler.current = onKey;
@@ -52,7 +57,7 @@ export function useHandKeys(active: boolean, onKey: (e: KeyboardEvent, tag: stri
     const on = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement | null)?.tagName ?? "";
       if (e.repeat || e.metaKey || e.ctrlKey || e.altKey || takenByField(e)) return;
-      handler.current(e, tag);
+      handler.current({ key: keyHeard(e, "practice"), preventDefault: () => e.preventDefault() }, tag);
     };
     window.addEventListener("keydown", on);
     return () => window.removeEventListener("keydown", on);
@@ -79,7 +84,7 @@ export function KeepHand({ kept, all, onKeep, onAll }: { kept: Kept | null; all:
           className="rounded-md border border-border px-3 py-1.5 hover:bg-surface-2 disabled:opacity-50"
         >
           {kept?.st === "saving" ? "Keeping…" : "Keep in Analyze"}
-          <Kbd>K</Kbd>
+          <KeyName id="keep" />
         </button>
       )}
       {kept?.st === "error" && (
@@ -124,11 +129,16 @@ export function ScoreStrip({ session, acc, loss, lossPct, recheck, children }: {
       <span className={`font-mono ${line ? "text-[0.8125rem]" : ""}`}>{value}</span>
     </div>
   );
+  const mixes = mixSums(session.mixes);
   const notes = [
+    (mixes.solved || mixes.unsolved) && `Mixes scored against: ${sourcesText(Object.fromEntries(Object.entries(session.mixes!).map(([k, c]) => [k, c.n])))}. ${MIX_RULE} ${MIX_EV_RULE} No grade counts them.`,
     session.opts.pfSolve && pfWords(session.cells),
     session.opts.tournament && tournamentNote(session.opts.tournament),
     session.opts.exploit && exploitNote(session.opts.exploit),
     session.opts.exploit && !!session.read?.off && `${many(session.read.off, "hand")} left out of Net against the profile.`,
+    !!session.rolls && `You took the action your number pointed to at ${session.rolls.hit} of ${many(session.rolls.n, "graded decision")}. No grade goes by the number.`,
+    !!session.timeouts && `${timeoutWords(session.timeouts)}: checked or folded for you, and in no grade, total or streak.`,
+    !!session.auto && `${autoWords(session.auto, session.passed ?? 0)}: in no grade, total or streak${session.passed ? ", and those hands aren't counted" : ""}.`,
     !!session.revealed && `${session.revealed} revealed decision${session.revealed === 1 ? "" : "s"} not graded.`,
     s.ne > 0 && SCORE_LOSS_WORDS,
     !!recheck && (recheck.on || recheck.done > 0 || recheck.failed > 0) && RECHECK_WORDS,
@@ -147,6 +157,12 @@ export function ScoreStrip({ session, acc, loss, lossPct, recheck, children }: {
         </>
       )}
       {item("Streak", `${s.streak} (best ${s.best})`)}
+      {mixes.solved && item("Mix score", mixScoreText(mixes.solved))}
+      {mixes.unsolved && item("Mix score, not a solve", mixScoreText(mixes.unsolved))}
+      {!!mixes.solved?.ne && item("EV lost per mix", mixLossText(mixes.solved, sessionUnit(session.opts)))}
+      {!!session.timeouts && item("Out of time", String(session.timeouts))}
+      {!!session.auto && item("Played for you", String(session.auto))}
+      {session.rolls && item("By your number", `${session.rolls.hit} of ${session.rolls.n}`)}
       {!session.opts.preflopOnly && !session.opts.tournament && !session.opts.exploit && item("Net", `${signed(session.net)}bb`)}
       {session.opts.exploit && item("Net against the profile", session.read?.hands ? `${signed(session.read.net)}bb · ${many(session.read.hands, "hand")}` : "–")}
       {/* (always there and one line high, so nothing under it moves as the first grade or look-ahead comes in) */}
@@ -508,6 +524,38 @@ export function SeatView({ hand, sim, p }: { hand: PracticeHand; sim: Sim; p: st
   );
 }
 
+/** Your random number at this decision (ways.ts), by your options, with how to read it. */
+export function YourNumber({ n, to }: Roll) {
+  return (
+    <p role="status" aria-label="Random number" className="text-xs text-muted">
+      Your number <span className="mx-0.5 rounded border border-accent px-1.5 py-0.5 font-mono text-base font-semibold text-text">{n}</span> {rollHint(to)}
+    </p>
+  );
+}
+
+/** A hand going by in a session of close decisions only (ways.ts): what's being looked for, and, not read out at each, how
+ * many have gone. */
+export function Looking({ passed }: { passed: number }) {
+  return (
+    <p className="flex items-center gap-2 text-sm text-muted">
+      <span aria-hidden className="inline-block h-2 w-2 animate-pulse rounded-full bg-accent" />
+      <span role="status">Looking for a close decision…</span>
+      {passed > 0 && <span className="text-xs">{many(passed, "hand")} gone by so far</span>}
+    </p>
+  );
+}
+
+/** Your moves in this hand that were played for you as not close, each with what answered it. */
+export function PlayedForYou({ hand }: { hand: PracticeHand }) {
+  const moves = hand.decisions.filter((d) => d.auto);
+  if (!moves.length) return null;
+  return (
+    <p className="text-xs text-muted">
+      Played for you, as not close: {moves.map((d) => `${d.street} ${optionLabel(d.chose, d.mix.find((a) => a.action === d.chose)?.amount)} (${d.provenance ? sourceLabel(d.provenance.source) : "no source kept"})`).join(", ")}.
+    </p>
+  );
+}
+
 /** Your moves where the spot has no answer: fold, check or call, the smallest bet or raise, all-in (not graded). */
 export function FallbackMoves({ hand, onMove }: { hand: PracticeHand; onMove: (a: { action: string; to?: number }) => void }) {
   const sim = simOf(hand);
@@ -535,14 +583,26 @@ export function FallbackMoves({ hand, onMove }: { hand: PracticeHand; onMove: (a
 export function DecisionView({ d, title = "Your last decision", spot, children }: { d: Omit<Decision, "move">; players?: number; title?: string; spot?: Reviewed; children?: ReactNode }) {
   const g = d.grade;
   // (a stored turn keeps no hand's EV, so there's no column of dashes to read as if one had been left out)
+  const label = (a: { action: string; amount?: number }) => optionLabel(a.action, a.amount);
+  const rolled = rollRead(d, label);
+  const mixed = mixRead(d, label, evUnit(d.provenance));
   const hasEv = d.provenance?.source !== "library-turn" && d.provenance?.source !== "push-fold" && d.provenance?.evIn !== "chips" && d.mix.some((a) => a.ev != null);
   return (
     <section aria-label={title === "Your last decision" ? "Last decision" : title} className="space-y-2 panel p-3 text-sm">
       <div className="flex flex-wrap items-center gap-2">
         <h2 className="font-medium">{title}</h2>
-        {g ? <VerdictTag v={g.verdict} /> : <span className="text-xs text-muted">Not graded{d.revealed ? ": you revealed the answer first" : d.offProfile ? ": no best response came back here" : ""}</span>}
+        {g ? (
+          <VerdictTag v={g.verdict} />
+        ) : d.answered?.score !== undefined ? (
+          <span className="rounded border border-border px-1.5 py-0.5 text-xs">
+            Mix score <span className="font-mono">{d.answered.score}</span> of 100
+          </span>
+        ) : (
+          <span className="text-xs text-muted">Not graded{d.timedOut ? ": time ran out" : d.revealed ? ": you revealed the answer first" : d.offProfile ? ": no best response came back here" : ""}</span>
+        )}
         <span>
-          {d.street}: you took <span className="font-mono">{d.chose}</span>
+          {d.street}: {d.answered ? "you answered by frequency" : d.timedOut ? "played for you, " : "you took "}
+          {!d.answered && <span className="font-mono">{d.chose}</span>}
           {g && g.a !== g.best && d.mix[g.best] && (
             <>
               ; {whoOf(d.provenance?.source).replace(/^The /, "the ")}&rsquo;s best was <span className="font-mono">{d.mix[g.best]!.action}</span>
@@ -568,6 +628,7 @@ export function DecisionView({ d, title = "Your last decision", spot, children }
         </p>
       )}
       {g && d.pfWhy && <p className="text-muted">Chart&rsquo;s grade, not the solve&rsquo;s: {d.pfWhy}</p>}
+      {!g && d.answered && d.pfWhy && <p className="text-muted">Scored against the chart, not the solve: {d.pfWhy}</p>}
       {g && d.mix.length > 0 && (
         <p>
           {whyText(
@@ -585,7 +646,24 @@ export function DecisionView({ d, title = "Your last decision", spot, children }
         </p>
       )}
       {g?.capped && <p className="text-muted">{g.capWhy ?? CAPPED_WORDS}</p>}
-      {d.mix.length > 0 && <MixTable mix={d.mix} hasEv={hasEv} labelOf={(a) => optionLabel(a.action, a.amount)} chose={d.chose} unit={evUnit(d.provenance)} />}
+      {rolled && (
+        <p aria-label="Your number">
+          {rolled.says}
+          {g && <span className="text-muted"> {gradedByWords(g)}</span>}
+        </p>
+      )}
+      {mixed && (
+        <div aria-label="Your mix" role="group" className="space-y-1">
+          <p>
+            {mixed.yours} {mixed.score} {mixed.ev}
+          </p>
+          <p className="text-muted">
+            {d.answered?.score !== undefined && `${MIX_RULE} `}
+            {mixed.drawn} That move isn&rsquo;t graded.
+          </p>
+        </div>
+      )}
+      {d.mix.length > 0 && <MixTable mix={d.mix} hasEv={hasEv} labelOf={label} chose={d.answered || d.timedOut ? undefined : d.chose} yours={d.answered?.f} unit={evUnit(d.provenance)} />}
       {children}
       {g && spot && <CopyForAi key={`${spot.n}|${d.study}|${d.chose}`} text={() => reviewedText(spot)} />}
       {g && spot && <ExplainButton key={`explain|${spot.n}|${d.study}|${d.chose}`} request={() => fromReviewed(spot)} />}

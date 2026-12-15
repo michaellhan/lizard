@@ -32,7 +32,18 @@ describe("a setup link", () => {
     expect(SETUP_PARAMS).toContain("hand");
   });
 
+  it("carries how the decisions are put to you, and an older link says nothing of it", () => {
+    const l = { ...LINK, rng: "low" as const, answer: "freq" as const, clock: 15 as const };
+    expect(readSetupLink(query(setupLink(l)))?.opts).toMatchObject({ pot: "srp", rng: "low", answer: "freq", clock: 15 });
+    expect(setupLinkKey(query(setupLink(l)))).toContain("rng=low");
+    expect(setupLink(LINK)).not.toContain("rng");
+    expect(linkSetup(LINK)?.opts).not.toHaveProperty("rng");
+  });
+
   it.each([
+    ["a random number that isn't one the form has", { play: "srp", seat: "BTN", players: "6", stack: "100", rng: "sideways" }],
+    ["a time limit the form hasn't got", { play: "srp", seat: "BTN", players: "6", stack: "100", clock: "3" }],
+    ["a way to answer that isn't one", { play: "srp", seat: "BTN", players: "6", stack: "100", answer: "essay" }],
     ["a hand that isn't one", { play: "srp", seat: "BTN", players: "6", stack: "100", hand: "m:nonsense" }],
     ["a hand with no pot drill", { play: "full", seat: "BTN", players: "6", stack: "100", hand: "m:set" }],
     ["a blank hand", { play: "srp", seat: "BTN", players: "6", stack: "100", hand: "" }],
@@ -49,7 +60,7 @@ describe("a setup link", () => {
   });
 
   it("stands still in an address while nothing about it moves, and is no link without a play", () => {
-    const link = setupLink({ ...LINK, hand: "m:set" });
+    const link = setupLink({ ...LINK, hand: "m:set", rng: "low", answer: "freq", clock: 7, close: 2 });
     const a = new URLSearchParams(`${query(link)}&other=1`);
     const b = new URLSearchParams(`${query(link)}&other=2`);
     expect(setupLinkKey(a)).toBe(setupLinkKey(b));

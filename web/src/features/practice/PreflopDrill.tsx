@@ -18,7 +18,8 @@ import { useSolver } from "@/solver/useSolver";
 import { useSettings } from "@/state/settings";
 import { addGraded, type Shared } from "./anySession";
 import { HandStory } from "./HandStory";
-import { Kbd, KeyCap, MixTable } from "./HintReveal";
+import { keyHeard, useBindings } from "@/features/shortcuts/useShortcuts";
+import { KeyCap, KeyName, MixTable } from "./HintReveal";
 import { isNextKey, keyHints, optionFromKey, takenByField } from "./keys";
 import { gradeLive } from "./liveDeal";
 import { pfActionLabel, pfDeal, pfDecisions, pfDrillState, pfStory, type PfSpotAt } from "./pfDrill";
@@ -61,6 +62,7 @@ type Picked = { a: number; g: Grade };
 export function PreflopDrill({ files, spot, rng, shared }: { files: LibraryFiles; spot: LibrarySpotIndex; rng: () => number; shared: Shared }) {
   const mode = useSettings((s) => s.mode);
   const getSolver = useSolver();
+  const bound = useBindings();
   const [state, setState] = useState<State>({ st: "dealing" });
   const [picked, setPicked] = useState<Picked | null>(null);
   const nextRef = useRef<HTMLButtonElement>(null);
@@ -130,9 +132,10 @@ export function PreflopDrill({ files, spot, rng, shared }: { files: LibraryFiles
       const { d, picked, choose, next } = keyState.current;
       const tag = (e.target as HTMLElement | null)?.tagName ?? "";
       if (e.metaKey || e.ctrlKey || e.altKey || takenByField(e) || e.repeat) return;
-      const i = d && !picked ? optionFromKey(e.key, d.mix.map((a) => a.action)) : -1;
+      const key = keyHeard(e, "practice");
+      const i = d && !picked ? optionFromKey(key, d.mix.map((a) => a.action)) : -1;
       if (i >= 0) choose(i);
-      else if (picked && isNextKey(e.key) && (e.key.toLowerCase() === "n" || !/^(BUTTON|A)$/.test(tag))) {
+      else if (picked && isNextKey(key) && (key === "n" || !/^(BUTTON|A)$/.test(tag))) {
         e.preventDefault();
         next();
       }
@@ -153,7 +156,7 @@ export function PreflopDrill({ files, spot, rng, shared }: { files: LibraryFiles
     );
 
   const { at, hole, mix, provenance, toCall } = state.d;
-  const hints = keyHints(mix.map((a) => a.action));
+  const hints = keyHints(mix.map((a) => a.action), bound);
   const label = (row: Decision["mix"][number]) => pfActionLabel(toCall, row);
   return (
     <div className="space-y-4 lg:grid lg:grid-cols-2 lg:items-start lg:gap-4 lg:space-y-0">
@@ -215,7 +218,7 @@ export function PreflopDrill({ files, spot, rng, shared }: { files: LibraryFiles
           <MixTable mix={mix} hasEv={mix.every((a) => a.ev !== null)} labelOf={label} chose={mix[picked.a]!.action} unit={evUnit(provenance)} />
           <button ref={nextRef} type="button" onClick={next} className="rounded-md bg-accent px-3 py-1.5 text-sm font-medium text-bg hover:bg-accent-strong">
             Next hand
-            <Kbd>N</Kbd>
+            <KeyName id="next" />
           </button>
         </section>
       )}
