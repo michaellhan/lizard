@@ -78,10 +78,11 @@ async function run(name, forget) {
   const seen = await page.evaluate(() => [...window.__pf, { at: performance.now(), t: "" }]);
   const games = new Map();
   seen.forEach((s, i) => {
-    const m = s.t.match(/browser \((.*)\): (\d+)%, (.*?) in(?: of about (.*?))?(?:, game (\d+) of (\d+), for ([\d,]+))?/);
-    if (!m) return;
-    const g = games.get(m[5]) ?? { game: Number(m[5]), of: Number(m[6]), label: m[1], decisions: Number(m[7]), from: s.at };
-    games.set(m[5], { ...g, to: seen[i + 1].at, estimate: m[4] });
+    const label = s.t.match(/browser \((.*)\): \d+%, /)?.[1];
+    const at = s.t.match(/, game (\d+) of (\d+), for ([\d,]+)/);
+    if (!label || !at) return;
+    const g = games.get(at[1]) ?? { game: Number(at[1]), of: Number(at[2]), label, decisions: Number(at[3]), from: s.at };
+    games.set(at[1], { ...g, to: seen[i + 1].at, estimate: s.t.match(/ of about ([^,.]+)/)?.[1] ?? g.estimate });
   });
   const ds = await decisions();
   const ev = ds.filter((d) => d.source === "preflop-solve");
@@ -96,7 +97,7 @@ async function run(name, forget) {
   };
   console.log(`${name}: ${row.wall_s} s in all; ${row.by_ev} of ${row.decisions} decisions by EV, ${row.own_sizes} at the hand's own sizes`);
   console.log(`  ${row.said}`);
-  for (const g of row.games) console.log(`  game ${g.game} of ${g.of}, ${g.decisions} decisions, ${g.seconds} s (the page said about ${g.estimate}): ${g.label}`);
+  for (const g of row.games) console.log(`  game ${g.game} of ${g.of}, ${g.decisions} decisions, ${g.seconds} s (the page said ${g.estimate ? `about ${g.estimate}` : "nothing"}): ${g.label}`);
   return row;
 }
 
