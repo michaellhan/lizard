@@ -132,6 +132,11 @@ The owner asked to get the remaining 22 non-WORKING rows working. Owner decision
   4. there is a stated reason to expect 6-max to do better than lz5 did (3.19 points against lz4's 1.96), not only hope;
   5. the 6-max 100bb cost, measured and not guessed, fits in two weeks at under 1 GB a process or with the memory agreed.
   A miss on 1, 2 or 4 is a fail. After the first full 6-max round the result is checked before the rest runs.
+  Standing on 2026-12-15 after 23 rounds: 1 is missed in every game where the small blind may limp (9 to 12% of its play,
+  6.5% in one, loses more than two standard errors of the values; rare spots still move 2 to 6 points a round), and met
+  in the one where it may not. So each of those five runs goes on for 16 rounds at the same rules (96 flops a round).
+  Set before they ran, 1 is met if in every one of them no spot's total moves 2 points or more in any of the last three
+  rounds, and at most 5% of either seat's play loses more than two standard errors, about what chance gives.
 - The arena stays private share-link tables only; its ranked ladder stays out of scope and the row keeps that reason.
 - No PLO preflop solver this run.
 - Screenshot import: the owner will add real poker-room screenshots to `screenshots/real/` (gitignored); test against
