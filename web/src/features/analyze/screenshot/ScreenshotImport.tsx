@@ -454,7 +454,7 @@ function SpotForm({ img, reading }: { img: Img; reading: Reading }) {
                   {draft.seats.map((s, i) => (
                     <span key={i} className={`mr-2 inline-block ${s.mark === "check" ? "text-warn" : ""}`}>
                       {s.pos ? seatLabel(s.pos, draft.seats.length) : `seat ${i + 1}`}
-                      {s.hero ? " (you)" : ""} {s.allIn ? "all-in" : money(s.amount)}
+                      {s.hero ? " (you)" : ""} {s.unread ? "not read" : s.allIn ? "all-in" : money(s.amount)}
                     </span>
                   ))}
                 </li>

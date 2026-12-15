@@ -87,7 +87,7 @@ try {
           r: JSON.parse(JSON.stringify(r)),
           fit: JSON.parse(JSON.stringify(fit)),
           said: fit.candidates.map((c) => [...sayLine(c.lines, n).map((s) => `${s.street}: ${s.said.map((x) => x.text + { read: "", worked: "~", assumed: "?" }[x.basis]).join(", ")}`), sayTurn(c, n)].join(" | ")),
-          seats: (r.layout?.seats ?? []).map((s) => ({ stack: s.stack.allIn ? "all-in" : amount(s.stack.amount), bet: s.bet ? amount(s.bet.amount) : "" })),
+          seats: (r.layout?.seats ?? []).map((s) => ({ stack: s.stack.unread ? "not read" : s.stack.allIn ? "all-in" : amount(s.stack.amount), bet: s.bet ? amount(s.bet.amount) : "" })),
           pots: r.pots.map((p) => `${amount(p.value)} (${{ total: "said to be the total", main: "before this street's bets", pot: "the picture doesn't say whether the bets are in it" }[p.kind]})`),
           ideal: ideal ? JSON.parse(JSON.stringify(linesFor(ideal))) : null,
         };
@@ -132,7 +132,7 @@ try {
       const q = got.seats[i];
       const bits = [
         `${s.pos ?? `seat ${i + 1}`}${s.hero ? " (you)" : ""}`.padEnd(11),
-        `${q.stack}${sure(s.stack.conf)}`.padEnd(14),
+        `${q.stack}${s.stack.unread ? "" : sure(s.stack.conf)}`.padEnd(14),
         s.bet ? `in front ${q.bet}${sure(s.bet.conf)}` : "",
         s.in === null ? "" : s.in ? "" : `out${sure(s.inConf)}`,
         s.label ? `says ${s.label.kind}${sure(s.label.conf)}` : "",

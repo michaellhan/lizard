@@ -41,7 +41,8 @@ export function parseAmount(text: string): Amount | null {
   const m = /^([$€£¥₹])?\s?([0-9OoSlI|][0-9OoSlI|.,' ]*?)\s?([kKmM])?\s?(bb|BB|Bb)?$/.exec(t);
   if (!m) return null;
   const currency = m[1];
-  let core = fixDigits(m[2]!.replace(/[' ]/g, ""));
+  // ("1 773,500": a comma the OCR dropped, beside one it kept)
+  let core = fixDigits(m[2]!.replace(/(\d) (?=\d{3}(,\d{3})+$)/, "$1,").replace(/[' ]/g, ""));
   if (!/\d/.test(core) || /[^\d.,]/.test(core)) return null;
   const dot = core.lastIndexOf("."), comma = core.lastIndexOf(",");
   if (dot >= 0 && comma >= 0) {
@@ -254,10 +255,15 @@ export function readAction(l: OcrLine): ActionRead | null {
   return null;
 }
 
+/** What a seat whose stack couldn't be read is taken to have left, bb. */
+export const UNREAD_STACK = 100;
+
 /** A seat's stack as a line shows it: an amount on its own (or after a name), or all-in (no chips left). */
 export interface StackRead {
   amount: Amount;
   allIn: boolean;
+  /** a seat was found and its stack couldn't be read: the amount is nothing */
+  unread?: true;
   conf: number;
   box: Box;
   from: string;

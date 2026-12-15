@@ -33,7 +33,7 @@ export interface Draft {
   unit: Unit;
   currency: string;
   /** each seat read, in the screenshot's unit */
-  seats: { pos: string | null; amount: number; allIn: boolean; hero: boolean; mark: Mark }[];
+  seats: { pos: string | null; amount: number; allIn: boolean; unread: boolean; hero: boolean; mark: Mark }[];
   /** the pot as read, in the screenshot's unit */
   pot: Field<string>;
   /** the stack Study plays, bb */
@@ -100,7 +100,7 @@ export function draftOf(r: Reading): Draft {
   const n = seats.length;
   const players: Field<number> = n >= 2 && n <= 9 ? { value: n, mark: markOf(Math.min(...seats.map((s) => s.stack.conf))) } : { value: 6, mark: "guess" };
   const heroSeat = seats.find((s) => s.hero);
-  const heroPos: Field<string> = heroSeat?.pos && r.dealer ? { value: heroSeat.pos, mark: markOf(Math.min(r.dealer.conf, r.hero?.conf ?? 0, heroSeat.stack.conf)) } : { value: players.value === 2 ? "SB" : "BTN", mark: "guess" };
+  const heroPos: Field<string> = heroSeat?.pos && r.dealer ? { value: heroSeat.pos, mark: markOf(Math.min(r.dealer.conf, r.hero?.conf ?? 0, heroSeat.stack.conf, seats.some((s) => s.stack.unread) ? 0 : 1)) } : { value: players.value === 2 ? "SB" : "BTN", mark: "guess" };
   const hero: Field<string> = r.hero ? { value: r.hero.cards.map((c) => c.code).join(""), mark: markOf(r.hero.conf) } : { value: "", mark: "guess" };
   const boardCards = r.groups.board;
   const board: Field<string> = boardCards.length ? { value: boardCards.map((c) => c.code).join(""), mark: r.groups.boardGap ? "check" : markOf(Math.min(...boardCards.map((c) => c.conf))) } : { value: "", mark: r.cards.length ? "read" : "guess" };
@@ -108,7 +108,7 @@ export function draftOf(r: Reading): Draft {
   const inBB = (v: number) => (r.unit === "bb" ? v : r.blinds ? v / r.blinds.value.bb : NaN);
   // the stack: yours against the deepest other seat, as they show (after the hand's bets: a guess at the start)
   const mine = heroSeat ? inBB(heroSeat.stack.amount.value) : NaN;
-  const others = seats.filter((s) => !s.hero).map((s) => inBB(s.stack.amount.value)).filter(Number.isFinite);
+  const others = seats.filter((s) => !s.hero && !s.stack.unread).map((s) => inBB(s.stack.amount.value)).filter(Number.isFinite);
   const eff = Number.isFinite(mine) && others.length ? Math.min(mine, Math.max(...others)) : NaN;
   const stack: Field<string> = eff >= LIMITS.stack[0] && eff <= LIMITS.stack[1] ? { value: String(r2(eff)), mark: "check" } : { value: "100", mark: "guess" };
   const pair = defaultPair(players.value, heroPos.value);
@@ -123,7 +123,7 @@ export function draftOf(r: Reading): Draft {
     bb,
     unit: r.unit,
     currency: r.currency,
-    seats: seats.map((s) => ({ pos: s.pos, amount: s.stack.amount.value, allIn: s.stack.allIn, hero: s.hero, mark: markOf(s.stack.conf) })),
+    seats: seats.map((s) => ({ pos: s.pos, amount: s.stack.amount.value, allIn: s.stack.allIn, unread: !!s.stack.unread, hero: s.hero, mark: markOf(s.stack.conf) })),
     pot: r.pot ? { value: String(r.pot.value.value), mark: markOf(r.pot.conf) } : { value: "", mark: "guess" },
     // (a line says what each seat started with: what it has left, and what it put in)
     stack: likeliest ? { value: String(effectiveOf(likeliest, heroPos.value)), mark: "check" } : stack,

@@ -56,7 +56,7 @@ export function marksOf(t, r, lines, ideal) {
   const telling = t.foldsShow && t.folded.length > 0;
   for (const [p, v] of Object.entries(t.stacks)) {
     const s = by[p];
-    add("stacks", eq(s?.stack.amount.value, v));
+    add("stacks", !s?.stack.unread && eq(s?.stack.amount.value, v));
     const bet = t.bets[p];
     add(bet ? "bets" : "no bet, none read", bet ? eq(s?.bet?.amount.value, bet) : s && !s.bet);
     if (telling) add("folded or in", s?.in === !t.folded.includes(p));

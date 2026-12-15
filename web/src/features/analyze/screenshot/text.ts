@@ -67,6 +67,18 @@ export function withSign(w: OcrWord, letters: readonly Mark[], sign: string): Oc
   return /^[sS§]/.test(w.text) ? { ...w, text, conf: Math.min(w.conf, 45) } : there === chars + 1 ? w : { ...w, conf: Math.min(w.conf, 45) };
 }
 
+/** The unit misread after a figure put right, at a table that shows big blinds: "66 EB", "66 8B". */
+export function withUnit(words: readonly OcrWord[]): OcrWord[] {
+  return words.map((w, i) => (i > 0 && /^\d[\d.,]*$/.test(words[i - 1]!.text) && /^[BE8R]{2}$/i.test(w.text) && !/^bb$/i.test(w.text) ? { ...w, text: "BB", conf: Math.min(w.conf, 75) } : w));
+}
+
+/** Whether a table shows big blinds: on at least three amounts, and on most. */
+function inBigBlinds(lines: readonly OcrLine[]): boolean {
+  const all = lines.flatMap((l) => (l.text.includes("/") ? [] : amountsIn(l))).filter((a) => a.amount.unit === "bb" || a.amount.value >= 10);
+  const bb = all.filter((a) => a.amount.unit === "bb").length;
+  return bb >= 3 && bb >= 0.6 * all.length;
+}
+
 /** The sign a table prints before its amounts, or null: on at least three, and on most. */
 function signOf(lines: readonly OcrLine[]): string | null {
   const all = lines.flatMap((l) => (l.text.includes("/") ? [] : amountsIn(l))).filter((a) => a.amount.unit === "money");
@@ -129,12 +141,13 @@ export async function readLines(k: Ink, ocr: Ocr, step: (done: number) => void =
   // (a few letters in a box too narrow for them are a stroke misread)
   for (const o of whole) if (!usedWhole.has(o) && o.conf >= 30) out.push(o);
   const sign = signOf(out);
+  const bigBlinds = !sign && inBigBlinds(out);
   return out
     .filter((o) => o.box.w >= 0.2 * o.box.h * o.text.length)
     .map((l) => {
       const letters = ink.get(l.box)?.letters;
-      if (!sign || !letters) return l;
-      const words = l.words.map((w) => withSign(w, letters, sign));
+      if (!(sign && letters) && !bigBlinds) return l;
+      const words = sign && letters ? l.words.map((w) => withSign(w, letters, sign)) : withUnit(l.words);
       return words.some((w, i) => w !== l.words[i]) ? { ...l, words, text: words.map((w) => w.text).join(" "), conf: Math.min(l.conf, ...words.map((w) => w.conf)) } : l;
     })
     .sort((a, b) => a.box.y - b.box.y || a.box.x - b.box.x);

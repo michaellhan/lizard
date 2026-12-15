@@ -7,7 +7,7 @@ import type { Box } from "./glyph";
 import { segment, type Img } from "./image";
 import { inkOf, showsAgain, type Ink, type Shape } from "./ink";
 import { centreOf, groupCards, seatLayout, type CardGroups, type SeatLayout, type SeatRead } from "./layout";
-import { readBlinds, readPots, readPot, unionBox, unitOf, type ActionRead, type OcrLine, type PotRead, type Read, type Stakes, type Unit } from "./numbers";
+import { readBlinds, readPots, readPot, unionBox, unitOf, UNREAD_STACK, type ActionRead, type OcrLine, type PotRead, type Read, type Stakes, type Unit } from "./numbers";
 import { middleOf, nearest, offLine, seating, type BetRead, type Seating } from "./seating";
 import { readLines, type Ocr } from "./text";
 
@@ -85,7 +85,7 @@ export function readTable(size: { width: number; height: number }, scan: CardSca
     least: blinds ? 0.45 * blinds.value.sb : 0,
   });
   const { seats } = sat;
-  const unit = unitOf([...seats.map((s) => s.stack).filter((s) => !s.allIn), ...seats.flatMap((s) => (s.bet ? [s.bet] : []))]);
+  const unit = unitOf([...seats.map((s) => s.stack).filter((s) => !s.allIn && !s.unread), ...seats.flatMap((s) => (s.bet ? [s.bet] : []))]);
   const currency = [blinds?.from, ...seats.map((s) => s.stack.amount.currency)].map((s) => /[$€£¥₹]/.exec(s ?? "")?.[0]).find(Boolean) ?? "";
   let layout: Reading["layout"] = null;
   if (seats.length >= 2) {
@@ -106,6 +106,8 @@ export function readTable(size: { width: number; height: number }, scan: CardSca
   }
   if (!layout) notes.push(seats.length ? "Only one seat's stack was read." : "No seat's stack was read.");
   else {
+    const blank = layout.seats.filter((s) => s.stack.unread);
+    if (blank.length) notes.push(`${blank.length === 1 ? "A seat was" : `${blank.length} seats were`} found with no stack that could be read${scan.dealer ? ` (${blank.map((s) => s.pos).join(", ")})` : ""}: taken as ${UNREAD_STACK}bb. Check the players and your seat.`);
     if (!scan.dealer) notes.push("The dealer button wasn't found, so the seats' positions weren't named.");
     if (!hero) notes.push(`Without your cards, your seat was taken as the ${lowestLoose ? "one by the card found lowest on the screen" : "lowest on the screen"}: check it.`);
     if (sat.loose.length) notes.push(`${sat.loose.length === 1 ? "An amount" : `${sat.loose.length} amounts`} on the table (${sat.loose.map((b) => b.from).join(", ")}) ${sat.loose.length === 1 ? "wasn't" : "weren't"} put with a seat: left out.`);

@@ -7,7 +7,7 @@
 import { orderPost, seatLabel, seatsOf } from "@/poker/seats";
 import { NEED, noLines, simulate, STREETS, type Lines, type Move, type Street } from "@/poker/table";
 import { positionsClockwise } from "./layout";
-import type { ActionKind } from "./numbers";
+import { UNREAD_STACK, type ActionKind } from "./numbers";
 import type { Reading } from "./read";
 
 /** read: printed on the picture; worked: follows from its chips; assumed: fits, and so does something else */
@@ -707,6 +707,7 @@ export function chipsOf(r: Reading, told: Told = {}): Chips | string {
   // (a plain pot beside a main one is the whole pot)
   if (pot.before !== undefined && pot.all === undefined && pot.either !== undefined && pot.either >= pot.before) pot.all = pot.either;
   const hero = pos[me] ?? null;
+  const doubt = seats.some((s) => s.stack.unread);
   const over = r.groups.hands.length > 1 && cards === 5 && !r.buttons && seats.every((s) => !s.bet);
   return {
     players: n,
@@ -720,10 +721,11 @@ export function chipsOf(r: Reading, told: Told = {}): Chips | string {
     seats: seats.map((s, i) => ({
       pos: pos[i]!,
       bet: s.bet ? inBB(s.bet.amount.value) : s.label?.amount && s.label.kind !== "straddle" ? inBB(s.label.amount.value) : 0,
-      behind: s.stack.allIn ? 0 : inBB(s.stack.amount.value),
+      behind: s.stack.allIn ? 0 : s.stack.unread ? UNREAD_STACK : inBB(s.stack.amount.value),
       in: s.hero && r.hero ? true : s.in,
       label: s.label?.kind ?? null,
-      sure: { bet: s.bet ? s.bet.conf >= 0.6 : !s.label?.amount, in: s.inConf >= 0.6, label: !!s.label && s.label.conf >= 0.6 },
+      // (a seat found without its stack: who is at which seat rests on it, so nothing is as sure as it was read)
+      sure: { bet: !doubt && (s.bet ? s.bet.conf >= 0.6 : !s.label?.amount), in: !doubt && s.inConf >= 0.6, label: !doubt && !!s.label && s.label.conf >= 0.6 },
     })),
     hero,
     turn: r.buttons ? { call: r.buttons.call ? inBB(r.buttons.call.value) : null, check: r.buttons.check } : null,
