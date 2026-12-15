@@ -27,11 +27,12 @@ over PARTS disjoint subsets of FLOPS flops each, so the steps average their nois
 many flops (its rounds take turns over FINE_PARTS disjoint subsets). Subsets are systematic samples
 (gto.flop_library.representative_flops). Every solve is written to RUN/r<round>/ as it finishes and a finished round to
 RUN/round<k>.npz, so a stopped run continues where it was (and a longer plan continues a finished one). At most --workers
-processes, each about 130 MB on the quick tree (bk64s32) and up to 900 MB on the finer one (dealt16).
+processes, each about 130 MB on the quick tree (bk64s32) and up to 900 MB on the finer one (dealt10).
 """
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import os
 import resource
@@ -55,6 +56,7 @@ TRACE = 1e-5                      # the least weight of a class in a flop solve,
 # iterations by pot, times --iters: the deeper the stacks against the pot, the slower a solve settles
 ITER_SCALE = {0: 1.5, 1: 1.0, 2: 0.8, 3: 0.6}
 FINE_PARTS, FINE_KEEP = 4, 3      # the finer tree's flops: disjoint subsets taken in turn, and how many of them are pooled
+FINE_MENU = "one-size"            # both trees' bet sizes there: the library's menu on the finer tree is over 1 GB
 
 
 # ------------------------------------------------------------------------------------------------------- flop values
@@ -193,7 +195,7 @@ class Run:
             self._feat = FS.Features(self.kw["features"])
         return self._feat
 
-    def solve_spots(self, tag: str, prof, pool, flops, iters, tree=None):
+    def solve_spots(self, tag: str, prof, pool, flops, iters, tree=None, menu=None):
         """Every pot of a strategy on every flop given: {key: [per flop results]} and the ranges solved at."""
         from gto import flop_library as fl
         tree = tree or self.kw["tree"]
@@ -206,7 +208,7 @@ class Run:
             rng[key] = np.stack([floor(reach[key][p]) for p in (0, 1)])
             for f in flops:
                 jobs.append(dict(key=key, flop=f, pot=pot, stack=stack, reach=rng[key], tree=tree, rake=self.spec.rake,
-                                 menu=self.spec.flop_menu,
+                                 menu=menu or self.spec.flop_menu,
                                  iters=max(20, int(round(iters * ITER_SCALE[raises[key]]))),
                                  out=os.path.join(d, f"{key}_{fl.cards_str(f)}.npz")))
         if self.solver is not None:
@@ -427,8 +429,10 @@ def iterate(run: Run, pool, start: str, step: float, log=print):
         here = None
         if fine:
             fs = sample_of(fine, FINE_PARTS, len(deltas)) if run.solver is None else run.feat.flops
-            here = tree_delta(fs, run.solve_spots(f"r{k}-quick", prof, pool, fs, iters)[0],
-                              run.solve_spots(f"r{k}-fine", prof, pool, fs, fine_iters, tree=run.kw["fine_tree"])[0], rng)
+            quick, _ = run.solve_spots(f"r{k}-quick", prof, pool, fs, fine_iters, menu=FINE_MENU)
+            with fresh_pool(run.kw["workers"]) if pool is not None else contextlib.nullcontext() as big:
+                finer, _ = run.solve_spots(f"r{k}-fine", prof, big, fs, fine_iters, run.kw["fine_tree"], FINE_MENU)
+            here = tree_delta(fs, quick, finer, rng)
             deltas.append(here)
         pooled = {key: tuple(np.concatenate([d[key][i] for d in deltas[-FINE_KEEP:]], 1) for i in (0, 1))
                   for key in (deltas[-1] if deltas else ())}
@@ -580,9 +584,14 @@ def halves(game: H.Game, rnd: dict, iters: int = 2000) -> dict:
     return out
 
 
-def make_pool(workers: int):
+def make_pool(workers: int, tasks: int = 12):
     import multiprocessing as mp
-    return mp.get_context("spawn").Pool(workers, maxtasksperchild=12)
+    return mp.get_context("spawn").Pool(workers, maxtasksperchild=tasks)
+
+
+def fresh_pool(workers: int):
+    """For solves near the memory a process may take: a process each."""
+    return make_pool(workers, 1)
 
 
 def _report(out: dict, path=None):
@@ -602,7 +611,7 @@ def main():
     r.add_argument("--features")
     r.add_argument("--plan", help="the rounds: see above")
     r.add_argument("--tree", help="the quick tree, on every flop (bk64s32)")
-    r.add_argument("--fine-tree", help="the finer one, on the plan's +flops (dealt16)")
+    r.add_argument("--fine-tree", help="the finer one, on the plan's +flops (dealt10)")
     r.add_argument("--start", default="lz4", help="lz4, equity, or a round's .npz")
     r.add_argument("--step", type=float, default=0.5)
     r.add_argument("--workers", type=int, default=3)
@@ -632,9 +641,10 @@ def main():
         _report(halves(game, load_round(a.dir, a.round)), a.out)
     if a.cmd == "run":
         new = not os.path.exists(os.path.join(a.dir, "run.json"))
-        d = dict(spec="lizard", features="features", tree="bk64s32", fine_tree="dealt16",
+        d = dict(spec="lizard", features="features", tree="bk64s32", fine_tree="dealt10",
                  plan="96x150+12x200,32/8x100*9,32/8x100+12x200,32/8x100*9,128x200+24x200")
         kw = {k: getattr(a, k) if getattr(a, k) is not None else (v if new else None) for k, v in d.items()}
+        kw["workers"] = a.workers
         run = Run(a.dir, **kw)
         with make_pool(a.workers) as pool:
             iterate(run, pool, a.start, a.step, log=lambda s: print(s, flush=True))
