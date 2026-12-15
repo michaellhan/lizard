@@ -15,9 +15,10 @@
 import type { DecisionRecord, HandRecord } from "@/data/db";
 import { PRACTICE_SITE } from "@/data/hands";
 import { pfPlayed, pfReadAt, type PfAsked, type PfSpot } from "@/features/practice/pfGrade";
-import { PF_ICM_WORDS, pfIcmStage } from "@/features/practice/pfIcmStored";
+import { PF_ICM_PRESETS, PF_ICM_WORDS, pfIcmStage } from "@/features/practice/pfIcmStored";
 import { pfBlocked, PF_SOLVE_FIRST } from "@/features/practice/practice";
 import { tournamentRequest } from "@/features/tournaments/tournament";
+import { icmDemandRefusal } from "@/features/tournaments/pfIcmOnDemand";
 import { depthsWords, nearestOf, PF_ANTE_TOL, PF_DEPTHS, PF_DEPTHS_WORDS, pfForcedOf, pfGradeDepths, pfGradeSizes, pfStoredAnte, type PfForced } from "@/solver/pfStored";
 import { gradeAnswer, type AnswerBasis, type Grade, type Verdict } from "@/grading/grade";
 import { basisOf } from "@/grading/basis";
@@ -231,6 +232,8 @@ export type Ask = (state: AdvisorState) => Promise<{ data: AdvisorResponse; prov
  * or cap (`adviceStateAt`), so it's asked as the game with none, and a decision says so (`PF_NO_RAKE`). */
 export function pfOut(hand: Pick<HandRecord, "tournament" | "setup"> & Partial<Pick<HandRecord, "site">>, r: Pick<ReplayedHand, "hand" | "setup">): string | null {
   const h = r.hand;
+  // (a Practice hand in chip EV (W18): as Practice grades it, a stored chip EV spot, or the cash grid at equal stacks)
+  if (hand.tournament !== undefined && hand.setup?.chipEv) return storedOnly(pfBlocked(h.players, Math.max(...Object.values(r.setup.stacks)), chipGame(hand, r)));
   if (hand.tournament !== undefined) {
     // (a Practice hand of a stored tournament spot, in prize equity: engine/pf_icm_stored.py, as Practice grades it)
     const t = hand.setup?.tournament;
@@ -250,6 +253,23 @@ export function pfOut(hand: Pick<HandRecord, "tournament" | "setup"> & Partial<P
   }
   if (Object.values(r.setup.stacks).some((v) => Math.abs(v - h.stack) > EPS)) return "The preflop solve is stored for equal stacks only.";
   return storedOnly(pfBlocked(h.players, h.stack, { ante: h.ante, straddle: !!h.straddle, sizes, rake, rakeCap }));
+}
+
+/** A chip EV Practice hand's game as Practice's pfBlocked takes it: its stacks, ante and own sizes. */
+const chipGame = (hand: Pick<HandRecord, "setup">, r: Pick<ReplayedHand, "hand" | "setup">) => ({
+  ante: r.hand.ante,
+  straddle: !!r.hand.straddle,
+  sizes: hand.setup?.sizes,
+  tournament: { model: "chips" as const, stacks: { ...r.setup.stacks } },
+});
+
+/** Whether a chip EV Practice hand's preflop solve is the tournament tree's, played for chips (asked with one prize,
+ * `payouts: [1]`), as Practice asks it (practice.ts `chipTree`): at a stored chip EV spot, or where the cash grid doesn't
+ * store its game (solved on demand). At equal stacks the grid stores, it's the cash game's. */
+export function chipTreeOf(hand: Pick<HandRecord, "tournament" | "setup">, r: Pick<ReplayedHand, "hand" | "setup">): boolean {
+  if (hand.tournament === undefined || !hand.setup?.chipEv) return false;
+  const stack = Math.max(...Object.values(r.setup.stacks));
+  return !!pfIcmStage(r.hand.players, stack, r.hand.ante, chipGame(hand, r).tournament, PF_ICM_PRESETS) || pfBlocked(r.hand.players, stack, chipGame(hand, r)) !== null;
 }
 
 /** Practice's words for why a game isn't stored, without what Practice does about it (PF_SOLVE_FIRST): Analyze says its own. */
@@ -272,13 +292,18 @@ export const PF_NO_RAKE = "this history doesn't say its rake or cap, so it's rea
 /** ...and graded by a game solved in this browser (grading/pfDemand.ts). */
 export const PF_NO_RAKE_SOLVED = "this history doesn't say its rake or cap, so it's read against the game with no rake";
 
-/** Whether a hand's preflop can be solved on demand (grading/pfDemand.ts) where no stored game answers it: a cash game of
- * no-limit hold'em at 2 to 9 players. Not a tournament's (prize equity: its stored presets alone), nor a Practice hand
- * played with its own postflop sizes, which the solve doesn't price its flops by. */
-export function pfSolvable(hand: Pick<HandRecord, "tournament" | "setup">, r: Pick<ReplayedHand, "hand" | "setup">): boolean {
-  if (hand.tournament !== undefined || r.setup.limit === "pot" || r.hand.hole.length !== 2) return false;
+/** Whether a hand's preflop can be solved on demand (grading/pfDemand.ts) where no stored game answers it: a game of
+ * no-limit hold'em at 2 to 9 players. A tournament's only where it's a Practice hand that kept its prizes or that it was
+ * chip EV, solved at its own stacks as Practice solves it (engine/pf_icm_study.py, W18: in prize equity, or for chips on
+ * the tournament tree, `chipTreeOf`) where the solve takes them (tournaments/pfIcmOnDemand.ts); a site's tournament hand
+ * keeps no prizes. Not a Practice hand played with its own postflop sizes, which the solve doesn't price its flops by. */
+export function pfSolvable(hand: Pick<HandRecord, "tournament" | "setup"> & Partial<Pick<HandRecord, "site">>, r: Pick<ReplayedHand, "hand" | "setup">): boolean {
+  if (r.setup.limit === "pot" || r.hand.hole.length !== 2) return false;
   if (r.hand.players < 2 || r.hand.players > 9) return false;
-  return !(hand.setup?.sizes && Object.keys(hand.setup.sizes).length);
+  if (hand.setup?.sizes && Object.keys(hand.setup.sizes).length) return false;
+  if (hand.tournament === undefined) return true;
+  if (hand.site !== PRACTICE_SITE || !(hand.setup?.tournament?.payouts || hand.setup?.chipEv)) return false;
+  return icmDemandRefusal(r.hand.players, Object.values(r.setup.stacks), r.hand.ante, !!r.hand.straddle) === null;
 }
 
 /** The depths a site's hand's game is solved at, where no stored game is near: steps of about a tenth, so a session's
@@ -499,7 +524,8 @@ export async function gradeDecision(
     } else {
       const equal: AdvisorState = { ...state, stack: at?.depth ?? state.stack, ...(game?.ante ? { ante: game.ante } : {}) };
       delete equal.stacks;
-      const asked = await askPf(at && (!at.exact || anteOff) ? equal : state, ask);
+      // (a chip EV Practice hand on the tournament tree: asked with one prize, as Practice asks it)
+      const asked = await askPf(at && (!at.exact || anteOff) ? equal : chipTreeOf(hand, r) ? { ...state, payouts: [1] } : state, ask);
       const by = practice ? pfReadAt(spot, ans.data, asked) : pfPlayed(spot, m, asked, ans.data);
       if ("why" in by) pf = { pfWhy: by.why };
       else {
@@ -515,7 +541,7 @@ export async function gradeDecision(
     // (a Practice hand as Practice asks it, its own game; a site's at the nearest solve depth where every seat still in
     // is near it, as the stored games are met, else at its own stacks)
     const at = practice ? null : pfDepthAt(r.setup.stacks, [...spot.sim.active], r.hand.hero, PF_SOLVE_DEPTHS);
-    const req: AdvisorState = { ...state };
+    const req: AdvisorState = { ...state, ...(chipTreeOf(hand, r) ? { payouts: [1] } : {}) };
     if (at && !("why" in at)) {
       req.stack = at.depth;
       delete req.stacks;

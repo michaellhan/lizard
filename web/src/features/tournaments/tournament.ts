@@ -82,9 +82,14 @@ export interface StagePreset {
   field?: { players: number; avg: number };
   /** each seat's ante, bb: 0 for none (unset: a 1bb big-blind ante, `stageAnte`) */
   ante?: number;
-  /** KO or PKO bounties, every head the same (each seat's, and the other tables' average), in the prizes' units */
-  bounty?: { format: "ko" | "pko"; each: number };
+  /** KO or PKO bounties, every head the same (each seat's, and the other tables' average), in the prizes' units; or each
+   * seat's own (`heads`, seat order; the other tables' average still `each`); or mystery, envelopes of `each` on average,
+   * one a knockout still to come */
+  bounty?: { format: BountyFormat; each: number; heads?: number[]; pattern?: HeadPattern };
 }
+
+/** How a spot's PKO heads differ (engine/pf_icm_stored.py heads_of). */
+export type HeadPattern = "stack" | "short" | "button";
 
 const FINAL_TABLE = PAYOUT_PRESETS[2]!.payouts;
 
@@ -206,14 +211,34 @@ export const FT_PLAYERS = [3, 4, 5, 6, 7, 8, 9] as const;
 export const FT_DEPTHS = [10, 15, 20, 30, 40] as const;
 export const FT_SHAPES = ["equal", "leader", "short"] as const;
 export const FT_MORE_SHAPES = ["leader_bb", "short_btn"] as const;
-export type FtShape = (typeof FT_SHAPES)[number] | (typeof FT_MORE_SHAPES)[number];
-export const FT_SHAPE_WORDS: Record<FtShape, string> = {
+type BaseShape = (typeof FT_SHAPES)[number] | (typeof FT_MORE_SHAPES)[number];
+/** A shape of stacks: the original five, the chip leader or a short stack at a seat (leader@UTG), or a ladder. */
+export type FtShape = BaseShape | `leader@${string}` | `short@${string}` | "ladder_down" | "ladder_up";
+export const FT_SHAPE_WORDS: Record<BaseShape, string> = {
   equal: "equal stacks",
   leader: "chip leader on the button",
   short: "short stack in the big blind",
   leader_bb: "chip leader in the big blind",
   short_btn: "short stack on the button",
 };
+export function ftShapeWords(shape: FtShape): string {
+  if (shape in FT_SHAPE_WORDS) return FT_SHAPE_WORDS[shape as BaseShape];
+  if (shape === "ladder_down") return "stacks falling from the first seat to the big blind";
+  if (shape === "ladder_up") return "stacks rising from the first seat to the big blind";
+  const [kind, seat] = shape.split("@");
+  return `${kind === "leader" ? "chip leader" : "short stack"} at ${seat}`;
+}
+
+/** The wide set's shapes at a table (engine/pf_icm_stored.py ft_shapes): equal stacks, the chip leader in each seat, a short
+ * stack in each seat, and the two ladders; heads-up, equal or the short stack in either seat. The original five keep
+ * their names (leader: the button; leader_bb; short: the big blind; short_btn). */
+export function ftShapes(players: number): FtShape[] {
+  if (players === 2) return ["equal", "short", "short_btn"];
+  const seats = seatsOf(players);
+  const lead = seats.map((p): FtShape => (p === "BTN" ? "leader" : p === "BB" ? "leader_bb" : `leader@${p}`));
+  const short = seats.map((p): FtShape => (p === "BTN" ? "short_btn" : p === "BB" ? "short" : `short@${p}`));
+  return ["equal", ...lead, ...short, "ladder_down", "ladder_up"];
+}
 
 /** The final-table set's payout structures: Lizard's own 9-paid final table, and the first nine places of three of WSOP
  * Online's posted MTT tables (roomPayouts.ts has the tables, the page and the date read), as engine/pf_icm_stored.py
@@ -232,23 +257,32 @@ export const FT_PAY_SOURCE = "https://wsoponline.com/nj/how-to-play-poker/mtt-to
 const tenth = (x: number) => Math.floor(x * 10 + 1e-9) / 10;
 
 /** Each seat's chips in seat order: equal, or one seat with twice the average (leader: the button; leader_bb: the big
- * blind) or 0.4 of it (short: the big blind; short_btn: the button), the rest sharing what's left. */
+ * blind; leader@SEAT) or 0.4 of it (short: the big blind; short_btn: the button; short@SEAT), the rest sharing what's left;
+ * or a ladder from 1.6 times the average to 0.4 (ladder_down: the first seat the most), each down to the tenth. Heads-up
+ * the small blind is the button. */
 export function finalTableStacks(players: number, avg: number, shape: FtShape): number[] {
   if (shape === "equal") return Array<number>(players).fill(avg);
+  if (shape === "ladder_down" || shape === "ladder_up") {
+    const hi = 1.6 * avg;
+    const lo = 0.4 * avg;
+    const xs = Array.from({ length: players }, (_, i) => tenth(hi + ((lo - hi) * i) / (players - 1)));
+    return shape === "ladder_down" ? xs : xs.reverse();
+  }
   const special = shape.startsWith("leader") ? 2 * avg : tenth(0.4 * avg);
   const rest = tenth((players * avg - special) / (players - 1));
-  const at = shape === "leader" || shape === "short_btn" ? players - 3 : players - 1;
+  const seat = shape.includes("@") ? shape.split("@")[1]! : shape === "leader" || shape === "short_btn" ? "BTN" : "BB";
+  const at = seatsOf(players).indexOf(players === 2 && seat === "BTN" ? "SB" : seat);
   return Array.from({ length: players }, (_, i) => (i === at ? special : rest));
 }
 
 export const finalTableName = (players: number, avg: number, shape: FtShape, pay: FtPay = "") =>
-  `Final table, ${players} left, ${avg}bb average, ${FT_SHAPE_WORDS[shape]}${pay ? `, ${pay} payouts` : ""}`;
+  `Final table, ${players} left, ${avg}bb average, ${ftShapeWords(shape)}${pay ? `, ${pay} payouts` : ""}`;
 
 /** One spot of the final-table set, as a preset (it sets up as a stage does). */
 export function finalTableSpot(players: number, avg: number, shape: FtShape, pay: FtPay = ""): StagePreset {
   return {
     name: finalTableName(players, avg, shape, pay),
-    about: `${players} left of a 9-paid final table, ${avg}bb on average, ${FT_SHAPE_WORDS[shape]}${pay ? `, ${FT_PAYS[pay].about}` : ""}`,
+    about: `${players} left of a 9-paid final table, ${avg}bb on average, ${ftShapeWords(shape)}${pay ? `, ${FT_PAYS[pay].about}` : ""}`,
     players,
     stacks: finalTableStacks(players, avg, shape),
     payouts: FT_PAYS[pay].payouts.slice(0, players),
@@ -257,14 +291,26 @@ export function finalTableSpot(players: number, avg: number, shape: FtShape, pay
 
 const grid = <T>(f: (n: number, d: number) => T[]): T[] => FT_PLAYERS.flatMap((n) => FT_DEPTHS.flatMap((d) => f(n, d)));
 
-export const FINAL_TABLE_SET: readonly StagePreset[] = [
+/** The original 490 (2026-11-17). */
+export const FINAL_TABLE_ORIGINAL: readonly StagePreset[] = [
   ...grid((n, d) => FT_SHAPES.map((sh) => finalTableSpot(n, d, sh))),
   ...FT_PAY_KEYS.slice(1).flatMap((pk) => grid((n, d) => FT_SHAPES.map((sh) => finalTableSpot(n, d, sh, pk)))),
   ...grid((n, d) => FT_MORE_SHAPES.map((sh) => finalTableSpot(n, d, sh))),
 ];
 
+/** The wide set (2026-12-14, engine/pf_icm_stored.py FT_WIDE_SET): every payout structure, 2 to 9 left, averages of
+ * FT_WIDE_DEPTHS bb, every shape ftShapes has, less the original's spots. Lizard's own grid, not any site's. */
+export const FT_WIDE_PLAYERS = [2, 3, 4, 5, 6, 7, 8, 9] as const;
+export const FT_WIDE_DEPTHS = [10, 15, 20, 25, 30, 40, 50] as const;
+const ORIGINAL_NAMES = new Set(FINAL_TABLE_ORIGINAL.map((p) => p.name));
+export const FT_WIDE_SET: readonly StagePreset[] = FT_PAY_KEYS.flatMap((pk) =>
+  FT_WIDE_PLAYERS.flatMap((n) => FT_WIDE_DEPTHS.flatMap((d) => ftShapes(n).filter((sh) => !ORIGINAL_NAMES.has(finalTableName(n, d, sh, pk))).map((sh) => finalTableSpot(n, d, sh, pk)))),
+);
+
+export const FINAL_TABLE_SET: readonly StagePreset[] = [...FINAL_TABLE_ORIGINAL, ...FT_WIDE_SET];
+
 /** The set's coverage, in words, for the page. */
-export const FT_COVERAGE = `${FINAL_TABLE_SET.length} spots: ${FT_PLAYERS[0]} to ${FT_PLAYERS.at(-1)} players left of a 9-paid final table, averages of ${FT_DEPTHS.join(", ")}bb, each with ${FT_SHAPES.map((s) => FT_SHAPE_WORDS[s]).join(", ")} on four payout structures (Lizard's ${FINAL_TABLE.join("/")}, and the first nine places of WSOP Online's flat, standard and top-heavy MTT tables), and with ${FT_MORE_SHAPES.map((s) => FT_SHAPE_WORDS[s]).join(" or ")} on Lizard's; a 1bb big-blind ante, no other tables`;
+export const FT_COVERAGE = `${FINAL_TABLE_SET.length} spots: ${FT_WIDE_PLAYERS[0]} to ${FT_WIDE_PLAYERS.at(-1)} players left of a 9-paid final table, averages of ${FT_WIDE_DEPTHS.join(", ")}bb, on four payout structures (Lizard's ${FINAL_TABLE.join("/")}, and the first nine places of WSOP Online's flat, standard and top-heavy MTT tables), each with equal stacks, the chip leader (twice the average) or a short stack (0.4 of it) in each seat in turn, or the stacks in a ladder from 1.6 times the average to 0.4 either way (heads-up: equal, or the short stack in either seat); a 1bb big-blind ante, no other tables`;
 
 /** The bounty set: KO and PKO bounties stored on stage presets and on final-table spots, every head the same bounty (each
  * seat's and the other tables' average), in the prizes' units (% of the prize pool), as engine/pf_icm_stored.py
@@ -283,17 +329,78 @@ const withBounty = (st: StagePreset, format: "ko" | "pko", each: number): StageP
   about: `${st.about}; ${BOUNTY_NAME[format]} bounties of ${each} a head (in the prizes' units), the other tables' the same`,
   bounty: { format, each },
 });
-export const BOUNTY_SET: readonly StagePreset[] = [
+/** The original 36 (2026-11-17). */
+export const BOUNTY_ORIGINAL: readonly StagePreset[] = [
   ...BOUNTY_STAGES.flatMap(([nm, levels]) => levels.map(([f, e]) => withBounty(STAGE_PRESETS.find((s) => s.name === nm)!, f, e))),
   ...BOUNTY_FT.players.flatMap((n) => BOUNTY_FT.depths.flatMap((d) => FT_SHAPES.flatMap((sh) => BOUNTY_FT.levels.map(([f, e]) => withBounty(finalTableSpot(n, d, sh), f, e))))),
 ];
+/** PKO on the rest of the final-table grid (2026-12-14): 3 to 9 left, every original depth and shape, 2.5 or 5 a head. */
+export const BOUNTY_FT_WIDE = { players: FT_PLAYERS, depths: FT_DEPTHS, levels: BOUNTY_FT.levels } as const;
+const BOUNTY_NAMES = new Set(BOUNTY_ORIGINAL.map((p) => p.name));
+export const BOUNTY_WIDE: readonly StagePreset[] = BOUNTY_FT_WIDE.players.flatMap((n) =>
+  BOUNTY_FT_WIDE.depths.flatMap((d) => FT_SHAPES.flatMap((sh) => BOUNTY_FT_WIDE.levels.map(([f, e]) => withBounty(finalTableSpot(n, d, sh), f, e)).filter((p) => !BOUNTY_NAMES.has(p.name)))),
+);
+
+/** To 0.01, half up (as engine/pf_icm_stored.py _cent). */
+const cent = (x: number) => Math.round(x * 100) / 100;
+/** Unequal PKO heads, as a PKO is mid-tournament (engine/pf_icm_stored.py heads_of): "stack", each head b x (1 + chips /
+ * the table's average) / 2 (heads grown with the chips won, b on average); "short", the short stack's head 3b, the rest
+ * b; "button", the button's 3b. */
+export function headsOf(stacks: readonly number[], each: number, pattern: HeadPattern, players: number): number[] {
+  const avg = stacks.reduce((a, b) => a + b, 0) / stacks.length;
+  if (pattern === "stack") return stacks.map((x) => cent((each * (1 + x / avg)) / 2));
+  const at = pattern === "short" ? stacks.indexOf(Math.min(...stacks)) : seatsOf(players).indexOf(players === 2 ? "SB" : "BTN");
+  return stacks.map((_, i) => (i === at ? cent(3 * each) : each));
+}
+export const HEAD_WORDS: Record<HeadPattern, string> = {
+  stack: "heads by stack",
+  short: "the short stack's head three times the rest",
+  button: "the button's head three times the rest",
+};
+const withHeads = (st: StagePreset, each: number, pattern: HeadPattern): StagePreset => {
+  const heads = headsOf(st.stacks, each, pattern, st.players);
+  return {
+    ...st,
+    name: `${st.name}, PKO ${each} a head, ${HEAD_WORDS[pattern]}`,
+    about: `${st.about}; PKO bounties, ${HEAD_WORDS[pattern]} (${seatsOf(st.players).map((p, i) => `${p} ${heads[i]}`).join(", ")}, in the prizes' units${st.field ? `; the other tables' ${each}` : ""})`,
+    bounty: { format: "pko", each, heads, pattern },
+  };
+};
+export const BOUNTY_HEADS_FT = { players: [6, 9], depths: [15, 30], each: 2.5, patterns: [["leader", "stack"], ["short", "stack"], ["short", "short"], ["equal", "button"]] } as const;
+const BOUNTY_HEADS_STAGES = [["Bubble", 0.4], ["Final-table bubble", 2.5], ["Final table", 2.5]] as const;
+export const BOUNTY_HEADS: readonly StagePreset[] = [
+  ...BOUNTY_HEADS_STAGES.map(([nm, e]) => withHeads(STAGE_PRESETS.find((s) => s.name === nm)!, e, "stack")),
+  ...BOUNTY_HEADS_FT.players.flatMap((n) => BOUNTY_HEADS_FT.depths.flatMap((d) => BOUNTY_HEADS_FT.patterns.map(([sh, pt]) => withHeads(finalTableSpot(n, d, sh), BOUNTY_HEADS_FT.each, pt)))),
+];
+
+/** Mystery bounties (2026-12-14): envelopes of `each` on average, one a knockout still to come (players left - 1), as
+ * Practice sends a session whose envelopes are all that average. */
+const withMystery = (st: StagePreset, each: number): StagePreset => {
+  const left = st.players + (st.field?.players ?? 0) - 1;
+  return {
+    ...st,
+    name: `${st.name}, mystery ${each} an envelope`,
+    about: `${st.about}; mystery bounties, ${left} envelopes left of ${each} on average (in the prizes' units), one a knockout`,
+    bounty: { format: "mystery", each },
+  };
+};
+export const MYSTERY_FT = { players: [6, 9], depths: [15, 30], levels: [2.5, 5] } as const;
+const MYSTERY_STAGES = [["Final-table bubble", 2.5], ["Final table", 2.5]] as const;
+export const MYSTERY_SET: readonly StagePreset[] = [
+  ...MYSTERY_STAGES.map(([nm, e]) => withMystery(STAGE_PRESETS.find((s) => s.name === nm)!, e)),
+  ...MYSTERY_FT.players.flatMap((n) => MYSTERY_FT.depths.flatMap((d) => FT_SHAPES.flatMap((sh) => MYSTERY_FT.levels.map((e) => withMystery(finalTableSpot(n, d, sh), e))))),
+];
+/** A mystery spot's envelopes, as Practice deals them: one a knockout still to come, each the average. */
+export const mysteryEnvelopes = (st: StagePreset): number[] => Array<number>(st.players + (st.field?.players ?? 0) - 1).fill(st.bounty?.each ?? 0);
+
+export const BOUNTY_SET: readonly StagePreset[] = [...BOUNTY_ORIGINAL, ...BOUNTY_WIDE, ...BOUNTY_HEADS, ...MYSTERY_SET];
 
 /** The satellite set: the last players of a satellite at one table, N seats (equal prizes) for N+1 or N+2 players left, at
  * an average of SAT_DEPTHS bb, in the final-table set's three shapes, a 1bb big-blind ante (engine/pf_icm_stored.py
  * SATELLITE_SET). */
 export const SAT_PLAYERS = [3, 4, 5, 6, 7, 8, 9] as const;
 export const SAT_DEPTHS = [10, 15, 25] as const;
-export const satelliteName = (players: number, seats: number, avg: number, shape: FtShape) => `Satellite, ${seats} seats for ${players} left, ${avg}bb average, ${FT_SHAPE_WORDS[shape]}`;
+export const satelliteName = (players: number, seats: number, avg: number, shape: FtShape) => `Satellite, ${seats} seats for ${players} left, ${avg}bb average, ${ftShapeWords(shape)}`;
 export const SATELLITE_SET: readonly StagePreset[] = SAT_PLAYERS.flatMap((n) =>
   [n - 1, n - 2]
     .filter((k) => k >= 2)
@@ -335,10 +442,16 @@ export const STORED_STAGES = [
 ] as const;
 export const storedStage = (name: string): StagePreset => [...STAGE_PRESETS, ...FORMAT_PRESETS].find((p) => p.name === name)!;
 
-export const CHIP_SET: readonly StagePreset[] = [
+export const CHIP_ORIGINAL: readonly StagePreset[] = [
   ...STORED_STAGES.filter((n) => n !== "Double or nothing").map((n) => chipSpot(storedStage(n))),
   ...grid((n, d) => FT_SHAPES.map((sh) => chipSpot(finalTableSpot(n, d, sh)))),
 ];
+/** (2026-12-14) the wide set's depths and heads-up, with the original three shapes (heads-up its own three). */
+const CHIP_NAMES = new Set(CHIP_ORIGINAL.map((p) => p.name));
+export const CHIP_WIDE: readonly StagePreset[] = FT_WIDE_PLAYERS.flatMap((n) =>
+  FT_WIDE_DEPTHS.flatMap((d) => (n === 2 ? ftShapes(2) : [...FT_SHAPES]).map((sh) => chipSpot(finalTableSpot(n, d, sh))).filter((p) => !CHIP_NAMES.has(p.name))),
+);
+export const CHIP_SET: readonly StagePreset[] = [...CHIP_ORIGINAL, ...CHIP_WIDE];
 
 /** Money as people write it, made plain: no currency sign or percent sign, no thousands commas ("$1,000" -> "1000"). */
 const plainMoney = (t: string) => t.replace(/[$€£¥%]/g, "").replace(/(\d),(?=\d{3}(?!\d))/g, "$1");

@@ -10,7 +10,7 @@ What it checks:
 - it converges: exploitability, in mbb/hand of prize equity a seat, falls with iterations to well under a live solve's
   target on a short-stacked 3-handed bubble;
 - the direction of ICM: on a bubble jams and calls tighten against chips, a satellite tightens them more, and a KO
-  bounty widens a covering big blind's calls;
+  bounty widens a covering big blind's calls, as mystery bounties do, more with bigger envelopes;
 - Study's tournament preflop (Advisor.advise with study and preflop_solve): offered unsolved with the model named, run,
   then answered as a node with pf_icm, the tournament block and its notes; a table too big says why.
 
@@ -315,6 +315,17 @@ class Direction(unittest.TestCase):
         ko = pushfold(pos, stacks, pay, bounties=icm.Bounties("ko", {p: 20.0 for p in pos}))
         calls = [share(freq(g, s, ["fold", "all-in"], "call")) for g, s in (plain, ko)]
         self.assertGreater(calls[1], calls[0] + 0.02, calls)
+
+    def test_mystery_bounties_widen_a_covering_call_and_bigger_envelopes_more(self):
+        # (W18: mystery spots are stored, so their own direction: each bust draws an envelope, valued at the average
+        # left, two left for the two busts still to come)
+        pos, stacks, pay = ["BTN", "SB", "BB"], [20, 8, 20], [60, 40]
+        plain = pushfold(pos, stacks, pay)
+        small = pushfold(pos, stacks, pay, bounties=icm.Bounties("mystery", pool=20.0, left=2))
+        big = pushfold(pos, stacks, pay, bounties=icm.Bounties("mystery", pool=40.0, left=2))
+        calls = [share(freq(g, s, ["fold", "all-in"], "call")) for g, s in (plain, small, big)]
+        self.assertGreater(calls[1], calls[0] + 0.01, calls)
+        self.assertGreater(calls[2], calls[1] + 0.01, calls)
 
 
 def ask(st, pfs=True):

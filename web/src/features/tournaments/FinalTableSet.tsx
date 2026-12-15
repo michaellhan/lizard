@@ -11,20 +11,24 @@ import {
 } from "@/features/study/studyState";
 import { seatsOf } from "@/poker/seats";
 import {
-  BOUNTY_FT,
+  BOUNTY_FT_WIDE,
+  BOUNTY_HEADS_FT,
   BOUNTY_SET,
   CHIP_SET,
   chipName,
   FINAL_TABLE_SET,
   FT_COVERAGE,
-  FT_DEPTHS,
-  FT_MORE_SHAPES,
   FT_PAY_KEYS,
   FT_PAYS,
-  FT_PLAYERS,
   FT_SHAPES,
-  FT_SHAPE_WORDS,
+  FT_WIDE_DEPTHS,
+  FT_WIDE_PLAYERS,
   finalTableName,
+  ftShapes,
+  ftShapeWords,
+  HEAD_WORDS,
+  MYSTERY_FT,
+  MYSTERY_SET,
   presetAnte,
   SAT_DEPTHS,
   SAT_PLAYERS,
@@ -32,7 +36,9 @@ import {
   satelliteName,
   type FtPay,
   type FtShape,
+  type HeadPattern,
   type StagePreset,
+  type TournamentBounty,
 } from "./tournament";
 
 /** A stored spot opened in Study on its preflop solve: the table's stack the biggest, the seats with fewer chips their own,
@@ -53,23 +59,35 @@ export function storedSpotHand(st: StagePreset): StudyHand {
       tournament: {
         payouts: st.payouts,
         ...(st.field ? { field: st.field } : {}),
-        ...(st.bounty
-          ? {
-              bounty: {
-                format: st.bounty.format,
-                each: st.bounty.each,
-                field: st.bounty.each,
-              },
-            }
-          : {}),
+        ...(st.bounty ? { bounty: storedSpotBounty(st) } : {}),
       },
     },
     pf: "solver",
   };
 }
 
+/** A stored spot's bounties as the engine is asked them (engine/pf_icm_stored.py request): every head the same, or each
+ * seat's own (`heads`), the other tables' average `each`; mystery, the money in the envelopes left and how many (one a
+ * knockout still to come). */
+export function storedSpotBounty(st: StagePreset): TournamentBounty {
+  const b = st.bounty!;
+  if (b.format === "mystery") {
+    const left = st.players + (st.field?.players ?? 0) - 1;
+    return { format: b.format, pool: Math.round(b.each * left * 100) / 100, left };
+  }
+  if (b.heads)
+    return {
+      format: b.format,
+      seats: Object.fromEntries(seatsOf(st.players).map((p, i) => [p, b.heads![i]!])),
+      field: b.each,
+    };
+  return { format: b.format, each: b.each, field: b.each };
+}
+
 export const storedSpotLink = (st: StagePreset) =>
   `/study?${toSearch(storedSpotHand(st))}`;
+
+const STORED = new Set(PF_ICM_STORED);
 
 const SEL = "rounded-md border border-border bg-surface-2 px-2 py-1 text-sm min-w-0 max-w-full";
 const BTN =
@@ -77,17 +95,58 @@ const BTN =
 const OPEN =
   "rounded border border-accent bg-accent/15 px-2 py-0.5 text-xs hover:bg-accent/25 disabled:opacity-40";
 
-const GAMES = ["prizes", "pko2.5", "pko5", "chips"] as const;
+const PATTERNS = ["stack", "short", "button"] as const satisfies readonly HeadPattern[];
+const GAMES = [
+  "prizes",
+  "pko2.5",
+  "pko5",
+  ...PATTERNS.map((p) => `heads-${p}` as const),
+  "mystery2.5",
+  "mystery5",
+  "chips",
+] as const;
 type Game = (typeof GAMES)[number];
 const GAME_WORDS: Record<Game, string> = {
   prizes: "prize equity",
   "pko2.5": "PKO, 2.5 a head",
   pko5: "PKO, 5 a head",
+  "heads-stack": `PKO, 2.5 a head on average, ${HEAD_WORDS.stack}`,
+  "heads-short": `PKO, ${HEAD_WORDS.short}`,
+  "heads-button": `PKO, ${HEAD_WORDS.button}`,
+  "mystery2.5": "mystery, 2.5 an envelope",
+  mystery5: "mystery, 5 an envelope",
   chips: "chip EV",
+};
+const words = (xs: readonly (string | number)[], unit = "") =>
+  xs.length < 2
+    ? `${xs.join("")}${unit}`
+    : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}${unit}`;
+const SHAPE_LIST = words(FT_SHAPES.map(ftShapeWords));
+/** Where each game is stored, in words (what the set holds when a choice isn't in it). */
+const GAME_COVERAGE: Record<Game, string> = {
+  prizes: "on every choice here",
+  "pko2.5": `on Lizard's structure, ${BOUNTY_FT_WIDE.players[0]} to ${BOUNTY_FT_WIDE.players.at(-1)} left, ${words(BOUNTY_FT_WIDE.depths, "bb")} average, with ${SHAPE_LIST}`,
+  pko5: `on Lizard's structure, ${BOUNTY_FT_WIDE.players[0]} to ${BOUNTY_FT_WIDE.players.at(-1)} left, ${words(BOUNTY_FT_WIDE.depths, "bb")} average, with ${SHAPE_LIST}`,
+  "heads-stack": `on Lizard's structure at ${words(BOUNTY_HEADS_FT.players)} left, ${words(BOUNTY_HEADS_FT.depths, "bb")} average, with the chip leader on the button or the short stack in the big blind`,
+  "heads-short": `on Lizard's structure at ${words(BOUNTY_HEADS_FT.players)} left, ${words(BOUNTY_HEADS_FT.depths, "bb")} average, with the short stack in the big blind`,
+  "heads-button": `on Lizard's structure at ${words(BOUNTY_HEADS_FT.players)} left, ${words(BOUNTY_HEADS_FT.depths, "bb")} average, with equal stacks`,
+  "mystery2.5": `on Lizard's structure at ${words(MYSTERY_FT.players)} left, ${words(MYSTERY_FT.depths, "bb")} average, with ${SHAPE_LIST}`,
+  mystery5: `on Lizard's structure at ${words(MYSTERY_FT.players)} left, ${words(MYSTERY_FT.depths, "bb")} average, with ${SHAPE_LIST}`,
+  chips: `with no payouts (pick Lizard's structure), ${words(FT_SHAPES.map(ftShapeWords))} (heads-up: either seat short)`,
 };
 
 const ALL = [...FINAL_TABLE_SET, ...BOUNTY_SET, ...SATELLITE_SET, ...CHIP_SET];
-const byName = (name: string) => ALL.find((p) => p.name === name) ?? null;
+const BY_NAME = new Map(ALL.map((p) => [p.name, p]));
+const byName = (name: string) => BY_NAME.get(name) ?? null;
+
+/** A game's spot name on a final-table spot's. */
+function gameName(base: string, game: Game): string {
+  if (game === "prizes") return base;
+  if (game === "chips") return chipName(base);
+  if (game === "pko2.5" || game === "pko5") return `${base}, PKO ${game === "pko5" ? 5 : 2.5} a head`;
+  if (game === "mystery2.5" || game === "mystery5") return `${base}, mystery ${game === "mystery5" ? 5 : 2.5} an envelope`;
+  return `${base}, PKO ${BOUNTY_HEADS_FT.each} a head, ${HEAD_WORDS[game.slice(6) as HeadPattern]}`;
+}
 
 /** The final-table spot for these choices, or why the set has none. */
 export function finalTableChoice(
@@ -97,34 +156,9 @@ export function finalTableChoice(
   pay: FtPay,
   game: Game,
 ): { spot: StagePreset | null; why?: string } {
-  const base = finalTableName(players, avg, shape, pay);
-  const name =
-    game === "prizes"
-      ? base
-      : game === "chips"
-        ? chipName(base)
-        : `${base}, PKO ${game === "pko5" ? 5 : 2.5} a head`;
-  const spot = byName(name);
+  const spot = byName(gameName(finalTableName(players, avg, shape, pay), game));
   if (spot) return { spot };
-  if (pay && (FT_MORE_SHAPES as readonly string[]).includes(shape))
-    return {
-      spot: null,
-      why: `${FT_SHAPE_WORDS[shape]} is stored on Lizard's own structure only`,
-    };
-  if (game === "chips" && pay)
-    return {
-      spot: null,
-      why: "chip EV has no payouts: pick Lizard's structure",
-    };
-  if (game === "chips")
-    return {
-      spot: null,
-      why: `chip EV is stored with ${FT_SHAPES.map((s) => FT_SHAPE_WORDS[s]).join(", ")}`,
-    };
-  return {
-    spot: null,
-    why: `PKO bounties are stored at ${BOUNTY_FT.players.join(" and ")} left, ${BOUNTY_FT.depths.join(" and ")}bb average, on Lizard's structure, with ${FT_SHAPES.map((s) => FT_SHAPE_WORDS[s]).join(", ")}`,
-  };
+  return { spot: null, why: `${GAME_WORDS[game]} is stored ${GAME_COVERAGE[game]}` };
 }
 
 function Actions({
@@ -138,7 +172,7 @@ function Actions({
   onOpen: (st: StagePreset) => void;
   why?: string;
 }) {
-  const built = !!st && PF_ICM_STORED.includes(st);
+  const built = !!st && STORED.has(st);
   return (
     <>
       <button
@@ -189,7 +223,8 @@ export function FinalTableSet({
   const sat = byName(satelliteName(sp, seatsPaid, sd, ss));
   const satSeats = [sp - 1, sp - 2].filter((k) => k >= 2);
   const built = (set: readonly StagePreset[]) =>
-    set.filter((p) => PF_ICM_STORED.includes(p)).length;
+    set.filter((p) => STORED.has(p)).length;
+  const shapes = ftShapes(players);
   return (
     <>
       <div
@@ -203,9 +238,14 @@ export function FinalTableSet({
             aria-label="Players left"
             className={SEL}
             value={players}
-            onChange={(e) => setPlayers(Number(e.target.value))}
+            onChange={(e) => {
+              const n = Number(e.target.value);
+              setPlayers(n);
+              // (a seat's shape the new table hasn't: equal stacks)
+              if (!ftShapes(n).includes(shape)) setShape("equal");
+            }}
           >
-            {FT_PLAYERS.map((n) => (
+            {FT_WIDE_PLAYERS.map((n) => (
               <option key={n} value={n}>
                 {n} left
               </option>
@@ -217,7 +257,7 @@ export function FinalTableSet({
             value={avg}
             onChange={(e) => setAvg(Number(e.target.value))}
           >
-            {FT_DEPTHS.map((d) => (
+            {FT_WIDE_DEPTHS.map((d) => (
               <option key={d} value={d}>
                 {d}bb average
               </option>
@@ -229,9 +269,9 @@ export function FinalTableSet({
             value={shape}
             onChange={(e) => setShape(e.target.value as FtShape)}
           >
-            {[...FT_SHAPES, ...FT_MORE_SHAPES].map((s) => (
+            {shapes.map((s) => (
               <option key={s} value={s}>
-                {FT_SHAPE_WORDS[s]}
+                {ftShapeWords(s)}
               </option>
             ))}
           </select>
@@ -269,20 +309,32 @@ export function FinalTableSet({
             {seatsOf(st.players)
               .map((p, i) => `${p} ${st.stacks[i]}`)
               .join(" · ")}
-            bb{st.payouts.length > 1 ? `; prizes ${st.payouts.join("/")}` : ""}.{" "}
+            bb{st.payouts.length > 1 ? `; prizes ${st.payouts.join("/")}` : ""}
+            {st.bounty?.heads
+              ? `; heads ${seatsOf(st.players)
+                  .map((p, i) => `${p} ${st.bounty!.heads![i]}`)
+                  .join(" · ")}`
+              : ""}
+            {st.bounty?.format === "mystery"
+              ? `; ${st.players - 1} envelopes of ${st.bounty.each} on average left, one a knockout`
+              : ""}
+            .{" "}
             {pay ? `${FT_PAYS[pay].about}. ` : ""}
           </p>
         )}
         <p className="text-xs text-muted">
-          {FT_COVERAGE}. Also stored: PKO bounties of 2.5 or 5 a head at{" "}
-          {BOUNTY_FT.players.join(" and ")} left (
-          {BOUNTY_FT.depths.join(" and ")}bb average) and on four stage presets
-          ({BOUNTY_SET.length} bounty spots), {SATELLITE_SET.length} satellite
-          spots (N equal seats for N+1 or N+2 left), and {CHIP_SET.length} chip
-          EV spots; built on the current game: {built(FINAL_TABLE_SET)}{" "}
-          final-table, {built(BOUNTY_SET)} bounty, {built(SATELLITE_SET)}{" "}
-          satellite and {built(CHIP_SET)} chip EV spots. Preflop only, solved
-          once on the calibrated class-level model (approximate; bounties by the
+          {FT_COVERAGE}. Also stored: PKO bounties of 2.5 or 5 a head on
+          Lizard's structure at {BOUNTY_FT_WIDE.players[0]} to{" "}
+          {BOUNTY_FT_WIDE.players.at(-1)} left ({words(BOUNTY_FT_WIDE.depths, "bb")}{" "}
+          average), unequal PKO heads and mystery bounties at{" "}
+          {words(MYSTERY_FT.players)} left, and stage presets with bounties (
+          {BOUNTY_SET.length} bounty spots, {MYSTERY_SET.length} of them
+          mystery), {SATELLITE_SET.length} satellite spots (N equal seats for
+          N+1 or N+2 left), and {CHIP_SET.length} chip EV spots; built on the
+          current game: {built(FINAL_TABLE_SET)} final-table,{" "}
+          {built(BOUNTY_SET)} bounty, {built(SATELLITE_SET)} satellite and{" "}
+          {built(CHIP_SET)} chip EV spots. Preflop only, solved once on the
+          calibrated class-level model (approximate; bounties by the
           proportional model); every flop is solved live.
         </p>
       </div>
@@ -341,7 +393,7 @@ export function FinalTableSet({
         >
           {FT_SHAPES.map((s) => (
             <option key={s} value={s}>
-              {FT_SHAPE_WORDS[s]}
+              {ftShapeWords(s)}
             </option>
           ))}
         </select>

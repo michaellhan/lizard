@@ -250,6 +250,8 @@ class Chips:
 class Prizes:
     """A tournament's payoff: icm.Model.value_batch by seat order (positions), chip equivalents of prize equity."""
 
+    ROWS = 256
+
     def __init__(self, model, positions: Sequence[str]):
         if list(model.seats) != list(positions):
             raise ValueError("the prize model's seats aren't the table's")
@@ -264,8 +266,15 @@ class Prizes:
         k = None
         if self.bounty is not None:
             k = [[(self.positions[b], {self.positions[w]: 1.0}) for b, w in ko] for ko in kos]
+        # In slices of ROWS outcomes: upstream's equities_batch works 4,096 rows at a time, and over a 12-player model
+        # (8 seats and a field) each of its (rows, finishing-order transitions) temporaries is 180 MB, 1.1 GB at once
+        # (ACCURACY 44.1); a slice of 256 keeps them near 11 MB. Row by row the same numbers.
+        out = []
         with np.errstate(all="ignore"):
-            return self.model.value_batch(puts, wons, k)
+            for a in range(0, len(puts), self.ROWS):
+                out.append(self.model.value_batch(puts[a:a + self.ROWS], wons[a:a + self.ROWS],
+                                                  None if k is None else k[a:a + self.ROWS]))
+        return np.concatenate(out, axis=0)
 
 
 # ----------------------------------------------------------------------------- the game

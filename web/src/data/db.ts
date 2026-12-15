@@ -196,8 +196,9 @@ export interface HandRecord {
   revealed?: string[];
   /** a Practice hand's rake and own sizes, as its Study line has them: a history doesn't carry them. An imported hand has
    * none, so its line is never taken for a raked game's. A tournament's prizes left in prize equity (`tournament`), as its
-   * answers were asked, so Analyze asks them so too. */
-  setup?: Pick<SpotSetup, "sizes" | "rake" | "rakeCap"> & { pfSizes?: true; pfOptions?: true; tournament?: TournamentSetup };
+   * answers were asked, so Analyze asks them so too; `chipEv`, a tournament played in chip EV (W18), whose preflop
+   * Analyze grades as Practice does (grading.ts `chipTreeOf`). */
+  setup?: Pick<SpotSetup, "sizes" | "rake" | "rakeCap"> & { pfSizes?: true; pfOptions?: true; tournament?: TournamentSetup; chipEv?: true };
   tournament?: string;
   text: string;
   /** your tags and note on the hand, and when you last changed them (none until you do) */

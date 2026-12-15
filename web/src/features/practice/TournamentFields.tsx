@@ -1,9 +1,9 @@
 // A tournament session's setup on the New session form: what the answers are in, the prizes left, each seat's chips and the
 // other tables, and KO, PKO or mystery bounties. It's what the Tournaments page sets up, as far as Practice can play it:
-// every seat starts with the same KO or PKO bounty (played out, a bounty follows its player, and a PKO's grows), and a
-// mystery's envelopes are typed one by one ("500, 100x4, 25x20"), as played out each knockout draws one.
+// a KO or PKO bounty for every seat, or a seat's own where typed (played out, a bounty follows its player, and a PKO's
+// grows), and a mystery's envelopes typed one by one ("500, 100x4, 25x20"), as played out each knockout draws one.
 import { LIMITS } from "@/features/solve/setup";
-import { BOUNTY_SET, CHIP_SET, csvPayouts, FINAL_TABLE_SET, FORMAT_PRESETS, SATELLITE_SET, FT_PLAYERS, PAYOUT_PRESETS, PAYOUT_STRUCTURES, parsePayouts, pastedPayouts, presetAnte, STAGE_PRESETS, tournamentProblems, type StagePreset } from "@/features/tournaments/tournament";
+import { BOUNTY_HEADS, BOUNTY_ORIGINAL, BOUNTY_SET, CHIP_ORIGINAL, CHIP_SET, csvPayouts, FINAL_TABLE_ORIGINAL, FINAL_TABLE_SET, FORMAT_PRESETS, FT_PLAYERS, MYSTERY_SET, mysteryEnvelopes, PAYOUT_PRESETS, PAYOUT_STRUCTURES, parsePayouts, pastedPayouts, presetAnte, SATELLITE_SET, STAGE_PRESETS, tournamentProblems, type StagePreset } from "@/features/tournaments/tournament";
 import { seatLabel, seatsOf } from "@/poker/seats";
 import type { TournamentOptions } from "./practice";
 
@@ -23,6 +23,8 @@ export interface TournamentDraft {
   /** every seat's bounty to start, and the other tables' average (blank: the same) */
   each: string;
   bountyField: string;
+  /** KO, PKO: a seat's own bounty where it isn't `each` (blank: each) */
+  heads?: Record<string, string>;
   /** mystery: the envelopes, "500, 100x4, 25x20" */
   envelopes: string;
 }
@@ -55,17 +57,24 @@ export function envelopesText(env: readonly number[]): string {
     .join(", ");
 }
 
-export const draftOf = (t: TournamentOptions | undefined, stack: number): TournamentDraft => ({
-  model: t?.model ?? "icm",
-  payouts: (t?.payouts ?? [50, 30, 20]).join(", "),
-  stacks: Object.fromEntries(Object.entries(t?.stacks ?? {}).filter(([, v]) => v !== stack).map(([p, v]) => [p, String(v)])),
-  others: t?.field ? String(t.field.players) : "",
-  avg: t?.field ? String(t.field.avg) : "",
-  bounty: t?.bounty?.format ?? "",
-  each: t?.bounty && t.bounty.format !== "mystery" ? String(Math.max(...Object.values(t.bounty.seats))) : "",
-  bountyField: t?.bounty && t.bounty.format !== "mystery" ? String(t.bounty.field) : "",
-  envelopes: t?.bounty?.format === "mystery" ? envelopesText(t.bounty.envelopes ?? []) : "",
-});
+export const draftOf = (t: TournamentOptions | undefined, stack: number): TournamentDraft => {
+  const b = t?.bounty && t.bounty.format !== "mystery" ? t.bounty : undefined;
+  const each = b ? Math.max(...Object.values(b.seats)) : 0;
+  // (the seats whose bounty isn't the biggest have their own)
+  const heads = b ? Object.fromEntries(Object.entries(b.seats).filter(([, v]) => v !== each).map(([p, v]) => [p, String(v)])) : {};
+  return {
+    model: t?.model ?? "icm",
+    payouts: (t?.payouts ?? [50, 30, 20]).join(", "),
+    stacks: Object.fromEntries(Object.entries(t?.stacks ?? {}).filter(([, v]) => v !== stack).map(([p, v]) => [p, String(v)])),
+    others: t?.field ? String(t.field.players) : "",
+    avg: t?.field ? String(t.field.avg) : "",
+    bounty: t?.bounty?.format ?? "",
+    each: b ? String(each) : "",
+    bountyField: b ? String(b.field) : "",
+    ...(Object.keys(heads).length ? { heads } : {}),
+    envelopes: t?.bounty?.format === "mystery" ? envelopesText(t.bounty.envelopes ?? []) : "",
+  };
+};
 
 /** The draft as a session's options at this table, or what's wrong with it, in words. */
 export function readDraft(d: TournamentDraft, players: number, stack: number, maxStack: number): { value: TournamentOptions | null; problems: string[] } {
@@ -89,7 +98,12 @@ export function readDraft(d: TournamentDraft, players: number, stack: number, ma
     const avg = d.bountyField.trim() === "" ? each : Number(d.bountyField);
     if (!(d.each.trim() !== "" && Number.isFinite(each) && each > 0)) problems.push("each seat's bounty must be more than 0, in the prizes' units");
     else if (!(Number.isFinite(avg) && avg >= 0)) problems.push("the other tables' average bounty must be 0 or more");
-    else bounty = { format: d.bounty, seats: Object.fromEntries(seats.map((p) => [p, each])), field: avg };
+    else {
+      const own = (p: string) => ((d.heads?.[p] ?? "").trim() === "" ? each : Number(d.heads![p]));
+      const bad = seats.filter((p) => !(Number.isFinite(own(p)) && own(p) > 0));
+      if (bad.length) problems.push(`${bad.map((p) => seatLabel(p, players)).join(", ")}'s bounty must be more than 0, in the prizes' units`);
+      else bounty = { format: d.bounty, seats: Object.fromEntries(seats.map((p) => [p, own(p)])), field: avg };
+    }
   }
   return problems.length ? { value: null, problems } : { value: { model: "icm", stacks, payouts, ...(field ? { field } : {}), ...(bounty ? { bounty } : {}) }, problems };
 }
@@ -109,17 +123,24 @@ export function stageDraft(st: StagePreset): { players: number; stack: number; a
       stacks: Object.fromEntries(seats.flatMap((p, i) => (st.stacks[i] !== top ? [[p, String(st.stacks[i])]] : []))),
       others: st.field ? String(st.field.players) : "",
       avg: st.field ? String(st.field.avg) : "",
-      // (the bounty set: every seat's bounty the same, the other tables' average left blank, which is the same)
+      // (the bounty set: every seat's bounty the same, or each seat's own (`heads`, typed where it isn't the set's `each`),
+      // the other tables' average left blank, which is `each`; mystery, its envelopes: as many as knockouts to come)
       bounty: st.bounty?.format ?? "",
-      each: st.bounty ? String(st.bounty.each) : "",
+      each: st.bounty && st.bounty.format !== "mystery" ? String(st.bounty.each) : "",
       bountyField: "",
-      envelopes: "",
+      ...(st.bounty?.heads ? { heads: Object.fromEntries(seats.flatMap((p, i) => (st.bounty!.heads![i] !== st.bounty!.each ? [[p, String(st.bounty!.heads![i])]] : []))) } : {}),
+      envelopes: st.bounty?.format === "mystery" ? envelopesText(mysteryEnvelopes(st)) : "",
     },
   };
 }
 
-/** Every preset the Stage list offers: the stages and formats, then the stored sets. */
+/** Every preset a session can be set to: the stages and formats, then the stored sets. */
 export const ALL_PRESETS: readonly StagePreset[] = [...STAGE_PRESETS, ...FORMAT_PRESETS, ...FINAL_TABLE_SET, ...BOUNTY_SET, ...SATELLITE_SET, ...CHIP_SET];
+const BY_NAME = new Map(ALL_PRESETS.map((p) => [p.name, p]));
+/** The stored sets the Stage list offers: their first grids (2026-11-17) and the unequal and mystery bounties. The wider
+ * grids (3,600 spots in all) are picked on the Tournaments page's final-table set; a session set to one of them by hand
+ * (its stacks, ante, prizes and bounties) is matched all the same (pfIcmStage). */
+const LISTED_BOUNTIES = [...BOUNTY_ORIGINAL, ...BOUNTY_HEADS, ...MYSTERY_SET];
 
 const INPUT = "rounded border border-border bg-surface-2 px-1.5 py-1";
 const PRESETS = PAYOUT_PRESETS.filter((p) => p.payouts.length > 1);
@@ -135,6 +156,7 @@ export function TournamentFields({
   onStage,
   playOut = false,
   solvedPreflop = false,
+  solveHere = false,
 }: {
   draft: TournamentDraft;
   onDraft: (d: TournamentDraft) => void;
@@ -150,6 +172,8 @@ export function TournamentFields({
   playOut?: boolean;
   /** the preflop is graded by, and played on, a stored preset's solve (practice.ts `pfOptions`) */
   solvedPreflop?: boolean;
+  /** the preflop is solved in this browser first, then graded by and played on that solve (practice.ts `pfSolvable`) */
+  solveHere?: boolean;
 }) {
   const icm = draft.model === "icm";
   const set = (o: Partial<TournamentDraft>) => onDraft({ ...draft, ...o });
@@ -162,7 +186,7 @@ export function TournamentFields({
           title="Table, stacks, ante and prizes at once"
           value=""
           onChange={(e) => {
-            const st = ALL_PRESETS.find((x) => x.name === e.target.value);
+            const st = BY_NAME.get(e.target.value);
             if (st) onStage(st);
           }}
           className={INPUT}
@@ -184,15 +208,15 @@ export function TournamentFields({
           </optgroup>
           {FT_PLAYERS.map((n) => (
             <optgroup key={n} label={`Final table set, ${n} left`}>
-              {FINAL_TABLE_SET.filter((st) => st.players === n).map((st) => (
+              {FINAL_TABLE_ORIGINAL.filter((st) => st.players === n).map((st) => (
                 <option key={st.name} value={st.name} title={st.about}>
                   {st.name.replace(/^Final table, \d+ left, /, "")}
                 </option>
               ))}
             </optgroup>
           ))}
-          <optgroup label="Bounty set (KO, PKO)">
-            {BOUNTY_SET.map((st) => (
+          <optgroup label="Bounty set (KO, PKO, mystery)">
+            {LISTED_BOUNTIES.map((st) => (
               <option key={st.name} value={st.name} title={st.about}>
                 {st.name}
               </option>
@@ -206,7 +230,7 @@ export function TournamentFields({
             ))}
           </optgroup>
           <optgroup label="Chip EV set">
-            {CHIP_SET.map((st) => (
+            {CHIP_ORIGINAL.map((st) => (
               <option key={st.name} value={st.name} title={st.about}>
                 {st.name.replace(/, chip EV$/, "")}
               </option>
@@ -317,6 +341,28 @@ export function TournamentFields({
         ))}
         <span className="text-muted">bb (blank: Stack)</span>
       </div>
+      {icm && (draft.bounty === "ko" || draft.bounty === "pko") && (
+        <div className="flex basis-full flex-wrap items-center gap-2">
+          <span className="text-muted">Bounties</span>
+          {seatsOf(players).map((p) => (
+            <label key={p} className="flex items-center gap-1">
+              <span className="text-muted">{seatLabel(p, players)}</span>
+              <input
+                aria-label={`Bounty at ${seatLabel(p, players)}`}
+                type="number"
+                inputMode="decimal"
+                min={0}
+                step="any"
+                placeholder={draft.each}
+                value={draft.heads?.[p] ?? ""}
+                onChange={(e) => set({ heads: { ...draft.heads, [p]: e.target.value } })}
+                className={`w-16 ${INPUT}`}
+              />
+            </label>
+          ))}
+          <span className="text-muted">(blank: Each)</span>
+        </div>
+      )}
       {problems.length > 0 && (
         <p role="alert" className="basis-full text-xs text-danger">
           {problems.join("; ")}
@@ -327,8 +373,12 @@ export function TournamentFields({
         {icm
           ? solvedPreflop
             ? "ICM (Malmuth-Harville); the preflop is played on this spot's stored prize-equity solve, its options yours and its mix the opponents'."
-            : "ICM (Malmuth-Harville); non-jam preflop spots are heuristic charts."
-          : "Chip EV: cash-game answers in bb."}
+            : solveHere
+              ? "ICM (Malmuth-Harville); the preflop is solved for this spot in prize equity in this browser, then played on that solve, its options yours and its mix the opponents'. Until it's done, non-jam preflop spots are heuristic charts."
+              : "ICM (Malmuth-Harville); non-jam preflop spots are heuristic charts."
+          : solveHere
+            ? "Chip EV: answers in bb; the preflop is solved for these stacks in this browser, then played on that solve."
+            : "Chip EV: cash-game answers in bb."}
       </p>
     </fieldset>
   );

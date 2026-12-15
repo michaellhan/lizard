@@ -7335,3 +7335,65 @@ Workstream W11 of the second GAP_PLAN run (ACCURACY section 18.13).
 - Gates: `scripts/engine/test_pf_flopvals.py` 11 OK; `python -m unittest discover -s scripts/benchmarks` 40 OK.
 - Cost: 3.1 CPU hours of the mini under `heavy` (`runs/w16c-rake`, `runs/w16c-eval`), every process under 0.75 GB.
   gtosolver's data was not touched.
+
+## 2026-12-14 — W18: tournaments (stored set's memory, a wider set, bounty model, multiway pots, rooms, hand histories)
+
+- **Memory (item 7).** `pf_icm.Prizes` prices 256 outcomes at a time (upstream's batch of 4,096 over a 12-player model
+  held 1.1 GB of temporaries): the Bubble game 1.12 GB → 332 MB. `test_pf_icm_stored.py` runs its per-spot checks in
+  child processes (`scripts/pf_icm/check_stored.py`): 0.67 GB at most, was 1.7 GB; a sample by default, every spot with
+  `PF_ICM_STORED_ALL=1`. `test_pf_icm_order.py` reads the files in the same child batches (1.39 GB in one process).
+  Over the 3,595 built spots a batch of 15 deep 6-left spots still reached 1.3 GB, so a batch also stops at 20,000
+  nodes: the order test's children peak at 0.84 GB, the two tests' runs at 0.91 GB. No `solver/` change (ACCURACY 44.1).
+- **A wider stored set (items 1, 2).** 767 → 3,595 spots (`engine/pf_icm_stored.py`; keys now in
+  `engine/pf_icm_keys.py`, written by `build_stored.py index`; `pfIcmBuilt.json` as runs of indexes). Final table 3,024
+  (2-9 left, 10-50bb in 7 depths, 4 payout structures, the leader or short stack in every seat, two ladders), bounty 267
+  (PKO across the final-table grid, 19 with unequal heads, 26 mystery), satellite 117, chip EV 177, stages 10. The web
+  mirrors every set; Practice reads each seat's bounty (a Bounties row) and mystery envelopes; Study's picker and the
+  Tournaments page set them up (ACCURACY 44.2). All 2,828 new spots built on the mini (2026-12-14 16:34 to
+  12-15 03:39, two at a time): 21.6 CPU hours, 3.62 million nodes, 23.2 MB (29.0 MB in all), median 0.076 mbb/hand a seat
+  from equilibrium for the final table (most 1.54), 0.48 for bounty, 0.28 for chips; `solver.zip` +29.4 KB,
+  `manifest.json` 53.0 to 154.8 KB, the first script unchanged.
+- **The bounty model (item 1).** `scripts/pf_icm/bounty_models.py`: the proportional model against a tournament's
+  dynamics played out (who busts whom; KO, PKO half to the head and mystery by their rules), at the bounty spots' start
+  states and re-solved (ACCURACY 44.3). At the 128 starts the gap is 0.8% of the pool at the median for PKO (3.4% at
+  most) and 1.6% for mystery (6.6% at most); where it is big, both dynamics say a covering stack gets less than its chips'
+  share. Re-solved, the proportional strategy gives up 0.1-6.8 mbb/hand a seat in KO and PKO (the mix 0.8-3.8% moved)
+  and 17-55 mbb/hand in mystery at 6 left (4-15%). Proportional stays: the dynamics are the opposite assumption (random
+  pairs), not a sounder model, and 50-130 s of Monte Carlo a spot. 46 minutes of one mini core.
+- **5+ way pots (item 3).** Every multiway solve a tournament reaches pays prize equity; in the browser 3-way pots on
+  every street at every speed (a quick 3-way flop checked: 141 iterations, 0.15% of the pot), 4-way flops and turns at
+  Fast and Accurate, rivers up to 5-way (Fast) and 6-way (Accurate). 5+ way flops and turns are the betting rules', in
+  chips, and say so; on a solve's tree at most 3 see a flop (ACCURACY 44.4). Measured over 20,000 chart-played Practice hands at the 10 stage
+  presets: 85 flops of 4+ with betting after (0.43%), 30 of them 5+ way (0.15%; 1.35% at the 8-handed Bubble), none on
+  the solve's tree. Not closable without solver work, and now rarer still, as the on-demand solve covers the spots off
+  the stored set.
+- **Rooms and hand histories (item 5).** `roomPayouts.ts`: Crown Melbourne (VPC 2026 schedules, general guide), Caesars
+  Windsor, RunGood Poker Series, PokerStars / 888poker / partypoker spin splits, each with its link and date (2026-12-14),
+  slips kept as posted; Payouts offer every schedule by entrants. `tournamentFile.ts`: a tournament hand history sets up
+  Solve's table (stacks, ante, each seat's bounty as PokerStars and Winamax write it, PKO when a bounty grows, players
+  left bounded by the busts at the table), and says what no file holds (ACCURACY 44.6).
+- **Practice's tournament preflop by solve (item 6), on W17's path.** A tournament session whose hands restart from
+  its stacks, at a spot no stored solve is of, with its box ticked, is solved in the browser in prize equity (or for
+  chips on the tournament tree, `chipTree`) by `engine/pf_icm_study.py` through `grading/pfDemand.ts`, kept in
+  `lizard-pf`; the charts with the risk premium play and grade until it's done, then the preflop is graded by its EVs,
+  your options are its own and the opponents' moves are drawn from it (`pf_icm_study.play` now draws from a finished
+  solve run here). Analyze solves a kept Practice hand's spot the same way, and now grades chip EV hands at all
+  (`setup.chipEv`; FEATURE_MATRIX's chipEV row had said it did). `pfIcmOnDemand.ts` keeps only the refusals in words
+  (2-9 players, no straddle, stacks 1.5-250bb). Browser estimates: 2-4 players 1-11 s at 10-50bb, 5-9 players 13-76 s,
+  2-3 minutes at 100bb (ACCURACY 44.5). Tests in `pfGrade.test.ts`, `grading.test.ts`, e2e `qa.e2e.ts` 7m (real
+  worker: 3 players, 21bb, solved, graded "run in this browser", kept). Not offered: tournaments played out (every
+  hand's stacks a new solve).
+- Grades: unchanged, all PARTIAL (FEATURE_MATRIX). chipEV, ICM, Satellites, KO / PKO and MTT are PARTIAL for the shared
+  reason alone, the class-level model, with only edge cases left (tournaments played out, the opt-in box, 5+ way flops
+  of chart-played hands). Mystery bounty is PARTIAL also for its bounty model's measured uncertainty, the ICM final-table
+  library also for 3,024 stored spots against GTO Wizard's 70,000+ and preflop only, and Real tournament presets and
+  import for what no room's page or file holds (most big rooms' standard tables; the players left and the other tables'
+  stacks).
+- Gates: Python `test_pf_icm`, `test_pf_icm_order` (every stored spot, first-in order held at 1 EV-backed inversion),
+  `test_pf_icm_stored` with `PF_ICM_STORED_ALL=1` (every one of the 3,595 spots: its file its game's tree, answered as
+  Practice asks) pass; full Vitest 4,364 pass, 26 skipped; typecheck and lint clean; pyodide tests 26 pass; e2e
+  `qa.e2e.ts` and `routes.e2e.ts` on desktop 68 pass (7m among them), with the solver assets rebuilt on the full set.
+  7g (preflop graded by the stored solve, History's street totals) failed once here and once on main before W18's
+  changes, then passed: flaky, not W18's.
+- CPU on the mini: 22.4 core hours (the stored build 21.6, `library-build/runs/w18-stored`; the bounty study 0.8,
+  `library-build/runs/w18-bounty`).

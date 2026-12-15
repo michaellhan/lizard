@@ -110,8 +110,18 @@ describe("where it can be set", () => {
     expect(pfBlocked(7, 90, plain)).toMatch(/^The preflop solve is stored for stacks of 20, 25, .* or 200bb only; the nearest is 80bb\. This game needs a solve first: ticked, Practice runs it in this browser beside the table, and the charts grade until it's done\.$/);
     expect(pfBlocked(7, 90, plain)!.endsWith(PF_SOLVE_FIRST)).toBe(true);
     expect(pfBlocked(10, 100, plain)).toMatch(/^The preflop solve is stored for 2 to 6 players without an ante or a straddle(, and at 10 players with .*)?\. This game needs a solve first/);
-    // (a tournament's, carried chips and your own sizes aren't solved beside the table)
-    expect(pfBlocked(6, 100, { ...plain, tournament: { model: "chips", stacks: { UTG: 60 } } })).toMatch(/Practice doesn't start one with a tournament: Study can\.$/);
+    // (carried chips, a tournament played out and your own sizes aren't solved beside the table; a tournament whose hands
+    // restart from its stacks is, W18: in chips on the tournament tree, or in prize equity)
+    expect(pfBlocked(6, 100, { ...plain, tournament: { model: "chips", stacks: { UTG: 60 } } })).toMatch(/^The preflop solve is stored for equal stacks only in chip EV.*\. This game needs a solve first: ticked/);
+    expect(pfBlocked(6, 100, { ...plain, carry: true, tournament: { model: "chips", stacks: { UTG: 60 } } })).toMatch(/Practice doesn't start one with a tournament played out \(its stacks move from hand to hand\): Study can\.$/);
+    expect(pfBlocked(6, 100, { ...plain, carry: true, tournament: { model: "icm", payouts: [50, 30, 20], stacks: { UTG: 60 } } })).toMatch(/^Played out/);
+    expect(pfBlocked(6, 20, { ...plain, ante: 0.1, tournament: { model: "icm", payouts: [50, 30, 20], stacks: { UTG: 12 } } })).toMatch(/^A tournament's preflop solve is stored only for these spots.*\. This game needs a solve first: ticked/);
+    // (a spot the solve can't take, said before anything's asked: tournaments/pfIcmOnDemand.ts)
+    expect(pfBlocked(6, 300, { ...plain, tournament: { model: "icm", payouts: [50, 30, 20], stacks: {} } })).toMatch(/none can run in this browser: the solve takes stacks up to 250bb \(one has 300bb\)\.$/);
+    expect(pfSolvable(6, 20, { ...plain, ante: 0.1, tournament: { model: "icm", payouts: [50, 30, 20], stacks: { UTG: 12 } } })).toBe(true);
+    expect(pfSolvable(6, 100, { ...plain, tournament: { model: "chips", stacks: { UTG: 60 } } })).toBe(true);
+    expect(pfSolvable(6, 20, { ...plain, ante: 0.1, carry: true, tournament: { model: "icm", payouts: [50, 30, 20], stacks: { UTG: 12 } } })).toBe(false);
+    expect(pfSolvable(6, 300, { ...plain, tournament: { model: "icm", payouts: [50, 30, 20], stacks: {} } })).toBe(false);
     expect(pfBlocked(6, 90, { ...plain, carry: true })).toMatch(/Practice doesn't start one with carried chips: Study can\.$/);
     expect(pfBlocked(6, 90, { ...plain, sizes: { flop: [50] } })).toMatch(/Practice doesn't start one with your own bet sizes: Study can\.$/);
     expect(pfSolvable(6, 90, plain)).toBe(true);
@@ -142,6 +152,30 @@ describe("where it can be set", () => {
     const ninety = { ...newHand(6, 90, 0, 7, { pfSolve: true }), hero: "UTG" };
     expect(needOf(ninety, "quick")).toMatchObject({ kind: "you", pfRun: true });
     expect(needOf({ ...newHand(6, 100, 0, 7, { pfSolve: true }), hero: "UTG" }, "quick")).not.toHaveProperty("pfRun");
+  });
+  it("solves a tournament's spot no stored solve is of in this browser, played on its tree (W18)", () => {
+    const icm = { model: "icm" as const, payouts: [50, 30, 20], stacks: { UTG: 12, BB: 30 } };
+    const h = { ...newHand(6, 20, 0, 7, { pfSolve: true, ante: 0.1, tournament: icm }), hero: "UTG" };
+    expect([h.pfSolve, h.pfOptions, pfRunsHere(h)]).toEqual([true, true, true]);
+    expect(needOf(h, "quick")).toMatchObject({ kind: "you", pfRun: true });
+    // (asked in prize equity at the table's own stacks, the opponents' moves from the solve once it's done)
+    const st = pfState(h);
+    expect(st).toMatchObject({ payouts: [50, 30, 20], study: true, preflop_solve: true, stacks: { UTG: 12, BB: 30 } });
+    expect(st).not.toHaveProperty("pf_tree");
+    expect(stateFor(h)).toMatchObject({ pf_play: true, payouts: [50, 30, 20] });
+    // (chip EV at stacks the cash grid doesn't store: the tournament tree for chips, one prize, as the stored chip set)
+    const chips = { ...newHand(6, 100, 0, 7, { pfSolve: true, tournament: { model: "chips", stacks: { UTG: 60 } } }), hero: "UTG" };
+    expect([chips.pfOptions, pfRunsHere(chips)]).toEqual([true, true]);
+    expect(pfState(chips)).toMatchObject({ payouts: [1], stacks: { UTG: 60 } });
+    expect(stateFor(chips)).toMatchObject({ pf_play: true, payouts: [1] });
+    // (chip EV at equal stacks the grid stores: the cash game's stored solve, as before)
+    const grid = { ...newHand(6, 100, 0, 7, { pfSolve: true, tournament: { model: "chips", stacks: {} } }), hero: "UTG" };
+    expect([grid.pfSolve, grid.pfOptions, pfRunsHere(grid)]).toEqual([true, undefined, false]);
+    expect(pfState(grid)).not.toHaveProperty("payouts");
+    // (played out, a hand after the first never starts one, whatever its stacks)
+    expect(pfRunsHere({ ...grid, stacks: { UTG: 60 }, tournament: { ...grid.tournament!, played: 3 } })).toBe(false);
+    // (unticked, nothing)
+    expect(newHand(6, 20, 0, 7, { ante: 0.1, tournament: icm }).pfSolve).toBeUndefined();
   });
 });
 
@@ -292,8 +326,8 @@ describe("a node it can't", () => {
     expect(read).toHaveProperty("data");
     expect(why(btn(), CHART_OPENED, with_({ pf_solve: { ...st, done: false } }))).toMatch(/wasn't the stored/);
     expect(why(btn(), CHART_OPENED, with_({ pf_solve: { ...st, stored: false, done: false } }))).toMatch(/hasn't finished/);
-    // (a tournament's is the stored preset's alone)
-    expect(why(btn(), CHART_OPENED, { ...kept, provenance: { ...kept.provenance, tournament: "chip EV" } })).toMatch(/wasn't the stored/);
+    // (a tournament's too, since W18: one solved in this browser in prize equity grades once it's finished)
+    expect(pfRead(btn(), CHART_OPENED, { ...kept, provenance: { ...kept.provenance, tournament: "prize-equity solve (ICM)" } })).toHaveProperty("data");
   });
   it("is the chart's answer as ever without the option, and from the flop on", () => {
     const h = { ...btn() };
