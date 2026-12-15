@@ -269,6 +269,10 @@ class Loop(unittest.TestCase):
             self.assertEqual(past[0]["moved"], {})
             self.assertAlmostEqual(past[3]["moved"][""], max(abs(a - b) for a, b in zip(hist[3]["freq"][""],
                                                                                        hist[2]["freq"][""])))
+            one = F.one_step(g, rnd, rnd)                                  # (a round's own target, from what it stored)
+            for k, x in one["frequencies"].items():
+                np.testing.assert_allclose(x, hist[-1]["target"][k], atol=0.02)
+            self.assertEqual(len(one["against"]), 2)
             h = F.halves(g, rnd, 300)
             self.assertEqual(set(h["distance"]), {n.key for n in g.decs})
             self.assertTrue(all(x >= -0.01 for c in h["cross"] for x in c))

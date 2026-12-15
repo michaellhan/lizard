@@ -649,6 +649,18 @@ def transfer(game: H.Game, a: dict, b: dict) -> dict:
     return out
 
 
+def one_step(game: H.Game, start: dict, fp: dict, iters: int = 2000) -> dict:
+    """lz5's recipe heads-up: flop values solved at ranges the preflop solve didn't make (`start`'s: lz4's, where lz5 had
+    the charts'), spread over class pairs, and one preflop solve on them, not repeated. Its frequencies, how far it is from
+    the fixed point `fp`, and what each seat gives up playing it against the fixed point's strategy, mbb a hand."""
+    one = game.solve({k: H.fit_pairs(start["avg"][k], start["range"][k]) for k in start["avg"]}, iters)
+    lost = []
+    for p in (0, 1):
+        mine = {n.key: (one if n.player == p else fp["prof"])[n.key] for n in game.decs}
+        lost.append(1000 * (game.value(fp["prof"], p, fp["avg"]) - game.value(mine, p, fp["avg"])))
+    return dict(frequencies=H.frequencies(game, one), distance=H.distance(game, one, fp["prof"]), against=lost)
+
+
 def halves(game: H.Game, rnd: dict, iters: int = 2000) -> dict:
     """What a round's flop subset leaves open: its flops split in two disjoint halves, each half's values solved before
     the flop on their own.
@@ -726,7 +738,9 @@ def main():
         out = compare_lz4(game, fp, load_round(a.dir, 0))
         out["leftover"] = leftover(game, fp)
         out["transfer"] = transfer(game, load_round(a.dir, 0), fp)
+        out["one_step"] = one_step(game, load_round(a.dir, 0), fp)
         out["refs"] = {k: {"fixed": R.compare(H.frequencies(game, fp["prof"]), r),
+                           "one_step": R.compare(out["one_step"]["frequencies"], r),
                            "lz4": R.compare(H.frequencies(game, lz4_profile(game.spec)[0]), r)}
                        for k, r in R.REFS.items() if r["spec"] == game.spec.name}
         _report(out, a.out)
