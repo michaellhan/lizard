@@ -251,7 +251,11 @@ class Loop(unittest.TestCase):
         pairs, reach = F.lz4_pairs(g, e), g.reaches(lz)
         avg = {k: np.stack([H.at_ranges(pairs[k][p], reach[k][1 - p]) for p in (0, 1)]) for k in pairs}
         st = dict(gain=[0, 0], held=[0, 0], held_se=[0, 0], gain_post=[0, 0], flops=1, value=[0, 0])
-        c = F.compare_lz4(g, dict(prof=lz, avg=avg, stats=st), dict(stats=st))
+        rng = {k: reach[k] for k in pairs}
+        c = F.compare_lz4(g, dict(prof=lz, avg=avg, stats=st), dict(stats=st, avg=avg, range=rng))
+        for o in c["pots"].values():
+            self.assertAlmostEqual(o["SB"]["lz4"] + o["BB"]["lz4"], 1.0, places=6)
+            self.assertAlmostEqual(o["SB"]["by_class"], 0.0, places=9)
         for x in (*c["against"], c["distance"], c["ev_loss_error_bb"], c["over_noise"]):
             self.assertAlmostEqual(x, 0.0, places=6)
 

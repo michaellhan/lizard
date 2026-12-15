@@ -391,6 +391,8 @@ def compare_lz4(game: H.Game, fp: dict, start: dict) -> dict:
 
     - `alone`: what lz4's strategy can be beaten for, mbb a hand per seat, on the flops solved at its own ranges (in
       sample, and picked and paid on different flops).
+    - `pots`: in each flop pot at lz4's ranges, each seat's share of the pot as lz4 values it and as solved, and how far
+      the two are class by class (RMS over the range).
     - `against`: what lz4's strategy gives up against the fixed point's, seat by seat. The opponent's play is fixed there,
       so each hand's flop values are the solved ones whatever range lz4 brings.
     - per decision: the two strategies' frequencies and distance, and for every hand and play either strategy makes a
@@ -403,6 +405,14 @@ def compare_lz4(game: H.Game, fp: dict, start: dict) -> dict:
     out = {"alone": {k: st[k] for k in ("gain", "held", "held_se", "gain_post", "flops")},
            "fixed": {k: fp["stats"][k] for k in ("gain", "held", "held_se", "gain_post", "flops", "value")},
            "value_lz4_model": [game.value(lz, p, pairs=pairs) for p in (0, 1)], "decisions": {}}
+    out["pots"] = {}
+    for key, r in start.get("range", {}).items():
+        o = out["pots"][key] = {}
+        for p in (0, 1):
+            model, solved = H.at_ranges(pairs[key][p], r[1 - p]), start["avg"][key][p]
+            w = H.N_IN * r[p] * (H.DEAL * r[1 - p][None, :]).sum(1)
+            o[H.SEATS[p]] = dict(lz4=float(w @ model / w.sum()), solved=float(w @ solved / w.sum()),
+                                 by_class=float(np.sqrt(w @ (model - solved) ** 2 / w.sum())))
     against = []
     for p in (0, 1):
         mine = {n.key: (lz if n.player == p else prof)[n.key] for n in game.decs}
