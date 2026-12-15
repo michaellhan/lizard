@@ -146704,5 +146704,798 @@
   "bytes": 17457,
   "label": "9 players, stacks UTG 53.7 \u00b7 UTG1 53.7 \u00b7 UTG2 53.7 \u00b7 LJ 53.7 \u00b7 HJ 53.7 \u00b7 CO 53.7 \u00b7 BTN 53.7 \u00b7 SB 53.7 \u00b7 BB 20bb, 0.11bb ante each, winner takes all (prize equity is chips), opens 2.5bb, SB 3x or limp, a jam beside the open from 25bb, 3bets 3x / 4.8x from the blinds, 7 or more players: at most two see a flop, nobody cold 4bets or cold-calls a 3bet",
   "model": "cal2"
+ },
+ {
+  "name": "WSOP Main Event 2026, 9 left",
+  "set": "real table",
+  "key": "icm9_7a39333e1805905a",
+  "request": {
+   "players": 9,
+   "stack": 129.33,
+   "payouts": [
+    10000000,
+    6000000,
+    3750000,
+    2750000,
+    2250000,
+    1750000,
+    1500000,
+    1250000,
+    1000000
+   ],
+   "stacks": {
+    "UTG1": 25.0,
+    "UTG2": 31.0,
+    "LJ": 29.33,
+    "HJ": 32.33,
+    "CO": 37.33,
+    "BTN": 16.67,
+    "SB": 52.67,
+    "BB": 15.0
+   },
+   "ante": 0.11
+  },
+  "players": 9,
+  "nodes": 2807,
+  "iterations": 1500,
+  "mbb": 0.068,
+  "mbb_seats": [
+   0.029,
+   0.067,
+   0.05,
+   0.051,
+   0.08,
+   0.084,
+   0.167,
+   0.044,
+   0.044
+  ],
+  "seconds": 121.9,
+  "bytes": 18017,
+  "label": "9 players, stacks UTG 129.33 \u00b7 UTG1 25 \u00b7 UTG2 31 \u00b7 LJ 29.33 \u00b7 HJ 32.33 \u00b7 CO 37.33 \u00b7 BTN 16.67 \u00b7 SB 52.67 \u00b7 BB 15bb, 0.11bb ante each, prize equity (ICM, Malmuth-Harville): 9 paid in the model (10,000,000/6,000,000/3,750,000/\u2026), opens 2.5bb, SB 3x or limp, a jam beside the open from 25bb, 3bets 3x / 4.8x from the blinds, 7 or more players: at most two see a flop, nobody cold 4bets or cold-calls a 3bet",
+  "model": "cal2"
+ },
+ {
+  "name": "WSOP Main Event 2025, 9 left",
+  "set": "real table",
+  "key": "icm9_23251327ae96a4cf",
+  "request": {
+   "players": 9,
+   "stack": 67.56,
+   "payouts": [
+    10000000,
+    6000000,
+    4000000,
+    3000000,
+    2400000,
+    1900000,
+    1500000,
+    1250000,
+    1000000
+   ],
+   "stacks": {
+    "UTG": 58.13,
+    "UTG1": 21.81,
+    "UTG2": 31.88,
+    "LJ": 30.0,
+    "HJ": 14.75,
+    "CO": 33.38,
+    "BTN": 50.31,
+    "SB": 57.44
+   },
+   "ante": 0.11
+  },
+  "players": 9,
+  "nodes": 3525,
+  "iterations": 1500,
+  "mbb": 0.035,
+  "mbb_seats": [
+   0.024,
+   0.04,
+   0.04,
+   0.055,
+   0.04,
+   0.049,
+   0.033,
+   0.016,
+   0.019
+  ],
+  "seconds": 136.9,
+  "bytes": 23071,
+  "label": "9 players, stacks UTG 58.13 \u00b7 UTG1 21.81 \u00b7 UTG2 31.88 \u00b7 LJ 30 \u00b7 HJ 14.75 \u00b7 CO 33.38 \u00b7 BTN 50.31 \u00b7 SB 57.44 \u00b7 BB 67.56bb, 0.11bb ante each, prize equity (ICM, Malmuth-Harville): 9 paid in the model (10,000,000/6,000,000/4,000,000/\u2026), opens 2.5bb, SB 3x or limp, a jam beside the open from 25bb, 3bets 3x / 4.8x from the blinds, 7 or more players: at most two see a flop, nobody cold 4bets or cold-calls a 3bet",
+  "model": "cal2"
+ },
+ {
+  "name": "WSOP Main Event 2024, 9 left",
+  "set": "real table",
+  "key": "icm9_76cf14581777dcc6",
+  "request": {
+   "players": 9,
+   "stack": 89.81,
+   "payouts": [
+    10000000,
+    6000000,
+    4000000,
+    3000000,
+    2500000,
+    2000000,
+    1500000,
+    1250000,
+    1000000
+   ],
+   "stacks": {
+    "UTG": 58.88,
+    "UTG1": 52.25,
+    "LJ": 16.69,
+    "HJ": 11.44,
+    "CO": 42.06,
+    "BTN": 33.06,
+    "SB": 15.94,
+    "BB": 59.13
+   },
+   "ante": 0.11
+  },
+  "players": 9,
+  "nodes": 2770,
+  "iterations": 1500,
+  "mbb": 0.037,
+  "mbb_seats": [
+   0.033,
+   0.024,
+   0.025,
+   0.057,
+   0.025,
+   0.041,
+   0.088,
+   0.02,
+   0.016
+  ],
+  "seconds": 123.5,
+  "bytes": 18520,
+  "label": "9 players, stacks UTG 58.88 \u00b7 UTG1 52.25 \u00b7 UTG2 89.81 \u00b7 LJ 16.69 \u00b7 HJ 11.44 \u00b7 CO 42.06 \u00b7 BTN 33.06 \u00b7 SB 15.94 \u00b7 BB 59.13bb, 0.11bb ante each, prize equity (ICM, Malmuth-Harville): 9 paid in the model (10,000,000/6,000,000/4,000,000/\u2026), opens 2.5bb, SB 3x or limp, a jam beside the open from 25bb, 3bets 3x / 4.8x from the blinds, 7 or more players: at most two see a flop, nobody cold 4bets or cold-calls a 3bet",
+  "model": "cal2"
+ },
+ {
+  "name": "WSOP Main Event 2023, 9 left",
+  "set": "real table",
+  "key": "icm9_cd29d5d6102f5b93",
+  "request": {
+   "players": 9,
+   "stack": 119.83,
+   "payouts": [
+    12100000,
+    6500000,
+    4000000,
+    3000000,
+    2400000,
+    1850000,
+    1425000,
+    1125000,
+    900000
+   ],
+   "stacks": {
+    "UTG": 62.17,
+    "UTG1": 75.25,
+    "UTG2": 56.67,
+    "LJ": 26.58,
+    "CO": 42.25,
+    "BTN": 34.75,
+    "SB": 16.5,
+    "BB": 68.08
+   },
+   "ante": 0.11
+  },
+  "players": 9,
+  "nodes": 3288,
+  "iterations": 1500,
+  "mbb": 0.048,
+  "mbb_seats": [
+   0.035,
+   0.043,
+   0.048,
+   0.111,
+   0.018,
+   0.044,
+   0.073,
+   0.034,
+   0.024
+  ],
+  "seconds": 145.3,
+  "bytes": 22519,
+  "label": "9 players, stacks UTG 62.17 \u00b7 UTG1 75.25 \u00b7 UTG2 56.67 \u00b7 LJ 26.58 \u00b7 HJ 119.83 \u00b7 CO 42.25 \u00b7 BTN 34.75 \u00b7 SB 16.5 \u00b7 BB 68.08bb, 0.11bb ante each, prize equity (ICM, Malmuth-Harville): 9 paid in the model (12,100,000/6,500,000/4,000,000/\u2026), opens 2.5bb, SB 3x or limp, a jam beside the open from 25bb, 3bets 3x / 4.8x from the blinds, 7 or more players: at most two see a flop, nobody cold 4bets or cold-calls a 3bet",
+  "model": "cal2"
+ },
+ {
+  "name": "WSOP Main Event 2019, 9 left",
+  "set": "real table",
+  "key": "icm9_5f5b74c3992d93fc",
+  "request": {
+   "players": 9,
+   "stack": 177.0,
+   "payouts": [
+    10000000,
+    6000000,
+    4000000,
+    3000000,
+    2200000,
+    1850000,
+    1525000,
+    1250000,
+    1000000
+   ],
+   "stacks": {
+    "UTG": 43.0,
+    "UTG1": 20.2,
+    "UTG2": 60.6,
+    "LJ": 99.3,
+    "HJ": 23.4,
+    "CO": 37.8,
+    "SB": 20.1,
+    "BB": 33.4
+   },
+   "ante": 0.11
+  },
+  "players": 9,
+  "nodes": 2705,
+  "iterations": 1500,
+  "mbb": 0.104,
+  "mbb_seats": [
+   0.067,
+   0.07,
+   0.062,
+   0.564,
+   0.045,
+   0.045,
+   0.022,
+   0.036,
+   0.024
+  ],
+  "seconds": 115.5,
+  "bytes": 19314,
+  "label": "9 players, stacks UTG 43 \u00b7 UTG1 20.2 \u00b7 UTG2 60.6 \u00b7 LJ 99.3 \u00b7 HJ 23.4 \u00b7 CO 37.8 \u00b7 BTN 177 \u00b7 SB 20.1 \u00b7 BB 33.4bb, 0.11bb ante each, prize equity (ICM, Malmuth-Harville): 9 paid in the model (10,000,000/6,000,000/4,000,000/\u2026), opens 2.5bb, SB 3x or limp, a jam beside the open from 25bb, 3bets 3x / 4.8x from the blinds, 7 or more players: at most two see a flop, nobody cold 4bets or cold-calls a 3bet",
+  "model": "cal2"
+ },
+ {
+  "name": "WSOP Europe Main Event 2025, 8 left",
+  "set": "real table",
+  "key": "icm8_5419329ca778b3e1",
+  "request": {
+   "players": 8,
+   "stack": 53.6,
+   "payouts": [
+    1140000,
+    757000,
+    525000,
+    370000,
+    265000,
+    195000,
+    145000,
+    110000
+   ],
+   "stacks": {
+    "UTG": 39.4,
+    "LJ": 20.1,
+    "HJ": 44.1,
+    "CO": 31.6,
+    "BTN": 6.0,
+    "SB": 27.9,
+    "BB": 41.0
+   },
+   "ante": 0.13
+  },
+  "players": 8,
+  "nodes": 1569,
+  "iterations": 1500,
+  "mbb": 0.154,
+  "mbb_seats": [
+   0.083,
+   0.068,
+   0.162,
+   0.218,
+   0.322,
+   0.174,
+   0.02,
+   0.185
+  ],
+  "seconds": 52.2,
+  "bytes": 12583,
+  "label": "8 players, stacks UTG 39.4 \u00b7 UTG1 53.6 \u00b7 LJ 20.1 \u00b7 HJ 44.1 \u00b7 CO 31.6 \u00b7 BTN 6 \u00b7 SB 27.9 \u00b7 BB 41bb, 0.13bb ante each, prize equity (ICM, Malmuth-Harville): 8 paid in the model (1,140,000/757,000/525,000/\u2026), opens 2.5bb, SB 3x or limp, a jam beside the open from 25bb, 3bets 3x / 4.8x from the blinds, 7 or more players: at most two see a flop, nobody cold 4bets or cold-calls a 3bet",
+  "model": "cal2"
+ },
+ {
+  "name": "EPT Paris Main Event 2026, 7 left",
+  "set": "real table",
+  "key": "icm7_28be55746adb47c2",
+  "request": {
+   "players": 7,
+   "stack": 149.5,
+   "payouts": [
+    1148600,
+    717350,
+    512400,
+    394150,
+    303150,
+    233200,
+    179350
+   ],
+   "stacks": {
+    "UTG": 13.0,
+    "HJ": 19.67,
+    "CO": 15.0,
+    "BTN": 21.33,
+    "SB": 33.5,
+    "BB": 42.67
+   },
+   "ante": 0.14
+  },
+  "players": 7,
+  "nodes": 1224,
+  "iterations": 1500,
+  "mbb": 0.045,
+  "mbb_seats": [
+   0.023,
+   0.012,
+   0.028,
+   0.148,
+   0.026,
+   0.034,
+   0.043
+  ],
+  "seconds": 36.7,
+  "bytes": 8586,
+  "label": "7 players, stacks UTG 13 \u00b7 LJ 149.5 \u00b7 HJ 19.67 \u00b7 CO 15 \u00b7 BTN 21.33 \u00b7 SB 33.5 \u00b7 BB 42.67bb, 0.14bb ante each, prize equity (ICM, Malmuth-Harville): 7 paid in the model (1,148,600/717,350/512,400/\u2026), opens 2.5bb, SB 3x or limp, a jam beside the open from 25bb, 3bets 3x / 4.8x from the blinds, 7 or more players: at most two see a flop, nobody cold 4bets or cold-calls a 3bet",
+  "model": "cal2"
+ },
+ {
+  "name": "EPT Monte Carlo Main Event 2026, 8 left",
+  "set": "real table",
+  "key": "icm8_701242b151a59367",
+  "request": {
+   "players": 8,
+   "stack": 58.0,
+   "payouts": [
+    825000,
+    515000,
+    368750,
+    283550,
+    218300,
+    167850,
+    129050,
+    99450
+   ],
+   "stacks": {
+    "UTG": 36.2,
+    "UTG1": 18.4,
+    "HJ": 25.6,
+    "CO": 32.0,
+    "BTN": 19.8,
+    "SB": 29.0,
+    "BB": 23.6
+   },
+   "ante": 0.13
+  },
+  "players": 8,
+  "nodes": 1482,
+  "iterations": 1500,
+  "mbb": 0.063,
+  "mbb_seats": [
+   0.025,
+   0.134,
+   0.038,
+   0.139,
+   0.039,
+   0.027,
+   0.065,
+   0.038
+  ],
+  "seconds": 60.4,
+  "bytes": 9770,
+  "label": "8 players, stacks UTG 36.2 \u00b7 UTG1 18.4 \u00b7 LJ 58 \u00b7 HJ 25.6 \u00b7 CO 32 \u00b7 BTN 19.8 \u00b7 SB 29 \u00b7 BB 23.6bb, 0.13bb ante each, prize equity (ICM, Malmuth-Harville): 8 paid in the model (825,000/515,000/368,750/\u2026), opens 2.5bb, SB 3x or limp, a jam beside the open from 25bb, 3bets 3x / 4.8x from the blinds, 7 or more players: at most two see a flop, nobody cold 4bets or cold-calls a 3bet",
+  "model": "cal2"
+ },
+ {
+  "name": "EPT Prague Main Event 2026, 5 left",
+  "set": "real table",
+  "key": "icm5_8f9e95248b0e3f59",
+  "request": {
+   "players": 5,
+   "stack": 202.55,
+   "payouts": [
+    1025000,
+    689950,
+    470500,
+    361950,
+    278400
+   ],
+   "stacks": {
+    "HJ": 17.35,
+    "CO": 91.25,
+    "BTN": 40.75,
+    "BB": 42.95
+   },
+   "ante": 0.2
+  },
+  "players": 5,
+  "nodes": 2429,
+  "iterations": 1500,
+  "mbb": 1.702,
+  "mbb_seats": [
+   6.048,
+   0.82,
+   1.319,
+   0.191,
+   0.132
+  ],
+  "seconds": 60.4,
+  "bytes": 17436,
+  "label": "5 players, stacks HJ 17.35 \u00b7 CO 91.25 \u00b7 BTN 40.75 \u00b7 SB 202.55 \u00b7 BB 42.95bb, 0.2bb ante each, prize equity (ICM, Malmuth-Harville): 5 paid in the model (1,025,000/689,950/470,500/\u2026), opens 2.5bb, SB 3x or limp, a jam beside the open from 25bb, 3bets 3x / 4.8x from the blinds",
+  "model": "cal2"
+ },
+ {
+  "name": "EPT Barcelona Main Event 2025, 6 left",
+  "set": "real table",
+  "key": "icm6_77a26b867a69701b",
+  "request": {
+   "players": 6,
+   "stack": 58.9,
+   "payouts": [
+    1436000,
+    898350,
+    641200,
+    493250,
+    379350,
+    291800
+   ],
+   "stacks": {
+    "UTG": 38.1,
+    "HJ": 38.8,
+    "CO": 33.6,
+    "BTN": 30.5,
+    "SB": 45.5
+   },
+   "ante": 0.17
+  },
+  "players": 6,
+  "nodes": 5869,
+  "iterations": 1500,
+  "mbb": 0.825,
+  "mbb_seats": [
+   0.444,
+   0.925,
+   1.525,
+   1.551,
+   0.476,
+   0.028
+  ],
+  "seconds": 184.2,
+  "bytes": 35197,
+  "label": "6 players, stacks UTG 38.1 \u00b7 HJ 38.8 \u00b7 CO 33.6 \u00b7 BTN 30.5 \u00b7 SB 45.5 \u00b7 BB 58.9bb, 0.17bb ante each, prize equity (ICM, Malmuth-Harville): 6 paid in the model (1,436,000/898,350/641,200/\u2026), opens 2.5bb, SB 3x or limp, a jam beside the open from 25bb, 3bets 3x / 4.8x from the blinds",
+  "model": "cal2"
+ },
+ {
+  "name": "EPT Monte Carlo Main Event 2024, 7 left",
+  "set": "real table",
+  "key": "icm7_adacef29ea8264cf",
+  "request": {
+   "players": 7,
+   "stack": 76.67,
+   "payouts": [
+    1000000,
+    620500,
+    442900,
+    340500,
+    261700,
+    201000,
+    154900
+   ],
+   "stacks": {
+    "LJ": 52.67,
+    "HJ": 21.33,
+    "CO": 31.67,
+    "BTN": 22.33,
+    "SB": 12.67,
+    "BB": 24.33
+   },
+   "ante": 0.14
+  },
+  "players": 7,
+  "nodes": 794,
+  "iterations": 1500,
+  "mbb": 0.027,
+  "mbb_seats": [
+   0.023,
+   0.025,
+   0.033,
+   0.032,
+   0.027,
+   0.027,
+   0.02
+  ],
+  "seconds": 23.8,
+  "bytes": 6354,
+  "label": "7 players, stacks UTG 76.67 \u00b7 LJ 52.67 \u00b7 HJ 21.33 \u00b7 CO 31.67 \u00b7 BTN 22.33 \u00b7 SB 12.67 \u00b7 BB 24.33bb, 0.14bb ante each, prize equity (ICM, Malmuth-Harville): 7 paid in the model (1,000,000/620,500/442,900/\u2026), opens 2.5bb, SB 3x or limp, a jam beside the open from 25bb, 3bets 3x / 4.8x from the blinds, 7 or more players: at most two see a flop, nobody cold 4bets or cold-calls a 3bet",
+  "model": "cal2"
+ },
+ {
+  "name": "EPT Barcelona Main Event 2024, 6 left",
+  "set": "real table",
+  "key": "icm6_426ad2c7e5399ebc",
+  "request": {
+   "players": 6,
+   "stack": 60.6,
+   "payouts": [
+    1512000,
+    944000,
+    674150,
+    518600,
+    398950,
+    306900
+   ],
+   "stacks": {
+    "HJ": 58.3,
+    "CO": 33.2,
+    "BTN": 21.1,
+    "SB": 22.1,
+    "BB": 41.7
+   },
+   "ante": 0.17
+  },
+  "players": 6,
+  "nodes": 4186,
+  "iterations": 1500,
+  "mbb": 0.787,
+  "mbb_seats": [
+   0.165,
+   0.593,
+   1.35,
+   1.983,
+   0.561,
+   0.073
+  ],
+  "seconds": 150.6,
+  "bytes": 21296,
+  "label": "6 players, stacks UTG 60.6 \u00b7 HJ 58.3 \u00b7 CO 33.2 \u00b7 BTN 21.1 \u00b7 SB 22.1 \u00b7 BB 41.7bb, 0.17bb ante each, prize equity (ICM, Malmuth-Harville): 6 paid in the model (1,512,000/944,000/674,150/\u2026), opens 2.5bb, SB 3x or limp, a jam beside the open from 25bb, 3bets 3x / 4.8x from the blinds",
+  "model": "cal2"
+ },
+ {
+  "name": "EPT Monte Carlo Main Event 2023, 6 left",
+  "set": "real table",
+  "key": "icm6_2fbb3849cf5ccd35",
+  "request": {
+   "players": 6,
+   "stack": 82.7,
+   "payouts": [
+    890000,
+    556600,
+    397450,
+    305750,
+    235150,
+    180900
+   ],
+   "stacks": {
+    "UTG": 81.35,
+    "CO": 43.05,
+    "BTN": 34.15,
+    "SB": 51.3,
+    "BB": 36.75
+   },
+   "ante": 0.17
+  },
+  "players": 6,
+  "nodes": 6236,
+  "iterations": 1500,
+  "mbb": 0.889,
+  "mbb_seats": [
+   0.319,
+   0.895,
+   1.763,
+   1.639,
+   0.651,
+   0.069
+  ],
+  "seconds": 184.9,
+  "bytes": 31986,
+  "label": "6 players, stacks UTG 81.35 \u00b7 HJ 82.7 \u00b7 CO 43.05 \u00b7 BTN 34.15 \u00b7 SB 51.3 \u00b7 BB 36.75bb, 0.17bb ante each, prize equity (ICM, Malmuth-Harville): 6 paid in the model (890,000/556,600/397,450/\u2026), opens 2.5bb, SB 3x or limp, a jam beside the open from 25bb, 3bets 3x / 4.8x from the blinds",
+  "model": "cal2"
+ },
+ {
+  "name": "SCOOP 74-H Main Event 2020, 9 left",
+  "set": "real table",
+  "key": "icm9_12b2e0c0e1524f75",
+  "request": {
+   "players": 9,
+   "stack": 128.46,
+   "payouts": [
+    1062966.47,
+    776869.63,
+    567776.18,
+    414959.81,
+    303273.47,
+    221647.98,
+    161991.56,
+    118392.03,
+    95745.15
+   ],
+   "stacks": {
+    "UTG": 28.65,
+    "UTG1": 40.94,
+    "UTG2": 15.26,
+    "LJ": 39.28,
+    "HJ": 95.23,
+    "CO": 28.82,
+    "BTN": 68.38,
+    "SB": 62.47
+   },
+   "ante": 0.13
+  },
+  "players": 9,
+  "nodes": 3487,
+  "iterations": 1500,
+  "mbb": 0.038,
+  "mbb_seats": [
+   0.041,
+   0.052,
+   0.053,
+   0.052,
+   0.026,
+   0.06,
+   0.025,
+   0.022,
+   0.01
+  ],
+  "seconds": 131.1,
+  "bytes": 24575,
+  "label": "9 players, stacks UTG 28.65 \u00b7 UTG1 40.94 \u00b7 UTG2 15.26 \u00b7 LJ 39.28 \u00b7 HJ 95.23 \u00b7 CO 28.82 \u00b7 BTN 68.38 \u00b7 SB 62.47 \u00b7 BB 128.46bb, 0.13bb ante each, prize equity (ICM, Malmuth-Harville): 9 paid in the model (1,062,966.47/776,869.63/567,776.18/\u2026), opens 2.5bb, SB 3x or limp, a jam beside the open from 25bb, 3bets 3x / 4.8x from the blinds, 7 or more players: at most two see a flop, nobody cold 4bets or cold-calls a 3bet",
+  "model": "cal2"
+ },
+ {
+  "name": "SCOOP 96-H Main Event 2nd Chance 2020, 9 left",
+  "set": "real table",
+  "key": "icm9_fe7e841bee25553d",
+  "request": {
+   "players": 9,
+   "stack": 103.88,
+   "payouts": [
+    416742,
+    309752,
+    230230,
+    171123,
+    127191,
+    94537,
+    70267,
+    52227,
+    42196
+   ],
+   "stacks": {
+    "UTG": 75.46,
+    "UTG1": 29.81,
+    "UTG2": 14.83,
+    "LJ": 42.82,
+    "CO": 41.28,
+    "BTN": 52.9,
+    "SB": 18.1,
+    "BB": 85.91
+   },
+   "ante": 0.13
+  },
+  "players": 9,
+  "nodes": 3313,
+  "iterations": 1500,
+  "mbb": 0.034,
+  "mbb_seats": [
+   0.033,
+   0.03,
+   0.034,
+   0.04,
+   0.026,
+   0.03,
+   0.065,
+   0.023,
+   0.026
+  ],
+  "seconds": 133.6,
+  "bytes": 22522,
+  "label": "9 players, stacks UTG 75.46 \u00b7 UTG1 29.81 \u00b7 UTG2 14.83 \u00b7 LJ 42.82 \u00b7 HJ 103.88 \u00b7 CO 41.28 \u00b7 BTN 52.9 \u00b7 SB 18.1 \u00b7 BB 85.91bb, 0.13bb ante each, prize equity (ICM, Malmuth-Harville): 9 paid in the model (416,742/309,752/230,230/\u2026), opens 2.5bb, SB 3x or limp, a jam beside the open from 25bb, 3bets 3x / 4.8x from the blinds, 7 or more players: at most two see a flop, nobody cold 4bets or cold-calls a 3bet",
+  "model": "cal2"
+ },
+ {
+  "name": "SCOOP 44-H Sunday High Roller 2020, 9 left",
+  "set": "real table",
+  "key": "icm9_ae3d21677ed299a3",
+  "request": {
+   "players": 9,
+   "stack": 121.14,
+   "payouts": [
+    253819,
+    192487,
+    145975,
+    110702,
+    83952,
+    63666,
+    48282,
+    36615,
+    27767
+   ],
+   "stacks": {
+    "UTG": 13.18,
+    "UTG1": 72.86,
+    "LJ": 22.36,
+    "HJ": 61.16,
+    "CO": 12.97,
+    "BTN": 110.15,
+    "SB": 15.79,
+    "BB": 41.82
+   },
+   "ante": 0.13
+  },
+  "players": 9,
+  "nodes": 3188,
+  "iterations": 1500,
+  "mbb": 0.031,
+  "mbb_seats": [
+   0.029,
+   0.05,
+   0.016,
+   0.031,
+   0.027,
+   0.037,
+   0.028,
+   0.029,
+   0.036
+  ],
+  "seconds": 122.5,
+  "bytes": 19508,
+  "label": "9 players, stacks UTG 13.18 \u00b7 UTG1 72.86 \u00b7 UTG2 121.14 \u00b7 LJ 22.36 \u00b7 HJ 61.16 \u00b7 CO 12.97 \u00b7 BTN 110.15 \u00b7 SB 15.79 \u00b7 BB 41.82bb, 0.13bb ante each, prize equity (ICM, Malmuth-Harville): 9 paid in the model (253,819/192,487/145,975/\u2026), opens 2.5bb, SB 3x or limp, a jam beside the open from 25bb, 3bets 3x / 4.8x from the blinds, 7 or more players: at most two see a flop, nobody cold 4bets or cold-calls a 3bet",
+  "model": "cal2"
+ },
+ {
+  "name": "Stadium Series High Grand Final 2020, 9 left",
+  "set": "real table",
+  "key": "icm9_7ef373f05a6cc019",
+  "request": {
+   "players": 9,
+   "stack": 168.61,
+   "payouts": [
+    821988.5,
+    594062,
+    429336,
+    310287,
+    224248.5,
+    162067.5,
+    117128,
+    84650,
+    67991.5
+   ],
+   "stacks": {
+    "UTG": 38.49,
+    "UTG1": 29.32,
+    "UTG2": 43.53,
+    "HJ": 24.25,
+    "CO": 119.71,
+    "BTN": 22.01,
+    "SB": 14.15,
+    "BB": 25.42
+   },
+   "ante": 0.13
+  },
+  "players": 9,
+  "nodes": 1918,
+  "iterations": 1500,
+  "mbb": 0.052,
+  "mbb_seats": [
+   0.066,
+   0.058,
+   0.059,
+   0.019,
+   0.041,
+   0.032,
+   0.131,
+   0.033,
+   0.03
+  ],
+  "seconds": 65.1,
+  "bytes": 12744,
+  "label": "9 players, stacks UTG 38.49 \u00b7 UTG1 29.32 \u00b7 UTG2 43.53 \u00b7 LJ 168.61 \u00b7 HJ 24.25 \u00b7 CO 119.71 \u00b7 BTN 22.01 \u00b7 SB 14.15 \u00b7 BB 25.42bb, 0.13bb ante each, prize equity (ICM, Malmuth-Harville): 9 paid in the model (821,988.5/594,062/429,336/\u2026), opens 2.5bb, SB 3x or limp, a jam beside the open from 25bb, 3bets 3x / 4.8x from the blinds, 7 or more players: at most two see a flop, nobody cold 4bets or cold-calls a 3bet",
+  "model": "cal2"
  }
 ]

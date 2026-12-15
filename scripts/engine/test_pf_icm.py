@@ -137,6 +137,24 @@ class Chips(unittest.TestCase):
             gw.iterate(t)
         self.assertLess(np.abs(gc.average() - gw.average()).max(), 1e-8)
 
+    def test_an_ante_is_dead_money_whoever_puts_it_in(self):
+        # a big-blind ante the big blind's alone, in the main pot whoever wins: with the same chips behind every seat and
+        # the same pot, the game in chips is the one where each seat puts in its share, whatever happens to the pot
+        ante = np.array([0.0, 0.0, 0.0, 1.0])
+        self.assertEqual(I.outcome(np.array([2.0, 0.0, 0.5, 3.0]), [0, 3], [0, 3], ante).tolist(), [5.5, 0, 0, 0])
+        self.assertEqual(I.outcome(np.array([8.0, 5.0, 0.5, 9.0]), [0, 1, 3], [1, 3, 0], ante).tolist(), [0, 16.5, 0, 6.0])
+        pos, cap = SEATS[4], [25, 12, 40, 18]
+        model = I.flop_model(25)
+        ga = I.game(pos, [c + 0.25 for c in cap], [0.25] * 4, model=model)
+        gb = I.game(pos, [25, 12, 40, 19], [0, 0, 0, 1.0], model=model)
+        self.assertIsNone(ga.antes)
+        self.assertEqual(ga.N, gb.N)
+        for t in range(1, 31):
+            ga.iterate(t)
+            gb.iterate(t)
+        self.assertLess(np.abs(ga.average() - gb.average()).max(), 1e-9)
+        self.assertAlmostEqual(ga.exploitability(), gb.exploitability(), places=9)
+
 
 class Calibrated(unittest.TestCase):
     """engine/pf_icm_calib.py: pf_icm's tree on pf_engine's game with the calibrated flop values, a cross-check of
