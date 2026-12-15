@@ -507,6 +507,20 @@ def iterate(run: Run, pool, start: str, step: float, log=print):
     return hist
 
 
+def history(d: str) -> list:
+    """A run round by round: what each seat could win (in sample, and held out with its error), each decision's totals and
+    how far the largest of them moved from the round before, in points."""
+    out, k, last = [], 0, None
+    while os.path.exists(os.path.join(d, f"round{k}.npz")):
+        with np.load(os.path.join(d, f"round{k}.npz")) as z:
+            st = json.loads(str(z["stats"]))
+        out.append(dict({x: st.get(x) for x in ("flops", "fine", "gain", "held", "held_se", "value", "step", "cpu")}, round=k,
+                        freq=st["freq"], moved={} if last is None else {
+                            q: max(abs(a - b) for a, b in zip(v, last[q])) for q, v in st["freq"].items()}))
+        last, k = st["freq"], k + 1
+    return out
+
+
 def load_round(d: str, k: int = -1):
     ks = sorted(int(f[5:-4]) for f in os.listdir(d) if f.startswith("round") and f.endswith(".npz"))
     k = ks[k] if k < 0 else k
@@ -664,6 +678,8 @@ def main():
     r.add_argument("--dir", required=True)
     r.add_argument("--round", type=int, default=-1)
     r.add_argument("--out")
+    r = sub.add_parser("history", help="a run round by round: gains, totals and how far they moved")
+    r.add_argument("--dir", required=True)
     r = sub.add_parser("halves", help="a round's flops in two disjoint halves: what the subset leaves open")
     r.add_argument("--dir", required=True)
     r.add_argument("--round", type=int, default=-1)
@@ -680,6 +696,12 @@ def main():
                            "lz4": R.compare(H.frequencies(game, lz4_profile(game.spec)[0]), r)}
                        for k, r in R.REFS.items() if r["spec"] == game.spec.name}
         _report(out, a.out)
+    if a.cmd == "history":
+        for h in history(a.dir):
+            print(f"{h['round']:3d} {h['flops']:4d} flops  held out {h['held'][0]:6.1f} +- {h['held_se'][0]:4.1f} "
+                  f"{h['held'][1]:6.1f} +- {h['held_se'][1]:4.1f}  step {h['step']:.2f}  largest move "
+                  f"{max(h['moved'].values(), default=0.0):5.1f}: "
+                  + "  ".join(f"{q or 'first in'} {x:.1f}" for q, x in h["moved"].items()))
     if a.cmd == "halves":
         with open(os.path.join(a.dir, "run.json")) as f:
             game = H.Game(H.SPECS[json.load(f)["spec"]])

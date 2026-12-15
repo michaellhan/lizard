@@ -260,6 +260,11 @@ class Loop(unittest.TestCase):
             t = F.transfer(g, rnd, rnd)                                    # (to the ranges it was solved at: nothing)
             self.assertLess(max(x["by_class"] for o in t["pots"].values() for x in o.values()), 1e-6)
             self.assertLess(max(t["reply"]), 1e-3)
+            past = F.history(os.path.join(d, "a"))
+            self.assertEqual([x["round"] for x in past], [0, 1, 2, 3])
+            self.assertEqual(past[0]["moved"], {})
+            self.assertAlmostEqual(past[3]["moved"][""], max(abs(a - b) for a, b in zip(hist[3]["freq"][""],
+                                                                                       hist[2]["freq"][""])))
             h = F.halves(g, rnd, 300)
             self.assertEqual(set(h["distance"]), {n.key for n in g.decs})
             self.assertTrue(all(x >= -0.01 for c in h["cross"] for x in c))
