@@ -33,6 +33,13 @@ What is new:
   `five` is the 5bet's rule: None all-in (as before; with the charts' sizes, theirs: 2.3x, all-in where it would
   commit the stack), 0 no 5bet (facing a 4bet, call or fold), x > 0 a 5bet to x times the 4bet with the 6bet all-in.
   A 5bet pot that sees a flop is valued as a 4bet pot.
+* **A hand's own raise sizes** (2026-12-15, W19; docs/ACCURACY.md section 46). With `sizing="chart"`, `at` sets a level
+  of raise apart from the charts' rule, by AT_KEYS: the multiplier of the bet faced (the other live players' chips beyond
+  what they posted added on top, as the charts' rule adds them), or 0 for all-in. Such a raise is to the cent, at least
+  the smallest full raise, and all-in only where it reaches the stack (not where it would commit it); a level `at`
+  leaves out keeps the charts' rule and rounding. `limpers` names the seats that may limp first in or over-limp in place
+  of every seat (`limps`), so a hand's limp is in the tree without every other seat's. Neither set, the tree is the one
+  before.
 * **The payoff** (`payoff`, ChipPayoff by default): a function of each seat's chip result at a terminal outcome. Chip
   EV is linear and exact. A nonlinear payoff (prize equity) is evaluated per outcome: at a heads-up terminal each of
   the two winners (a folded seat's utility weighted by the pot's chance to go each way, taken over the two players'
@@ -63,16 +70,34 @@ class ChipPayoff:
 
 
 # ----------------------------------------------------------------------------- the tree
+# The levels of raise `at` can size, as the charts' rule tells them apart (gto/advisor.py _default_size): the first raise
+# (the small blind's own, and over limpers from a seat that posted or not), the 3bet (from a seat that posted, the big
+# blind's over a small blind's open, or neither), the 4bet and the 5bet (the 6bet is all-in)
+AT_KEYS = ("open", "sb_open", "iso", "blind_iso", "ip_3bet", "blind_3bet", "bvb_3bet", "four_x", "five_x")
+
+
+def at_key(n_raises: int, posted: bool, is_sb: bool, bb_over_sb: bool, extra: float) -> str:
+    """The level a raise is at: `posted`, its seat posted a blind or the straddle; `bb_over_sb`, the big blind over the
+    small blind's raise; `extra`, the other live players' chips beyond what they posted."""
+    if n_raises == 0:
+        return ("blind_iso" if posted else "iso") if extra > 0 else "sb_open" if is_sb else "open"
+    if n_raises == 1:
+        return "bvb_3bet" if bb_over_sb and extra == 0 else "blind_3bet" if posted else "ip_3bet"
+    return "four_x" if n_raises == 2 else "five_x"
+
+
 def build(positions: Sequence[str], stacks: Sequence[float], sizes: Optional[G.Sizes] = None,
           max_players: int = 3, max_players_raised: int = 2, sb_limp: bool = False, ante: float = 0.0,
           straddle: bool = False, cold4: bool = True, limps: bool = False,
           opens: Optional[Dict[str, float]] = None, sizing: str = "tree", straddler: Optional[str] = None,
-          five: Optional[float] = None) -> G.Node:
+          five: Optional[float] = None, at: Optional[Dict[str, float]] = None,
+          limpers: Optional[Sequence[str]] = None) -> G.Node:
     """pf_game.build with each seat's own stack (`stacks`, bb before the ante, in `positions` order), `cold4`
     (False: from the 3bet on, a player who hasn't put chips in voluntarily only folds), `limps` (any seat may limp
     first in or over-limp; not with a straddle), `opens` (a position's own open size, bb), `sizing` ("tree" or
     "chart": the charts' raise sizes), `straddler` (the straddle's seat, the first by default; not a blind) and
-    `five` (the 5bet: None all-in, 0 none, x > 0 a raise to x times the 4bet)."""
+    `five` (the 5bet: None all-in, 0 none, x > 0 a raise to x times the 4bet). With "chart" sizes, `at` (AT_KEYS: a
+    level of raise's own multiplier, 0 all-in); `limpers`, the only seats `limps` lets limp (None: every seat)."""
     sizes = sizes or G.Sizes()
     n = len(positions)
     pos = list(positions)
@@ -83,6 +108,8 @@ def build(positions: Sequence[str], stacks: Sequence[float], sizes: Optional[G.S
         raise ValueError("a blind can't straddle")
     limps = bool(limps) and not straddle
     chart = sizing == "chart"
+    at = dict(at or {}) if chart else {}
+    may_limp = set(range(n)) if limpers is None else {pos.index(p) for p in limpers if p in pos} | {bb}
     open_of = {} if chart else {pos.index(p): float(v) for p, v in (opens or {}).items() if p in pos}
     # raises allowed in all: open, 3bet, 4bet, then a 5bet all-in; with a sized 5bet (or the charts' rule, which sizes
     # a 5bet as a 4bet and jams it when it would commit the stack) a 6bet all-in too
@@ -101,6 +128,9 @@ def build(positions: Sequence[str], stacks: Sequence[float], sizes: Optional[G.S
     def chart_to(p, cur, n_raises, last, bets, live, min_raise):
         """gto/advisor.py _default_size, then _legal_to's rounding (half to even) and smallest raise."""
         extra = sum(max(0.0, bets[r] - posted[r]) for r in live if r != p and r != last)
+        own = at.get(at_key(n_raises, p in blinds, p == sb, p == bb and last == sb, extra)) if at else None
+        if own is not None:
+            return max(round(cur * own + extra, 2), cur + min_raise) if own > 0 else np.inf, True
         if n_raises == 0:
             to = cur * (4.0 if p in blinds else 3.0) + extra if extra > 0 else (3.0 if p == sb else 2.5) * cur
         elif n_raises == 1:
@@ -111,7 +141,7 @@ def build(positions: Sequence[str], stacks: Sequence[float], sizes: Optional[G.S
         else:
             to = cur * 2.3 + extra
         lo = np.ceil((cur + min_raise) * 2 - 1e-9) / 2
-        return max(round(float(to) * 2) / 2, lo)
+        return max(round(float(to) * 2) / 2, lo), False
 
     def raise_to(p, cur, n_raises, last, callers, bets, limpers=0):
         if n_raises == 3 and five:
@@ -175,7 +205,7 @@ def build(positions: Sequence[str], stacks: Sequence[float], sizes: Optional[G.S
             # open-limps and over-limps: a seat facing the big blind calls it while fewer than max_players are in;
             # the big blind with limpers in checks (its "call" puts nothing in)
             in_pot = sum(1 for r in live if bets[r] >= cur - 1e-9)
-            if bets[q] >= cur - 1e-9 or in_pot < max_players:
+            if bets[q] >= cur - 1e-9 or (in_pot < max_players and q in may_limp):
                 b2 = list(bets); b2[q] = min(cur, stk[q])
                 names.append("call")
                 kids.append(rec(b2, folded, acted | {q}, vol | ({q} if bets[q] < cur - 1e-9 else set()), 0, last,
@@ -207,14 +237,14 @@ def build(positions: Sequence[str], stacks: Sequence[float], sizes: Optional[G.S
             limpers = sum(1 for r in live if r != q and r in vol) if n_raises == 0 else 0
             if chart:
                 tos = [m[2] for m in line if m[1] in ("raise", "all-in")]
-                to = chart_to(q, cur, n_raises, last, bets, live, max([1.0] + [y - x for x, y in zip([1.0] + tos, tos)]))
+                to, own = chart_to(q, cur, n_raises, last, bets, live, max([1.0] + [y - x for x, y in zip([1.0] + tos, tos)]))
                 # the charts' all-in (gto/advisor.py Advisor's preflop answer): a raise putting in COMMIT (0.4) of the
                 # stack, or leaving under JAM_SPR pots behind once called (JAM_SPR_DEEP at 80bb and deeper), or an
                 # open at PUSH_FOLD_STACK (12bb) or shorter
                 pot_called = sum(bets) + ante * n + 2 * to - bets[q] - cur
                 spr_bar = 1.25 if stk[q] + ante >= 80.0 - 1e-9 else 1.5
-                jam = (to >= sizes.jam_frac * stk[q] or stk[q] - to < spr_bar * pot_called
-                       or (n_raises == 0 and stk[q] + ante <= 12.0 + 1e-9))
+                jam = not own and (to >= sizes.jam_frac * stk[q] or stk[q] - to < spr_bar * pot_called
+                                   or (n_raises == 0 and stk[q] + ante <= 12.0 + 1e-9))
             else:
                 to = raise_to(q, cur, n_raises, last, callers, bets, limpers)
                 jam = to >= sizes.jam_frac * eff

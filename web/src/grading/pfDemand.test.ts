@@ -3,6 +3,7 @@ import type { AdvisorResponse, AdvisorState } from "@/solver/protocol";
 import { SolverError, type Provenance, type SolveResult } from "@/solver/types";
 import { pfCache, pfCacheKey } from "@/features/study/pfStore";
 import { keptStatus, PfDemand, pfDemandWhy, type PfDemandStatus } from "./pfDemand";
+import { tableKey } from "./pfPlan";
 
 // A worker as engine/pf_solve.py answers the preflop-solve request (the protocol of features/study/pfSolve.ts): a game it
 // holds no solve of is "pf_unsolved" with its estimate; {"run"} chunks a solve on, {"export"} packs it, {"load"} hands one
@@ -93,6 +94,23 @@ describe("a game no stored solve is of, solved for the grade", () => {
     expect(w2.sent.some((s) => (s.preflop_solve as { run?: number }).run !== undefined)).toBe(true);
     expect(await pfCache.get(pfCacheKey("test", KEY))).toMatchObject({ blob: "UEZTMQ==" });
   });
+  it("keeps a game with its table and tree, so a later run finds those its hands' sizes fit, the newest first", async () => {
+    const tree = { sizing: "chart", at: { sb_open: 2.5 } };
+    const w = worker();
+    const d = new PfDemand(w.ask, { budgetS: 600, now: w.now, version: "test" });
+    expect(d.left()).toBe(600);
+    await d.node({ ...STATE, pf_tree: tree } as AdvisorState);
+    expect(d.left()).toBe(600 - 16);
+    expect(await pfCache.get(pfCacheKey("test", KEY))).toMatchObject({ game: { table: tableKey(STATE), tree } });
+    await pfCache.put(pfCacheKey("test", "older"), { blob: "x", it: 1, mbb: 1, at: 1, game: { table: "t", tree: { sizing: "chart" } } });
+    // (a game Study solved says nothing of itself, another sizing isn't the grade's, another build's solve isn't this one's)
+    await pfCache.put(pfCacheKey("test", "study"), { blob: "x", it: 1, mbb: 1, at: 2 });
+    await pfCache.put(pfCacheKey("test", "solver"), { blob: "x", it: 1, mbb: 1, at: 3, game: { table: "t", tree: null } });
+    await pfCache.put(pfCacheKey("other", "theirs"), { blob: "x", it: 1, mbb: 1, at: 4, game: { table: "t", tree: { sizing: "chart" } } });
+    expect(await new PfDemand(w.ask, { budgetS: 600, version: "test" }).kept()).toEqual([{ table: tableKey(STATE), tree }, { table: "t", tree: { sizing: "chart" } }]);
+    expect(await new PfDemand(w.ask, { budgetS: 600 }).kept()).toEqual([]);
+    for (const k of [pfCacheKey("test", "older"), pfCacheKey("test", "study"), pfCacheKey("test", "solver"), pfCacheKey("other", "theirs")]) await pfCache.del(k);
+  });
   it("doesn't start a game its time budget can't fit, and says a run with more can", async () => {
     const w = worker({ estimate: 400 });
     const d = new PfDemand(w.ask, { budgetS: 300, now: w.now });
@@ -134,6 +152,13 @@ describe("a game no stored solve is of, solved for the grade", () => {
       return worker().ask(st);
     };
     expect(await new PfDemand(never, { budgetS: 600 }).node(STATE)).toEqual({ unsolved: "This game's preflop (2 players, 33bb) wasn't solved: the solver kept stopping it." });
+  });
+  it("says in words that the worker ran out of memory, and leaves the game to a later run", async () => {
+    const trace = "Traceback (most recent call last):\n    ^^^^^^^^\nnumpy._core._exceptions._ArrayMemoryError: Unable to allocate 27.3 MiB for an array with shape (9, 2344, 169) and data type float64";
+    const broken = (how: (st: AdvisorState) => Promise<SolveResult>) => async (st: AdvisorState) => ((st.preflop_solve as { run?: number }).run !== undefined ? how(st) : worker().ask(st));
+    const want = { unsolved: "This game's preflop (2 players, 33bb) wasn't solved: the solver ran out of the memory a browser tab can give it.", later: true };
+    expect(await new PfDemand(broken(() => Promise.reject(new Error(trace))), { budgetS: 600 }).node(STATE)).toEqual(want);
+    expect(await new PfDemand(broken(() => Promise.resolve({ data: { error: trace } as AdvisorResponse, provenance: {} as Provenance })), { budgetS: 600 }).node(STATE)).toEqual(want);
   });
   it("throws on its own signal's abort, so a stopped run grades nothing more", async () => {
     const w = worker();

@@ -3,7 +3,7 @@
 // one width: routes.e2e.ts and content.e2e.ts carry the three widths of scenario 14.
 import { readFileSync } from "node:fs";
 import { expect, overflow, test, type Problems, noPreflopSolves, openGame, openScoreNotes } from "./fixtures";
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 
 const hh = (name: string) => readFileSync(new URL(`../../solver/tests/data/hh/${name}`, import.meta.url), "utf8");
 
@@ -669,7 +669,8 @@ for (const f of FORMATS) {
         continue;
       }
       // (a call or check where there's one, so hands reach the flop rather than ending in a jam; else the first)
-      const keep = options(page).filter({ hasText: /^\d?(call|check)/ });
+      // (by its name: its text starts with the key drawn on it)
+      const keep = page.getByRole("group", { name: "Your options" }).getByRole("button", { name: /^(call|check)/ });
       await ((await keep.count()) ? keep.first() : options(page).first()).click();
       await expect(next.or(options(page).first())).toBeVisible({ timeout: 120_000 });
       const said = await last.innerText();
@@ -749,6 +750,105 @@ test("7l. A game no stored solve is of, its box ticked: solved in this browser b
       }),
   );
   expect(kept.some((k) => /lz\d_2max_33bb_ch$/.test(k)), kept.join(", ")).toBe(true);
+  await clean(page, problems);
+});
+
+test("7m. A tournament spot no stored solve is of, its box ticked: solved in prize equity in this browser, then the preflop played and graded on that solve (W18)", async ({ page, problems }) => {
+  test.slow();
+  const fetched: string[] = [];
+  page.on("request", (r) => {
+    if (/\/solver\/pf\/icm/.test(r.url())) fetched.push(r.url());
+  });
+  // (3 players at 21bb, the button short at 13bb, 50/30/20: no stored spot, and a tree the browser solves in seconds)
+  await session(page, "tournament", async () => {
+    await page.getByLabel("Players", { exact: true }).selectOption("3");
+    await page.getByLabel("Stack in big blinds").fill("21");
+    await page.getByLabel("Stack at BTN").fill("13");
+    const box = page.getByLabel("Grade preflop by the preflop solve");
+    await expect(box).not.toBeChecked();
+    await expect(page.getByText(/No stored solve is of this spot\. Ticked, Practice solves its preflop in this browser beside the table, in prize equity/)).toBeVisible();
+    await box.check();
+    await expect(page.getByText(/the preflop is solved for this spot in prize equity in this browser/)).toBeVisible();
+  });
+  const status = page.getByRole("status", { name: "Preflop solve" });
+  await expect(status).toBeVisible({ timeout: 120_000 });
+  const next = page.getByRole("button", { name: "Next hand" });
+  const last = page.getByRole("region", { name: "Last decision" });
+  const solve = page.getByRole("button", { name: /Preflop solve \(class-level model\)/ }).first();
+  let bySolve = 0;
+  let byChart = 0;
+  for (let i = 0; i < 80 && !bySolve; i += 1) {
+    await expect(options(page).first().or(next)).toBeVisible({ timeout: 120_000 });
+    if (await next.isVisible()) {
+      await next.click();
+      continue;
+    }
+    await options(page).first().click();
+    await expect(next.or(options(page).first())).toBeVisible({ timeout: 120_000 });
+    if (await solve.isVisible()) bySolve += 1;
+    else if (await last.getByText(/Preflop charts/).first().isVisible()) byChart += 1;
+  }
+  expect(bySolve, `graded by the solve run here (${byChart} by the charts while it ran)`).toBeGreaterThan(0);
+  await expect(status).toContainText("This game’s preflop is solved in this browser (");
+  await expect(status).toContainText("prize equity (ICM, Malmuth-Harville)");
+  // (named for what it is: the class-level model paid in prize equity, run in this browser, not a stored file)
+  await expect(last.getByTitle(/run in this browser/).first()).toBeVisible();
+  await expect(last.getByTitle(/prize equity/).first()).toBeVisible();
+  expect(fetched, "no stored tournament file is of this spot").toEqual([]);
+  // (kept in this browser's own store for next time, under the solver's build and the spot)
+  const kept = await page.evaluate(
+    () =>
+      new Promise<string[]>((res) => {
+        const q = indexedDB.open("lizard-pf");
+        q.onsuccess = () => {
+          const k = q.result.transaction("solves").objectStore("solves").getAllKeys();
+          k.onsuccess = () => res(k.result.map(String));
+          k.onerror = () => res([]);
+        };
+        q.onerror = () => res([]);
+      }),
+  );
+  expect(kept.some((k) => /icm3_[0-9a-f]{16}$/.test(k)), kept.join(", ")).toBe(true);
+  await clean(page, problems);
+});
+
+test("7n. A real final table from the Tournaments page: open in Study on its stored preflop solve, and dealt in Practice graded by it (W23)", async ({ page, problems }) => {
+  test.slow();
+  const fetched: string[] = [];
+  page.on("request", (r) => {
+    if (/\/solver\/pf\/icm/.test(r.url())) fetched.push(r.url().split("/").pop()!);
+  });
+  const open = async (): Promise<Locator> => {
+    await page.goto("/lizard/tournaments/");
+    await page.locator("summary").filter({ hasText: /^Real final tables/ }).click();
+    const row = page.getByRole("listitem", { name: "WSOP Main Event 2025, 9 left" });
+    await expect(row).toContainText("9 left, 40.6bb average (14.8 to 67.6bb), at 800k/1.6M, 1.6M big-blind ante.");
+    await expect(row.getByRole("link", { name: "PokerNews, live report, day 9" })).toHaveAttribute("href", /^https:\/\/www\.pokernews\.com\/tours\/wsop\/2025-wsop\//);
+    return row;
+  };
+  await (await open()).getByRole("link", { name: "Study WSOP Main Event 2025, 9 left" }).click();
+  await expect(page).toHaveURL(/\/study/);
+  await expect(page.getByText(/Your setup: .*payouts 10,000,000\/6,000,000\//).first()).toBeVisible();
+  await expect(actions(page)).toBeVisible({ timeout: 120_000 });
+  // (its first hand, first in from UTG, from the stored file, under the class-level solve's own name)
+  await expect(page.getByRole("status").filter({ hasText: /UTG to act .*Preflop solve \(class-level model\).* precomputed .* paid in prize equity/ })).toBeVisible({ timeout: 120_000 });
+  expect(new Set(fetched).size, "one stored file").toBe(1);
+  const file = fetched[0];
+
+  await (await open()).getByRole("link", { name: "Practice WSOP Main Event 2025, 9 left" }).click();
+  await expect(page.getByText("Started WSOP Main Event 2025, 9 left.")).toBeVisible({ timeout: 120_000 });
+  const next = page.getByRole("button", { name: "Next hand" });
+  const solve = page.getByRole("region", { name: "Last decision" }).getByRole("button", { name: /Preflop solve \(class-level model\)/ }).first();
+  for (let i = 0; i < 20 && !(await solve.isVisible()); i += 1) {
+    await expect(options(page).first().or(next)).toBeVisible({ timeout: 120_000 });
+    if (await next.isVisible()) await next.click();
+    else {
+      await options(page).first().click();
+      await expect(next.or(options(page).first())).toBeVisible({ timeout: 120_000 });
+    }
+  }
+  await expect(solve, "the first decision graded by the table's stored solve").toBeVisible();
+  expect([...new Set(fetched)], "the same stored file").toEqual([file]);
   await clean(page, problems);
 });
 
@@ -998,9 +1098,9 @@ test("10c. Review's plan starts empty, reads what's graded, and its practice ste
 
 test("10e. Two hands of a game no stored solve is of: the game solved once in this browser, with its progress, and both graded by it, by EV", async ({ page, problems }) => {
   test.slow();
-  // (4 players at 100bb with the small blind on 62.4bb, still in at the button's 3bet: too far from 100bb for the stored
-  // game, so the game at its own stacks, a tree the browser solves in under a minute; two hands of it, one solve)
-  const one = hh("stars_run_twice.txt").replace("Seat 3: sb_guy ($100 in chips)", "Seat 3: sb_guy ($62.40 in chips)");
+  // (4 players at 100bb with the small blind on 32.4bb, still to act at the button's 3bet: too short for the stored 100bb
+  // game (docs/ACCURACY.md section 50), so the game at its own stacks, a tree the browser solves in under a minute; two hands of it, one solve)
+  const one = hh("stars_run_twice.txt").replace("Seat 3: sb_guy ($100 in chips)", "Seat 3: sb_guy ($32.40 in chips)");
   const two = one.replace(/Hand #(\d+)/, (_m, n: string) => `Hand #${Number(n) + 1}`);
   await page.goto("/lizard/analyze/");
   await page.getByLabel("Paste hand histories").fill([one, two].join("\n\n\n"));
@@ -1044,7 +1144,7 @@ test("10e. Two hands of a game no stored solve is of: the game solved once in th
   for (const d of pre) {
     expect(d.source, JSON.stringify(d)).toBe("preflop-solve");
     expect(d.evLossBb).not.toBeNull();
-    expect(d.version).toMatch(/\+pf:lz\d_4max_s100-100-62\.5-100_ch:solved$/);
+    expect(d.version).toMatch(/\+pf:lz\d_4max_s100-100-32\.5-100_ch:solved$/);
   }
   expect(new Set(pre.map((d) => d.version)).size, "one game, one solve").toBe(1);
   await clean(page, problems);
@@ -1080,6 +1180,88 @@ test("10f. A site's 3bet near the solve's size is read at it, by EV, and the lab
   expect(three!.byEv).toBe(true);
   expect(three!.evLossBb).not.toBeNull();
   expect(three!.label).toContain("read at the solve's raise sizes: your raise to 11bb as 10bb");
+  await clean(page, problems);
+});
+
+test("10g. A site's raises past 10% of the solve's size: the games at the hands' own sizes solved here, by EV, the sizes named; one past the solver's sizes left to the charts in words; the kept game read by a later import", async ({ page, problems }) => {
+  test.slow();
+  // (heads-up at 100bb, trees this browser solves in seconds. The stored game opens 3bb from the small blind)
+  const hand = (n: number, hero: "sb" | "bb", line: string[]) =>
+    [
+      `PokerStars Hand #24010000000${n}: Hold'em No Limit ($0.50/$1.00 USD) - 2026/12/01 20:0${n}:00 ET`,
+      "Table 'Lyra' 2-max Seat #1 is the button",
+      `Seat 1: ${hero === "sb" ? "HeroName" : "villain_1"} ($100 in chips)`,
+      `Seat 2: ${hero === "sb" ? "villain_1" : "HeroName"} ($100 in chips)`,
+      `${hero === "sb" ? "HeroName" : "villain_1"}: posts small blind $0.50`,
+      `${hero === "sb" ? "villain_1" : "HeroName"}: posts big blind $1`,
+      "*** HOLE CARDS ***",
+      `Dealt to HeroName [${hero === "sb" ? "Ah 9d" : "Ks Qs"}]`,
+      ...line,
+      "*** SUMMARY ***",
+      "Total pot $2 | Rake $0",
+    ].join("\n");
+  const opened = hand(1, "sb", ["HeroName: raises $1.50 to $2.50", "villain_1: folds", "Uncalled bet ($1.50) returned to HeroName", "HeroName collected $2 from pot"]);
+  const raised = hand(2, "bb", ["villain_1: raises $1.40 to $2.40", "HeroName: raises $7.60 to $10", "villain_1: folds", "Uncalled bet ($7.60) returned to HeroName", "HeroName collected $4.80 from pot"]);
+  const big = hand(3, "sb", ["HeroName: raises $6 to $7", "villain_1: folds", "Uncalled bet ($6) returned to HeroName", "HeroName collected $2 from pot"]);
+  const later = hand(4, "bb", ["villain_1: raises $1.50 to $2.50", "HeroName: raises $7.50 to $10", "villain_1: folds", "Uncalled bet ($7.50) returned to HeroName", "HeroName collected $5 from pot"]);
+  const graded = async (text: string) => {
+    await page.goto("/lizard/analyze/");
+    // (with hands kept, the box to paste more is under Import)
+    const box = page.getByLabel("Paste hand histories");
+    if (!(await box.isVisible())) await page.getByText(/^Import( more)?( hands)?$/).first().click();
+    await box.fill(text);
+    await page.getByRole("button", { name: "Import pasted hands" }).click();
+    await expect(page.getByRole("status", { name: "Import result" })).toBeVisible();
+    await page.getByRole("tab", { name: "Grades & leaks" }).click();
+    await page.locator("select").filter({ has: page.locator('option[value="preflop"]') }).selectOption("preflop");
+    await page.getByLabel("Solve preflop games").selectOption("300");
+    await page.getByRole("button", { name: /^Grade \d/ }).click();
+    const done = page.getByRole("status").filter({ hasText: /^Done: / });
+    await expect(done).toBeVisible({ timeout: 240_000 });
+    const ds = await page.evaluate(
+      () =>
+        new Promise<{ action: string; source: string; byEv?: boolean; label: string; note?: string; version?: string; pfWhy?: string; evLossBb: number | null }[]>((res, rej) => {
+          const q = indexedDB.open("lizard");
+          q.onsuccess = () => {
+            const all = q.result.transaction("decisions").objectStore("decisions").getAll();
+            all.onsuccess = () => res(all.result);
+            all.onerror = () => rej(all.error);
+          };
+          q.onerror = () => rej(q.error);
+        }),
+    );
+    return { ds, done: await done.innerText() };
+  };
+  const first = await graded([opened, raised, big].join("\n\n\n"));
+  expect(first.done).toMatch(/Preflop: solved .+ in this browser/);
+  const of = (ds: typeof first.ds, action: RegExp) => ds.find((d) => action.test(d.action))!;
+  const show = JSON.stringify(first.ds);
+  // Your 2.5bb open and the 2.4bb one you 3bet, each in a game solved here with a 2.5bb open in it
+  for (const a of [/raise to 2\.5/, /raise to 10/]) {
+    const d = of(first.ds, a);
+    expect(d, show).toMatchObject({ source: "preflop-solve", byEv: true });
+    expect(d.evLossBb, show).not.toBeNull();
+    expect(d.version, show).toMatch(/\+pf:lz\d_2max_100bb_ch_at-so2\.5[\w.-]*:solved$/);
+    expect(d.label).toContain("run in this browser");
+    expect(d.note).toContain("at this hand's own sizes: the small blind's open to 2.5bb");
+  }
+  expect(of(first.ds, /raise to 10/).label).toContain("SB's raise to 2.4bb as 2.5bb");
+  // 7bb is past what the solver takes: the charts', labelled, with the reason
+  const charts = of(first.ds, /raise to 7/);
+  expect(charts, show).toMatchObject({ source: "charts", byEv: false, evLossBb: null });
+  expect(charts.pfWhy).toContain("your raise to 7bb is past the sizes it takes for the small blind's open (2 to 5bb)");
+  // The words reach the page with the hand
+  await page.getByRole("tab", { name: "Hands" }).click();
+  await page.getByRole("row", { name: /^Hand / }).getByRole("button", { name: /^Open the hand/ }).first().click();
+  const grade = page.getByRole("region", { name: "Hand", exact: true }).getByRole("group", { name: /^Grade of preflop decision/ }).first();
+  await expect(grade).toHaveAttribute("title", /own sizes: the small blind.s open to 2\.5bb|past the sizes it takes/);
+  // A later import, the page loaded afresh: a line the kept game holds is read from it, nothing solved
+  const next = await graded(later);
+  expect(next.done).not.toMatch(/Preflop: solved/);
+  const again = next.ds.filter((d) => /raise to 10/.test(d.action));
+  expect(again).toHaveLength(2);
+  for (const d of again) expect(d).toMatchObject({ source: "preflop-solve", byEv: true });
+  expect(new Set(again.map((d) => d.version?.replace(/:\w+$/, ""))).size, "one game for both").toBe(1);
   await clean(page, problems);
 });
 

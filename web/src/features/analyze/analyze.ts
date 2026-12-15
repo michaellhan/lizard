@@ -1,7 +1,7 @@
 // Analyze's pure core: hand-history files read into hands to keep (ported from the classic analyzer,
 // solver/gto/static/session.js: handId, prepare, hhFiles, filesName, decisions, preflopRaises, preflopSituation,
 // POT_TYPE), each hand's summary for the hands table, and the Study line at one of your decisions.
-import type { DecisionRecord, HandRecord } from "@/data/db";
+import type { DecisionRecord, HandRecord, SetAside } from "@/data/db";
 import type { PloHandRecord } from "@/data/ploHands";
 import { readOmaha } from "./omaha";
 import { HandHistoryError, splitHands } from "@/hh/parse";
@@ -371,4 +371,24 @@ export function withMyHand(link: string, hole: string | undefined): string {
     return link;
   }
   return `${link}&hand=${hole}`;
+}
+
+const ASIDE: Record<"reveal" | SetAside, string> = {
+  reveal: "after Reveal",
+  mix: "answered by frequency",
+  time: "out of time (checked or folded for you)",
+  auto: "played for you as not close",
+};
+
+/** A Practice hand's decisions that aren't for grading, and why, in a sentence; "" where there are none. (One set aside for
+ * a reason this build has no words for is only counted.) */
+export function asideWords(h: Pick<HandRecord, "revealed" | "ungraded">): string {
+  const all = h.revealed ?? [];
+  if (!all.length) return "";
+  const by: Record<string, number> = {};
+  for (const k of all) by[h.ungraded?.[k] ?? "reveal"] = (by[h.ungraded?.[k] ?? "reveal"] ?? 0) + 1;
+  const words = Object.entries(by)
+    .map(([why, n]) => `${n === 1 ? "one decision" : `${n} decisions`} ${ASIDE[why as SetAside] ?? "set aside"}`)
+    .join(", ");
+  return `${words[0]!.toUpperCase()}${words.slice(1)}: not graded.`;
 }

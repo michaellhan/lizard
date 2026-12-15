@@ -175,7 +175,8 @@ def prize_words(model) -> str:
     elif len(pay) == 1 and not model.approx:
         p = "winner takes all (prize equity is chips)"
     else:
-        shown = "/".join(f"{x:g}" for x in pay[:3]) + ("/…" if len(pay) > 3 else "")
+        # (a real table's prizes are money: 1,436,000, not 1.436e+06; a share of the pool is as it was, 10.5)
+        shown = "/".join(f"{x:,.12g}" for x in pay[:3]) + ("/…" if len(pay) > 3 else "")
         p = f"prize equity (ICM, Malmuth-Harville): {len(pay)} paid in the model ({shown})"
         if model.approx:
             p += f", {model.players} players modelled by {len(model.seats) + len(model.field)}"
@@ -431,20 +432,22 @@ def _tourney(st: dict) -> bool:
 
 
 def play(adv, st: dict, seat: str, hole, seed: Optional[int] = None) -> Optional[dict]:
-    """A Practice opponent's preflop move in a session graded by a stored preset (the request's `pf_play`, which
-    practice.ts stateFor sends only there): drawn from the stored solve's mix for its hand class at the node, so the hand
-    stays on the tree the player's own decisions are graded on (with the charts' moves, whose sizes and options aren't
-    the tree's, few were: scripts/pf_icm/coverage.py). In Advisor.play's format, with `pf_icm`. None where the node isn't
-    this spot (another game, a line off the tree or the line's size not the tree's, past the preflop, a class the line
-    has left without weight): the chart's move, as upstream."""
+    """A Practice opponent's preflop move in a session graded by a preflop solve (the request's `pf_play`, which
+    practice.ts stateFor sends only there): drawn from the solve's mix for its hand class at the node, so the hand stays on
+    the tree the player's own decisions are graded on (with the charts' moves, whose sizes and options aren't the tree's,
+    few were: scripts/pf_icm/coverage.py). The solve is a stored preset's, or (W18, 2026-12-14) one the worker has run to
+    its end in this session for a spot no preset holds (Practice's on-demand solve, web/src/grading/pfDemand.ts from
+    web/src/features/practice/room.ts); a solve still running isn't played from. In Advisor.play's format, with
+    `pf_icm`. None where the node isn't this spot (no finished solve of this game, a line off the tree or the line's size
+    not the tree's, past the preflop, a class the line has left without weight): the chart's move, as upstream."""
     if not st.get("pf_play") or not _tourney(st):
         return None
     from gto import advisor as A
     spec, _ = spec_of(adv, st)
-    if spec is None or spec.key not in ST.KEYS:
+    if spec is None:
         return None
     s = held(spec)
-    if s is None:
+    if s is None or not s.done:
         return None
     res = s.node(A._norm_actions(st.get("preflop"), float(st.get("bb", 1.0))))
     if res.get("study") != "node" or res.get("actor") != seat:

@@ -1,6 +1,7 @@
 // A Practice setup as a link: what comes back is what went in, and a link from anywhere that makes no sense starts nothing.
 import { describe, expect, it } from "vitest";
-import { linkSetup, readSetupLink, SETUP_PARAMS, setupLink, setupLinkKey, type LinkSetup } from "./setupLink";
+import { REAL_TABLES } from "@/features/tournaments/realTables";
+import { linkSetup, readSetupLink, realTableLink, SETUP_PARAMS, setupLink, setupLinkKey, setupLinkName, type LinkSetup } from "./setupLink";
 
 const LINK: LinkSetup = { play: "srp", seat: "BTN", players: 6, stack: 100 };
 const read = (q: Record<string, string>) => readSetupLink(new URLSearchParams(q));
@@ -32,7 +33,18 @@ describe("a setup link", () => {
     expect(SETUP_PARAMS).toContain("hand");
   });
 
+  it("carries how the decisions are put to you, and an older link says nothing of it", () => {
+    const l = { ...LINK, rng: "low" as const, answer: "freq" as const, clock: 15 as const };
+    expect(readSetupLink(query(setupLink(l)))?.opts).toMatchObject({ pot: "srp", rng: "low", answer: "freq", clock: 15 });
+    expect(setupLinkKey(query(setupLink(l)))).toContain("rng=low");
+    expect(setupLink(LINK)).not.toContain("rng");
+    expect(linkSetup(LINK)?.opts).not.toHaveProperty("rng");
+  });
+
   it.each([
+    ["a random number that isn't one the form has", { play: "srp", seat: "BTN", players: "6", stack: "100", rng: "sideways" }],
+    ["a time limit the form hasn't got", { play: "srp", seat: "BTN", players: "6", stack: "100", clock: "3" }],
+    ["a way to answer that isn't one", { play: "srp", seat: "BTN", players: "6", stack: "100", answer: "essay" }],
     ["a hand that isn't one", { play: "srp", seat: "BTN", players: "6", stack: "100", hand: "m:nonsense" }],
     ["a hand with no pot drill", { play: "full", seat: "BTN", players: "6", stack: "100", hand: "m:set" }],
     ["a blank hand", { play: "srp", seat: "BTN", players: "6", stack: "100", hand: "" }],
@@ -49,11 +61,25 @@ describe("a setup link", () => {
   });
 
   it("stands still in an address while nothing about it moves, and is no link without a play", () => {
-    const link = setupLink({ ...LINK, hand: "m:set" });
+    const link = setupLink({ ...LINK, hand: "m:set", rng: "low", answer: "freq", clock: 7, close: 2 });
     const a = new URLSearchParams(`${query(link)}&other=1`);
     const b = new URLSearchParams(`${query(link)}&other=2`);
     expect(setupLinkKey(a)).toBe(setupLinkKey(b));
     expect(setupLinkKey(new URLSearchParams("seat=BTN"))).toBeNull();
-    expect(SETUP_PARAMS.every((k) => a.has(k))).toBe(true);
+    expect(SETUP_PARAMS.filter((k) => !a.has(k))).toEqual(["table"]);
+  });
+
+  it("names a real final table, whose stacks, ante and prizes are Lizard's record's, graded by its stored solve", () => {
+    const link = query(realTableLink("wsop-main-2024"));
+    const s = readSetupLink(link)!;
+    expect(s).toMatchObject({ players: 9, stack: 89.81, opts: { seat: "moves", ante: 0.11, tournament: { model: "icm", payouts: [10e6, 6e6, 4e6, 3e6, 2.5e6, 2e6, 1.5e6, 1.25e6, 1e6] } } });
+    expect(s.opts.tournament!.stacks).toEqual({ UTG: 58.88, UTG1: 52.25, UTG2: 89.81, LJ: 16.69, HJ: 11.44, CO: 42.06, BTN: 33.06, SB: 15.94, BB: 59.13 });
+    expect(setupLinkName(link)).toBe("WSOP Main Event 2024, 9 left");
+    expect(new URLSearchParams(setupLinkKey(link)!).get("table")).toBe("wsop-main-2024");
+    // every one can be dealt
+    for (const t of REAL_TABLES) expect(readSetupLink(query(realTableLink(t.id))), t.id).toMatchObject({ players: t.seats.length });
+    expect(read({ play: "table", table: "nonsense" })).toBeNull();
+    expect(read({ play: "table" })).toBeNull();
+    expect(setupLinkName(query(setupLink(LINK)))).toBeUndefined();
   });
 });

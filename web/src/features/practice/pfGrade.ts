@@ -128,14 +128,13 @@ function readNode(asked: PfAsked | undefined, seat: string, hole: string, tol = 
   if ("failed" in asked) return chart(`The preflop solve couldn't be read: ${plainReason(asked.failed)}.`);
   if ("unsolved" in asked) return chart(asked.unsolved);
   const { data: node, provenance } = asked;
-  if (node.error) return chart(`The solve's tree doesn't hold this line: ${node.error}`);
+  if (node.error) return chart(`The solve's tree doesn't hold this line: ${String(node.error).replace(/[.]?$/, ".")}`);
   if (node.study === "pf_none" && typeof node.reason === "string") return chart(`The preflop solve can't take this game: ${node.reason}.`);
   if (node.study !== "node" || provenance.source !== "preflop-solve") return chart("The preflop solve has no decision here.");
-  // (a game solved in this browser reads as a stored one once finished: grading/pfDemand.ts; a tournament's only where
-  // its preset is stored, as Practice sends it)
+  // (a game solved in this browser reads as a stored one once finished: grading/pfDemand.ts; a tournament's too, solved
+  // in prize equity by engine/pf_icm_study.py, since W18)
   const st = node.pf_solve as { stored?: unknown; done?: unknown } | undefined;
   if (st?.done !== true) return chart(st?.stored === true ? "The answer wasn't the stored preflop solve." : "The preflop solve of this game hasn't finished, so its numbers can still move.");
-  if (st.stored !== true && provenance.tournament) return chart("The answer wasn't the stored preflop solve.");
   if (node.actor !== seat) return chart("The solve's tree has another seat to act here.");
   const notes = (node.notes ?? []).filter((n) => n.includes("played as the solve's size"));
   const moved = notes.map((n): Moved | null => {
@@ -236,13 +235,14 @@ export interface PfSpot {
  * (`uncalled_bb`, off the table's pot), and a call for more than you have is your all-in, on the table as on the tree.
  * `dev`: where the line's raises were read at the solve's sizes, the farthest off (a share of the solve's): each level of
  * chips in the pot, and the bet you face and your own, is then that far from the tree's at most, besides a size the walk
- * calls the same (SIZE_EPS), and the chips are checked that far. */
-function chipsOff({ sim, hero, table }: PfSpot, node: AdvisorResponse, dev = 0): string | null {
+ * calls the same (SIZE_EPS), and the chips are checked that far. `slip`: the farthest off, bb, of the raises it calls the
+ * same (a raise to 10.21bb on the tree's 10.25bb): with none read at another size, that much a player. */
+function chipsOff({ sim, hero, table }: PfSpot, node: AdvisorResponse, dev = 0, slip = 0): string | null {
   const cur = sim.cur?.curBet ?? 0, mine = sim.cur?.bets[hero] ?? 0;
   const toCall = Math.min(cur - mine, behind(table, sim, hero));
   const pot = sim.pot - (typeof node.uncalled_bb === "number" ? node.uncalled_bb : 0);
-  const potEps = dev > 0 ? dev * Math.max(pot, node.pot_bb ?? 0) + SIZE_EPS * table.players : CHIP_EPS;
-  const callEps = dev > 0 ? dev * (cur + mine) * (1 + dev) + 2 * SIZE_EPS : CHIP_EPS;
+  const potEps = dev > 0 ? dev * Math.max(pot, node.pot_bb ?? 0) + SIZE_EPS * table.players : CHIP_EPS + slip * table.players;
+  const callEps = dev > 0 ? dev * (cur + mine) * (1 + dev) + 2 * SIZE_EPS : CHIP_EPS + 2 * slip;
   if (Math.abs((node.pot_bb ?? NaN) - pot) <= potEps && Math.abs((node.to_call_bb ?? NaN) - toCall) <= callEps) return null;
   return `The chips in aren't the solve's: the pot is ${sim.pot}bb here and ${node.pot_bb}bb on its tree.`;
 }
@@ -284,12 +284,14 @@ export function pfRead(h: PracticeHand, res: AdvisorResponse, asked: PfAsked | u
  * open, an 11bb 3bet where the solve's is 10bb), so a raise within PF_SIZE_TOL of the solve's, on the line or yours, is
  * read at the solve's size and the label says so (PF_SIZES_READ); one farther off leaves the decision with the chart: an
  * EV of a raise to 12bb isn't one of a raise to 8bb. `res`: the charts' answer at the spot, whose frequencies are set
- * beside the solve's (chartFreqs). */
-export function pfPlayed(spot: PfSpot, m: Move, asked: PfAsked | undefined, res?: AdvisorResponse): PfRead {
-  const read = readNode(asked, spot.hero, spot.hole, PF_SIZE_TOL);
-  if ("why" in read) return read;
+ * beside the solve's (chartFreqs). `line` (grading/pfLineSizes.ts): what the walk says nothing of, the line's all-ins at
+ * other stacks than the game's, read within the same tolerance, and how far off its raises are of those it calls the same. */
+export function pfPlayed(spot: PfSpot, m: Move, asked: PfAsked | undefined, res?: AdvisorResponse, line: { allins?: readonly Moved[]; slip?: number } = {}): PfRead {
+  const got = readNode(asked, spot.hero, spot.hole, PF_SIZE_TOL);
+  if ("why" in got) return got;
+  const read = { ...got, moved: [...got.moved, ...(line.allins ?? []).filter((a) => a.who !== "you" && offBy(a) <= PF_SIZE_TOL + 1e-9)] };
   const { node } = read;
-  const off = chipsOff(spot, node, Math.max(0, ...read.moved.map(offBy)));
+  const off = chipsOff(spot, node, Math.max(0, ...read.moved.map(offBy)), Math.min(line.slip ?? 0, SIZE_EPS));
   if (off) return chart(off);
   const actions = node.actions ?? [];
   const same = actions.filter((a) => a.action === m.action);

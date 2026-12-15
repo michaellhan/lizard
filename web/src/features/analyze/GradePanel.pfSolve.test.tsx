@@ -14,8 +14,8 @@ import type { AdvisorResponse, AdvisorState } from "@/solver/protocol";
 import { recordOf } from "./analyze";
 import { GradePanel } from "./GradingPanel";
 
-const KEY = "lz4_6max_s100-100-100-100-62.5-100_ch";
-const LABEL = "6 players, each seat's own stack";
+const KEY = "lz4_3max_s100-32.5-100_ch";
+const LABEL = "3 players, each seat's own stack";
 const stub = vi.hoisted(() => {
   const s = {
     asked: [] as AdvisorState[],
@@ -59,8 +59,10 @@ stub.getSolver = async () => ({
 });
 vi.mock("@/solver/useSolver", () => ({ useSolver: () => stub.getSolver }));
 
-// the 6-max SRP hand: the BTN opens AQo at 100bb with the small blind on 62.4bb, too far from every stored game's stacks
-const TEXT = readFileSync(join(process.cwd(), "..", "solver", "tests", "data", "hh", "stars_6max_srp.txt"), "utf8");
+// the 6-max SRP hand: the BTN opens AQo at 100bb with the small blind on 32.4bb (62.4 in the file), under the 40% of the
+// depth a seat still to act may have
+const FILE = readFileSync(join(process.cwd(), "..", "solver", "tests", "data", "hh", "stars_6max_srp.txt"), "utf8");
+const TEXT = FILE.replace("$62.40 in chips", "$32.40 in chips");
 const HAND = recordOf(TEXT, importHand(TEXT), { id: "imp", name: "t", at: 1 });
 
 const panel = (decisions: DecisionRecord[] = []) => {
@@ -73,7 +75,8 @@ const panel = (decisions: DecisionRecord[] = []) => {
   fireEvent.change(screen.getByRole("combobox", { name: "Grade" }), { target: { value: "library" } });
   return { got, v };
 };
-const btnOpen = (ds: DecisionRecord[]) => ds.find((d) => d.street === "preflop" && d.pos === "BTN")!;
+// (the last kept of it: by the charts as the hands go by, then by its game once that's solved)
+const btnOpen = (ds: DecisionRecord[]) => ds.findLast((d) => d.street === "preflop" && d.pos === "BTN")!;
 
 describe("solving a preflop game in a run", () => {
   beforeEach(() => {
@@ -91,6 +94,9 @@ describe("solving a preflop game in a run", () => {
     const line = await screen.findByRole("status", { name: "Preflop solve progress" });
     expect(line).toHaveTextContent(`Solving this game’s preflop in this browser (${LABEL}): 0%`);
     expect(line).toHaveTextContent("the class-level model, not a full solve");
+    // (which of the run's games, and how many decisions wait for it; the decision is the charts' till then, and says so)
+    expect(line).toHaveTextContent("game 1 of 1, for 1 decision.");
+    expect(btnOpen(got.flat())).toMatchObject({ source: "charts", pfSolve: "later", pfWhy: expect.stringContaining("when its turn comes") });
     open();
     expect(await screen.findByText(new RegExp(`^Done: .* Preflop: solved ${LABEL.replace(/[()']/g, ".")} in this browser\\.$`))).toBeInTheDocument();
     expect(screen.queryByRole("status", { name: "Preflop solve progress" })).toBeNull();
@@ -99,9 +105,11 @@ describe("solving a preflop game in a run", () => {
     expect(d.pfWhy).toBeUndefined();
     expect(d.label).toContain("run in this browser");
     expect(d.note).toContain("this hand's own stacks in a game solved in this browser");
-    // asked at each seat's own stacks (the 143bb HJ capped at the deepest other's 100bb, the SB to the half big blind)
+    expect(d.note).toContain("read at the 3-handed game left after the UTG, the HJ and the CO folded first");
+    // asked at each seat's own stacks (the SB's to the half big blind), without the three that folded before you
     const sent = stub.asked.find((s) => s.preflop_solve === true && s.stacks)!;
-    expect(sent.stacks).toEqual({ UTG: 100, HJ: 100, CO: 100, BTN: 100, SB: 62.5, BB: 100 });
+    expect(sent).toMatchObject({ players: 3, preflop: [] });
+    expect(sent.stacks).toEqual({ BTN: 100, SB: 32.5, BB: 100 });
     expect(sent.pf_tree).toEqual({ sizing: "chart" });
   });
 

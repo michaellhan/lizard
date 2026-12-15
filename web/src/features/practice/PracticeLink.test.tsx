@@ -11,7 +11,7 @@ import { useSettings } from "@/state/settings";
 
 import type { SessionOptions } from "./practice";
 import { PracticePage } from "./PracticePage";
-import { setupLink } from "./setupLink";
+import { realTableLink, setupLink } from "./setupLink";
 
 const CHART_P: Provenance = { source: "charts", approximate: true, mode: "quick", transport: "worker", solverVersion: "test", partial: false, receivedAt: 0 };
 const CHART: AdvisorResponse = { street: "preflop", pot_bb: 1.5, actions: [{ action: "fold", freq: 0.1 }, { action: "call", freq: 0.2 }, { action: "raise 2.5", freq: 0.7, amount_bb: 2.5 }] };
@@ -92,6 +92,18 @@ describe("a setup's link", () => {
     );
     expect(await screen.findByText(/^Started .*40bb/)).toBeInTheDocument();
     expect(dialog()).toBeNull();
+    await waitFor(() => expect(screen.getByLabelText("address").textContent).toBe(""));
+  });
+
+  it("deals a real final table by its name", async () => {
+    render(
+      <MemoryRouter initialEntries={[realTableLink("ept-prague-2026")]}>
+        <Page />
+      </MemoryRouter>,
+    );
+    expect(await screen.findByText("Started EPT Prague Main Event 2026, 5 left.")).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "Prizes left" })).toHaveValue("1025000, 689950, 470500, 361950, 278400");
+    expect(screen.getByRole("combobox", { name: "Players" })).toHaveValue("5");
     await waitFor(() => expect(screen.getByLabelText("address").textContent).toBe(""));
   });
 

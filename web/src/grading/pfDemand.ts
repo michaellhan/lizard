@@ -9,6 +9,8 @@
 // doesn't carry it.
 import type { AdvisorResponse, AdvisorState } from "@/solver/protocol";
 import { SolverError, type SolveResult } from "@/solver/types";
+import type { OwnTree } from "./pfLineSizes";
+import { tableKey, type KeptGame } from "./pfPlan";
 import { PF_CHUNK, pfCache, pfCacheKey, pfFraction, pfMinutes, pfStatusOf } from "@/features/study/pfStore";
 
 /** The solver call for one request (its mode and signal bound). */
@@ -37,7 +39,7 @@ export interface PfDemandStatus {
   /** 0..1, as Study's bar reads it (pfFraction) */
   fraction: number;
   why?: string;
-  /** stopped or not started for the time budget alone: a run with more budget can solve it */
+  /** stopped or not started for the time budget alone, or out of memory part way: another run can solve it */
   later?: true;
 }
 
@@ -51,6 +53,8 @@ export interface PfDemandOptions {
   signal?: AbortSignal;
   onStatus?: (s: PfDemandStatus) => void;
   now?: () => number;
+  /** the solver build, for the games this browser kept from it (`kept`) */
+  version?: string;
 }
 
 /** The node, or why a finished solve couldn't be had (pfGrade.ts PfAsked's `unsolved`), `later` where the time budget
@@ -58,6 +62,11 @@ export interface PfDemandOptions {
 export type PfDemandRead = SolveResult | { unsolved: string; later?: true };
 
 const pct = (x: number) => `${Math.round(x * 100)}%`;
+
+/** How a chunk that broke leaves its game: Python's words for it, or, where the worker ran out of memory, plain ones, and
+ * open to a later run, as the games solved before it hold some of that memory. */
+const broke = (why: string): Pick<PfDemandStatus, "state" | "why" | "later"> =>
+  /MemoryError/.test(why) ? { state: "failed", why: "the solver ran out of the memory a browser tab can give it", later: true } : { state: "failed", why };
 
 /** Why a status grades nothing, in words. */
 export function pfDemandWhy(s: PfDemandStatus, budgetS?: number): string {
@@ -85,6 +94,16 @@ export class PfDemand {
     private readonly o: PfDemandOptions,
   ) {
     this.now = o.now ?? (() => Date.now());
+  }
+
+  /** The games this browser solved before for a grade and keeps, the newest first. */
+  async kept(): Promise<KeptGame[]> {
+    return this.o.version === undefined ? [] : ((await pfCache.games(this.o.version)) as { table: string; tree: OwnTree }[]).filter((g) => g.tree?.sizing === "chart");
+  }
+
+  /** Seconds of the budget left. */
+  left(): number {
+    return this.o.budgetS - this.usedS;
   }
 
   /** The node at `state` (a preflop-solve request), the game solved first where it must be, within the budget: Analyze's
@@ -180,7 +199,7 @@ export class PfDemand {
           stops++;
           continue;
         }
-        return this.emit({ ...s, state: "failed", why: e instanceof Error ? e.message : String(e) });
+        return this.emit({ ...s, ...broke(e instanceof Error ? e.message : String(e)) });
       } finally {
         this.usedS += (this.now() - c0) / 1000;
         s.secs = (this.now() - t0) / 1000;
@@ -193,7 +212,7 @@ export class PfDemand {
       const p = r.data.study === "pf_progress" ? pfStatusOf(r.data) : null;
       if (!p) {
         const why = typeof r.data.reason === "string" ? r.data.reason : typeof r.data.error === "string" ? r.data.error : "the solve gave no progress";
-        return this.emit({ ...s, state: "failed", why });
+        return this.emit({ ...s, ...broke(why) });
       }
       Object.assign(s, { it: p.iterations, mbb: p.mbb ?? null, target: p.target_mbb, max: p.max_iterations });
       s.fraction = pfFraction({ done: p.done, mbb: s.mbb, target: s.target, it: s.it, max: s.max });
@@ -204,7 +223,7 @@ export class PfDemand {
     try {
       const x = (await this.ask({ ...state, preflop_solve: { export: true } })).data;
       if (x.study === "pf_export" && typeof x.blob === "string" && typeof x.key === "string")
-        await pfCache.put(pfCacheKey(version, x.key), { blob: x.blob, it: Number(x.iterations) || 0, mbb: typeof x.mbb === "number" ? x.mbb : null, at: Date.now() });
+        await pfCache.put(pfCacheKey(version, x.key), { blob: x.blob, it: Number(x.iterations) || 0, mbb: typeof x.mbb === "number" ? x.mbb : null, at: Date.now(), game: { table: tableKey(state), tree: state.pf_tree ?? null } });
     } catch {
       /* (not kept: solved again next time) */
     }

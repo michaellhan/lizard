@@ -1737,7 +1737,24 @@ describe("Room at several tables", () => {
     expect(at(room, 1).hand.result).not.toBeNull();
   });
 
-  it("tells the views as the guard ends, as dimmed buttons have no other event to wait for", async () => {
+  it("holds a key only as long as a bounce, where a click still waits: a fast hand has read the next table already", async () => {
+    const { room, asked } = several([preflop(1), preflop(2)], { guard: 250, keyGuard: 80, pause: 10_000 });
+    await answer(asked, 0, FOLD_ONLY, FOLD_ONLY);
+    await pass(1000);
+    press(room, 0, 0);
+    expect(room.snapshot().focus).toBe(1);
+    const key = at(room, 1).turnKey!;
+    await pass(79);
+    room.choose(1, key, 0, true);
+    expect(at(room, 1).hand.result).toBeNull();
+    await pass(1);
+    room.choose(1, key, 0);
+    expect(at(room, 1).hand.result).toBeNull();
+    room.choose(1, key, 0, true);
+    expect(at(room, 1).hand.result).not.toBeNull();
+  });
+
+  it("tells the views as the guard ends, as guarded buttons have no other event to wait for", async () => {
     const { room, asked } = several([preflop(1), preflop(2)], { guard: 350, pause: 10_000 });
     await answer(asked, 0, FOLD_ONLY, FOLD_ONLY);
     await pass(1000);

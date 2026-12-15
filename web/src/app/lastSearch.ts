@@ -7,7 +7,7 @@ export const LAST_SEARCH_KEY = "lizard.lastSearch.v1";
 // (one-shot params a page acts on once and takes off the address: a scenario or setup link starts a session, and
 // mustn't again from the bar)
 // (Practice's are setupLink.ts SETUP_PARAMS, written out so the bar doesn't load Practice's code; a test holds them equal)
-export const ONCE: Record<string, readonly string[]> = { practice: ["scenario", "play", "seat", "players", "stack", "hand"] };
+export const ONCE: Record<string, readonly string[]> = { practice: ["scenario", "play", "seat", "players", "stack", "hand", "table", "rng", "answer", "clock", "close"] };
 
 function read(): Record<string, string> {
   try {

@@ -4,6 +4,7 @@
 import type { AdvisorAction, AdvisorActionStat, AdvisorResponse, AdvisorState } from "@/solver/protocol";
 import { kindOf } from "@/components/actions";
 import { parseCards } from "@/engine/nlhe/cards";
+import { heard, type Bindings } from "@/features/shortcuts/shortcuts";
 import { setupFromParams, setupRequest, setupToParams, tidySetup, type SpotSetup } from "@/features/solve/setup";
 import { encodePfSizes, parsePfSizes, pfSizesRequest, tidyPfSizes, type PfSizes } from "./pfSizes";
 import { useSettings } from "@/state/settings";
@@ -330,26 +331,31 @@ export function lineSteps(at: StudyHand, tip: StudyHand): LineStep[] {
 export type StudyKey = { kind: "back" | "forward" | "build" } | { kind: "play"; index: number };
 
 /** The key's meaning on the page: left (or Backspace, as classic Study) and right walk the line, 1-9 play that action,
- * b the range builder (as classic). */
-export function studyKey(e: Pick<KeyboardEvent, "key" | "ctrlKey" | "metaKey" | "altKey" | "shiftKey">): StudyKey | null {
-  if (e.ctrlKey || e.metaKey || e.altKey || (e.shiftKey && e.key !== "B")) return null; // (alt+left is the browser's own back)
-  if (e.key === "ArrowLeft" || e.key === "Backspace") return { kind: "back" };
-  if (e.key === "b" || e.key === "B") return { kind: "build" };
-  if (e.key === "ArrowRight") return { kind: "forward" };
-  return /^[1-9]$/.test(e.key) ? { kind: "play", index: Number(e.key) - 1 } : null;
+ * b the range builder (as classic), unless you've changed them (`mine`, features/shortcuts). */
+export function studyKey(e: Pick<KeyboardEvent, "key" | "ctrlKey" | "metaKey" | "altKey" | "shiftKey">, mine: Bindings = {}): StudyKey | null {
+  // (alt+left is the browser's own back, and shift with an arrow selects)
+  if (e.ctrlKey || e.metaKey || e.altKey || (e.shiftKey && e.key.length > 1)) return null;
+  const key = heard(e, "study", mine);
+  if (key === "ArrowLeft") return { kind: "back" };
+  if (key === "b") return { kind: "build" };
+  if (key === "ArrowRight") return { kind: "forward" };
+  return /^[1-9]$/.test(key) && !e.shiftKey ? { kind: "play", index: Number(key) - 1 } : null;
 }
 
 // where a key belongs to what's focused: every key to a field or the grid (which walks itself with the arrows); the
 // single keys also to a link, a button or any other control that a key acts on (WCAG 2.1.4)
 const TAKES_ALL_KEYS = 'input, select, textarea, [contenteditable], [role="grid"]';
 const TAKES_SINGLE_KEYS = 'a[href], button, summary, [role="button"], [role="link"], [role="tab"], [role="radio"], [role="checkbox"], [role="switch"], [role="slider"], [role="spinbutton"], [role="combobox"], [role="menuitem"], [role="separator"]';
+/** On the buttons that walk the line: a click leaves focus there, and a number must still play on from it. */
+export const LINE_KEYS = "data-line-keys";
 
 /** Whether a key pressed with focus on `el` is the page's, not the control's: the arrows anywhere but a field or the grid,
- * 1-9, b and Backspace only away from any control. (Enter and Space aren't the page's: a focused button keeps them.) */
+ * 1-9, b and Backspace only away from any control but the line's own. (Enter and Space aren't the page's: a focused button
+ * keeps them.) */
 export function studyKeyFrom(el: Element | null, key: string): boolean {
   if (!el?.closest) return true; // (the window itself)
   if (el.closest(TAKES_ALL_KEYS)) return false;
-  return key.startsWith("Arrow") || !el.closest(TAKES_SINGLE_KEYS);
+  return key.startsWith("Arrow") || !!el.closest(`[${LINE_KEYS}]`) || !el.closest(TAKES_SINGLE_KEYS);
 }
 
 /** What a call costs as a share of the pot it makes: to call / (pot + to call), the answer's pot already holding the

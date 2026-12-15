@@ -134,6 +134,16 @@ describe("sessions history", () => {
     expect(rowOf({ id: "x", kind: "practice", startedAt: 1, decisions: 0, evLossBb: 0, meta: {} })).toMatchObject({ what: "? players · ?bb", n: 0, hands: 0 });
   });
 
+  it("says how a session's decisions were put to you, and what its mixes scored, a chart's apart from a solve's", () => {
+    const mixes = { charts: { n: 2, score: 120, ne: 0, loss: 0, lossPct: 0 }, live: { n: 1, score: 84, ne: 1, loss: 0.1, lossPct: 2 } };
+    const r = rowOf({ ...NEW, decisions: 0, meta: { ...NEW.meta, rng: "high", answer: "freq", mixes, sources: {} } });
+    expect(r.what).toBe("2 players · 100bb · random number (high is aggressive) · answering by frequency");
+    expect(r.aside).toBe("Mix score 84 of 100 over 1, 60 of 100 over 2 not a solve (Preflop charts (approximate) 2, Live solve 1)");
+    expect(rowOf(NEW)).not.toHaveProperty("aside");
+    expect(rowOf({ ...NEW, meta: { ...NEW.meta, clock: 15, timeouts: 3 } })).toMatchObject({ what: "2 players · 100bb · 15 s a decision", aside: "3 decisions ran out of time" });
+    expect(rowOf({ ...NEW, meta: { ...NEW.meta, rng: "sideways", mixes: "x" } }).what).toBe("2 players · 100bb");
+  });
+
   it("totals each kind, and full hands by pot type over the sessions that kept them", () => {
     const all = [OLD, NEW, PREFLOP, DRILL, LEAK, BUILD];
     const [practice, drill, leak, build] = kindTotals(all);

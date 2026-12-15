@@ -142,14 +142,15 @@ export function soundsBetween(prev: PracticeHand, next: PracticeHand): Sound[] {
   return out;
 }
 
-/** Play a table's sounds as its hand moves on (nothing on mount: a hand restored on a reload is quiet). */
-export function useHandSounds(hand: PracticeHand) {
+/** Play a table's sounds as its hand moves on (nothing on mount: a hand restored on a reload is quiet). `quiet`: it's going
+ * by without you (a session looking for a close decision). */
+export function useHandSounds(hand: PracticeHand, quiet = false) {
   const on = useSettings((s) => s.sounds);
   const prev = useRef(hand);
   useEffect(() => {
     const was = prev.current;
     prev.current = hand;
-    if (!on || was === hand) return;
+    if (!on || quiet || was === hand) return;
     soundsBetween(was, hand).forEach((s, i) => playSound(s, i * 0.12));
-  }, [hand, on]);
+  }, [hand, on, quiet]);
 }

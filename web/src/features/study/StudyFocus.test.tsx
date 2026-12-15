@@ -337,6 +337,23 @@ describe("Study's keys", () => {
     expect(stub.asked).toHaveLength(1);
   });
 
+  it("plays a number from the buttons that walk the line, where a click leaves focus", async () => {
+    renderAt("p=6&s=100&pre=UTG:f,HJ:f");
+    await firstAction();
+    const back = screen.getByRole("button", { name: /Back/ });
+    back.focus();
+    fireEvent.click(back);
+    await waitFor(() => expect(search().get("pre")).toBe("UTG:f"));
+    await firstAction();
+    fireEvent.keyDown(screen.getByRole("button", { name: /Forward/ }), { key: "2" });
+    await waitFor(() => expect(search().get("pre")).not.toBe("UTG:f"));
+    const walked = search().get("pre");
+    await firstAction();
+    const step = within(screen.getByRole("navigation", { name: "Line" })).getAllByRole("button")[0]!;
+    fireEvent.keyDown(step, { key: "1" });
+    await waitFor(() => expect(search().get("pre")).not.toBe(walked));
+  });
+
   it("leaves Enter and Space to a focused button", async () => {
     renderAt();
     const fold = await firstAction();

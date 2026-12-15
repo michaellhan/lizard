@@ -7336,15 +7336,354 @@ Workstream W11 of the second GAP_PLAN run (ACCURACY section 18.13).
 - Cost: 3.1 CPU hours of the mini under `heavy` (`runs/w16c-rake`, `runs/w16c-eval`), every process under 0.75 GB.
   gtosolver's data was not touched.
 
-## 2026-12-15 — W20 (interim): heads-up preflop on flop values solved at its own ranges, iterated
+## 2026-12-14 — W18: tournaments (stored set's memory, a wider set, bounty model, multiway pots, rooms, hand histories)
+
+- **Memory (item 7).** `pf_icm.Prizes` prices 256 outcomes at a time (upstream's batch of 4,096 over a 12-player model
+  held 1.1 GB of temporaries): the Bubble game 1.12 GB → 332 MB. `test_pf_icm_stored.py` runs its per-spot checks in
+  child processes (`scripts/pf_icm/check_stored.py`): 0.67 GB at most, was 1.7 GB; a sample by default, every spot with
+  `PF_ICM_STORED_ALL=1`. `test_pf_icm_order.py` reads the files in the same child batches (1.39 GB in one process).
+  Over the 3,595 built spots a batch of 15 deep 6-left spots still reached 1.3 GB, so a batch also stops at 20,000
+  nodes: the order test's children peak at 0.84 GB, the two tests' runs at 0.91 GB. No `solver/` change (ACCURACY 44.1).
+- **A wider stored set (items 1, 2).** 767 → 3,595 spots (`engine/pf_icm_stored.py`; keys now in
+  `engine/pf_icm_keys.py`, written by `build_stored.py index`; `pfIcmBuilt.json` as runs of indexes). Final table 3,024
+  (2-9 left, 10-50bb in 7 depths, 4 payout structures, the leader or short stack in every seat, two ladders), bounty 267
+  (PKO across the final-table grid, 19 with unequal heads, 26 mystery), satellite 117, chip EV 177, stages 10. The web
+  mirrors every set; Practice reads each seat's bounty (a Bounties row) and mystery envelopes; Study's picker and the
+  Tournaments page set them up (ACCURACY 44.2). All 2,828 new spots built on the mini (2026-12-14 16:34 to
+  12-15 03:39, two at a time): 21.6 CPU hours, 3.62 million nodes, 23.2 MB (29.0 MB in all), median 0.076 mbb/hand a seat
+  from equilibrium for the final table (most 1.54), 0.48 for bounty, 0.28 for chips; `solver.zip` +29.4 KB,
+  `manifest.json` 53.0 to 154.8 KB, the first script unchanged.
+- **The bounty model (item 1).** `scripts/pf_icm/bounty_models.py`: the proportional model against a tournament's
+  dynamics played out (who busts whom; KO, PKO half to the head and mystery by their rules), at the bounty spots' start
+  states and re-solved (ACCURACY 44.3). At the 128 starts the gap is 0.8% of the pool at the median for PKO (3.4% at
+  most) and 1.6% for mystery (6.6% at most); where it is big, both dynamics say a covering stack gets less than its chips'
+  share. Re-solved, the proportional strategy gives up 0.1-6.8 mbb/hand a seat in KO and PKO (the mix 0.8-3.8% moved)
+  and 17-55 mbb/hand in mystery at 6 left (4-15%). Proportional stays: the dynamics are the opposite assumption (random
+  pairs), not a sounder model, and 50-130 s of Monte Carlo a spot. 46 minutes of one mini core.
+- **5+ way pots (item 3).** Every multiway solve a tournament reaches pays prize equity; in the browser 3-way pots on
+  every street at every speed (a quick 3-way flop checked: 141 iterations, 0.15% of the pot), 4-way flops and turns at
+  Fast and Accurate, rivers up to 5-way (Fast) and 6-way (Accurate). 5+ way flops and turns are the betting rules', in
+  chips, and say so; on a solve's tree at most 3 see a flop (ACCURACY 44.4). Measured over 20,000 chart-played Practice hands at the 10 stage
+  presets: 85 flops of 4+ with betting after (0.43%), 30 of them 5+ way (0.15%; 1.35% at the 8-handed Bubble), none on
+  the solve's tree. Not closable without solver work, and now rarer still, as the on-demand solve covers the spots off
+  the stored set.
+- **Rooms and hand histories (item 5).** `roomPayouts.ts`: Crown Melbourne (VPC 2026 schedules, general guide), Caesars
+  Windsor, RunGood Poker Series, PokerStars / 888poker / partypoker spin splits, each with its link and date (2026-12-14),
+  slips kept as posted; Payouts offer every schedule by entrants. `tournamentFile.ts`: a tournament hand history sets up
+  Solve's table (stacks, ante, each seat's bounty as PokerStars and Winamax write it, PKO when a bounty grows, players
+  left bounded by the busts at the table), and says what no file holds (ACCURACY 44.6).
+- **Practice's tournament preflop by solve (item 6), on W17's path.** A tournament session whose hands restart from
+  its stacks, at a spot no stored solve is of, with its box ticked, is solved in the browser in prize equity (or for
+  chips on the tournament tree, `chipTree`) by `engine/pf_icm_study.py` through `grading/pfDemand.ts`, kept in
+  `lizard-pf`; the charts with the risk premium play and grade until it's done, then the preflop is graded by its EVs,
+  your options are its own and the opponents' moves are drawn from it (`pf_icm_study.play` now draws from a finished
+  solve run here). Analyze solves a kept Practice hand's spot the same way, and now grades chip EV hands at all
+  (`setup.chipEv`; FEATURE_MATRIX's chipEV row had said it did). `pfIcmOnDemand.ts` keeps only the refusals in words
+  (2-9 players, no straddle, stacks 1.5-250bb). Browser estimates: 2-4 players 1-11 s at 10-50bb, 5-9 players 13-76 s,
+  2-3 minutes at 100bb (ACCURACY 44.5). Tests in `pfGrade.test.ts`, `grading.test.ts`, e2e `qa.e2e.ts` 7m (real
+  worker: 3 players, 21bb, solved, graded "run in this browser", kept). Not offered: tournaments played out (every
+  hand's stacks a new solve).
+- Grades: unchanged, all PARTIAL (FEATURE_MATRIX). chipEV, ICM, Satellites, KO / PKO and MTT are PARTIAL for the shared
+  reason alone, the class-level model, with only edge cases left (tournaments played out, the opt-in box, 5+ way flops
+  of chart-played hands). Mystery bounty is PARTIAL also for its bounty model's measured uncertainty, the ICM final-table
+  library also for 3,024 stored spots against GTO Wizard's 70,000+ and preflop only, and Real tournament presets and
+  import for what no room's page or file holds (most big rooms' standard tables; the players left and the other tables'
+  stacks).
+- Gates: Python `test_pf_icm`, `test_pf_icm_order` (every stored spot, first-in order held at 1 EV-backed inversion),
+  `test_pf_icm_stored` with `PF_ICM_STORED_ALL=1` (every one of the 3,595 spots: its file its game's tree, answered as
+  Practice asks) pass; full Vitest 4,364 pass, 26 skipped; typecheck and lint clean; pyodide tests 26 pass; e2e
+  `qa.e2e.ts` and `routes.e2e.ts` on desktop 68 pass (7m among them), with the solver assets rebuilt on the full set.
+  7g (preflop graded by the stored solve, History's street totals) failed once here and once on main before W18's
+  changes, then passed: flaky, not W18's.
+- CPU on the mini: 22.4 core hours (the stored build 21.6, `library-build/runs/w18-stored`; the bounty study 0.8,
+  `library-build/runs/w18-bounty`).
+
+## 2026-12-15 — W22: six study features from GTO Wizard's public pages (random number, frequency answers, time limit, close decisions, custom shortcuts, hand picture)
+
+None of the six was in Practice, Study or Analyze before (the arena has a clock of its own). The first four are fields of
+Full hands' setup (`web/src/features/practice/ways.ts`, `WaysFields.tsx`), each left out of a setup where it's off, so an
+old session, scenario or link reads as it did; they travel in the setup link and in what's kept of a session. None touches
+a grade: `grading/`, `pfGrade.ts` and Analyze's grading are unchanged (W19's). They aren't on Drills or Combos.
+
+- **Random number.** 1 to 100, from the hand's seed and the decision, so a reload shows the same one. The answer's actions
+  are laid along it in the order of your options; you set whether high or low is the more aggressive end, and the rule is
+  on screen before you act. The review says which action it pointed to, whether you took it, and that the verdict is by EV
+  or by the mix and never by the number; a tally beside the score counts it.
+- **Frequency answers** (`MixForm.tsx`, one table only). A slider an action, 100% to give. Score: for each action the lower
+  of your share and the answer's, added up, out of 100; beside it the EV your mix gives up where every action has one. The
+  hand goes on with a move drawn from your mix by the decision's number. That move has no grade and is in no total; the
+  scores have a tally of their own, a solve's apart from a chart's or the rules'.
+- **Time limit** (`ClockLine.tsx`). 7, 15, 25 or 40 seconds. Out of time: a check where that's free, else a fold, ungraded,
+  counted as out of time, out of the streak, leaks and Analyze's stats (`ungraded: "time"` on the kept hand). The clock
+  runs for the table in front, waits while the page is hidden or covered, ends at Reveal, and after two in a row the
+  session waits for you.
+- **Only close decisions.** Close: the two best actions' EVs within 1, 2 or 5% of the pot; where the answer has no EVs, a
+  second action taken at least 20% of the time. Others are played for you by the answer's best, said so, and left out of
+  grades, totals and stats (`ungraded: "auto"`). A hand with nothing close goes by uncounted; after 40 in a row it stops
+  and offers to look on.
+- **Custom shortcuts** (`features/shortcuts/`). Practice's 15 and Study's 3 keys in one list. A press is turned once, where
+  it's heard, into the default key of the action it's bound to, so the handlers (`keys.ts`, `studyKey`) stay as they were.
+  Settings asks for a press, refuses a key the page or browser needs, offers a swap for a taken one, and resets one or all;
+  the letter drawn on each option (`keyHints`), buttons, `aria-keyshortcuts` and the key list follow. Caps Lock no longer counts as Shift.
+- **Hand picture** (`features/picture/`). "Save as picture" on a finished Practice hand and on a hand in Analyze. The hand
+  is made into one model, laid out as plain steps (tested without a canvas), and drawn on a canvas in the page; the panel
+  and what draws it load on the first press. Every verdict has what graded it, the foot the whole provenance, and a
+  decision with no grade its reason. Screen names only behind a box that starts off; your own, the hand number, the date
+  and a tournament's name never.
+- **Found by the e2e:** the frequency form and the hint were siblings with the same React key, so a second decision drew the
+  form twice. Fixed, with a test that failed before.
+- FEATURE_MATRIX: the first four in the Postflop trainer row's Notes (its grade unchanged); two rows, Hand picture
+  (Analysis) and Custom shortcuts (Other), both WORKING by the owner's rule of 2026-11-08; 76 rows.
+- Found by the full browser suite, on main before this: since cd0d02b2 an option's text starts with its key, so the 7k tests
+  no longer found "call" or "check", folded every hand and ran CI's second e2e shard past its 25 minutes (the last two
+  deploys' e2e were cancelled by it). They now go by the button's name. The local session-stats check waited for a chart's
+  grade at heads-up 40bb, which has a stored solve: it unticks that now.
+- Gates: typecheck (each commit), lint and qa:typecheck clean. Vitest 4,453 passed, 26 skipped, 2 failed on their time
+  limits while `heavy` had the run paused, both passing alone. Production build, first script 350,911 of 358,400 bytes.
+  Browser suite, 194 tests, one worker, headless Chrome for Testing 160: 181 passed, 2 skipped, 11 failed: the seven 7k and
+  the session-stats check, which pass with the repairs above, and `content.e2e.ts` "the line walked by its breadcrumb" at
+  three widths. That one passes in CI's older Chromium and fails the same on a branch without this work: in Chrome 160 the
+  focus goes to "← Back" at the end of the line, and Study takes no number key from a button. Not fixed here. Not tried: Safari,
+  Firefox, a real phone.
+
+## 2026-12-15: the preflop solves' distance said per hand dealt; a number key from the line's buttons in Study
+
+- The preflop solver's mbb/hand counts deals that share a card as worth 0, so the app showed 6-max games a third too close to
+  equilibrium (found by the W20 pilot, checked on the engine's root reaches). The badge, the solve's progress and its target now
+  say it per hand dealt (`perHandDealt`, ACCURACY 49). No strategy, EV or grade changed.
+- Study: 1-9 play an action with focus on Back, Forward or a step of the line too. In current Chrome the end of the line left
+  focus on Back, where numbers did nothing (`content.e2e.ts` "the line walked by its breadcrumb" failed there, passes now).
+- Run: typecheck and eslint clean; 6 Vitest files around the preflop solve, 181 passed; Study's 3 key and focus files, 109
+  passed; that browser test at three widths in Chrome 160.
+
+## 2026-12-15 — W19: a site hand's preflop graded by EV at its own raise sizes
+
+- **What.** A hand from a poker site with a raise more than 10% off the charts' size was graded by the charts'
+  frequencies (3 of the 10 preflop decisions in Analyze's samples). Now the preflop game is solved in the browser at the
+  hand's own sizes, within the same "Solve preflop games" budget, and the decision is graded by its EVs (ACCURACY 46).
+- **Engine** (`engine/pf_engine.py`, `pf_solve.py`): `pf_tree` with `sizing: "chart"` takes `at`, a size for each of
+  nine levels of raise (a multiplier, or "jam") over the charts' rule, and `limpers`, the only seats that may limp.
+  Neither set, the trees and keys are the ones before. In keys: `_LCO-SB`, `_at-o3.5-tJ`.
+- **Which game** (`web/src/grading/pfLineSizes.ts`): the line is walked raise by raise; a level within 10% of the
+  charts' stays the charts', else the nearest point of a grid whose steps are within 10% of any size the solver takes,
+  or all-in. What the tree can't hold is refused in words before a solve is spent on it.
+- **Few solves** (`grading/pfPlan.ts`, `features/analyze/grading.ts` `gradeHands`): the hands are graded first with
+  what's stored, then the decisions waiting are put into as few games as their sizes allow (from 5 players lines that
+  don't contradict share one; at 2 to 4, where a game takes a second or a few, each line has its own), the ones kept
+  from before first, then by decisions answered for the time. The panel says which game of how many and for how many
+  decisions. `lizard-pf` keeps 40 solves (12 before) and says each one's table and tree.
+- **Old grades:** a site's decision kept with the charts for a size, a limp or an all-in is asked again once
+  (`sizesUnasked`, `pfSolve: "sized"`).
+- **Also fixed on the way:** an all-in at a stack within 10% of the game's is read as its all-in, and a raise the
+  engine's walk calls the same size (within 0.05bb) no longer fails the chip check; both were left to the charts at
+  stored games too.
+- **Coverage** (46.4): samples 4 of 10 by stored solves, 6 with W17's, 9 of 10 now; generated site-style sessions
+  (`scripts/qa/site_hands.py`): heads-up 37 of 85 → 85 of 85; 6-max 80 of 310 → 144 in the default 15 minutes; 9-max 22
+  of 125 → 47 (38%) (run natively, its 15 minutes by estimated times; not timed in a browser). What holds the bigger
+  tables back now is stacks: each hand with unequal stacks is a game of its own.
+- **Measured** (46.2, 46.3; `scripts/pf/own_sizes.py`): games at unusual sizes converge as the stored ones do (19 games,
+  one stalling at 1.59 mbb/hand a seat against the 1.5 target, worst seen 1.96, all by the solver's own count: section
+  49); the grid reads a hand as its own game does as closely as 41.5's 10% rule, and five to eleven times closer than
+  the stored game past 10%.
+- **Times in a browser** (46.5; `scripts/qa/pf_import_browser.mjs`): heads-up 1.2-1.7 s a game, 6-max 41-65 s, 4 minutes
+  at opens of 2.1bb.
+- **Grades:** the four rows stay PARTIAL (the class-level model); their notes say what's true now.
+- **Gates:** typecheck, lint and `scripts/qa` typecheck clean. On main's 608d9ece: full Vitest 4,486 passed, 26 skipped;
+  Python `test_pf_engine` 52, `test_pf_stored` 4, `test_offrange` 8, `test_pf_forced` 9, `test_qa_advserver` 6, pyodide
+  26, all pass; the full e2e suite (headless, muted, the installed Chromium 1255 and not the pinned 1194; on a port of
+  its own): 189 passed, 2 skipped, 2 tests failed. `content.e2e.ts` "the line walked", at three widths, was the number
+  keys dead after a click in current Chrome, which main fixed in 5194c9c3; `qa.e2e.ts` 11b got a turn solve that had
+  stopped on its time budget, whose label the test doesn't expect, and passed three times of three alone. After the last
+  rebase, onto e2581a32 (two commits: those keys, and the distance per hand dealt): production build, first script
+  350,975 of 358,400 bytes, and 43 e2e tests (Study's, 7g, 7j, 7l, 7m, 9, 10 to 10g, the chains, the session stats), all
+  pass.
+- **CPU on the mini:** 3.9 core hours (`library-build/runs/w19-sizes`, `w19-analyze`, `w19-analyze2`).
+- **Left:** stacks on a grid, so hands at unequal stacks share games as sizes now do (needs its own measurement); what a
+  raise's size costs (a game has one size a level); limp trees against a reference.
+
+## 2026-12-15 — W23: real final tables
+
+FEATURE_MATRIX had a row GTO Wizard fills and Lizard didn't: real tournaments' final tables, solved at their stacks and
+payouts. The Tournaments page now lists 17, each opening in Study or Practice with the preflop of its first hand stored.
+
+- **The record** (`web/src/features/tournaments/realTables.json`, read 2026-12-15 from PokerNews's live reports, each with
+  its page): WSOP Main Event 2019 and 2023-2026, WSOP Europe 2025, seven EPT Main Events 2023-2026, four PokerStars online
+  finals of 2020. 5 to 9 left, 30 to 79bb average. One rule for all: every seat's chips in seat order, blinds, ante and
+  prizes published, the button of hand 1 fixed by the positions the report gives, and the chips within 0.5% of the field's
+  (they are within 0.13%). What missed it, about 40 events, is in ACCURACY 48.1 with why. No player is named; GTO Wizard's
+  own library wasn't used.
+- **The spots** (`realTables.ts`, `engine/pf_icm_stored.py` `REAL_SET`): stacks in big blinds at that level, a big-blind ante
+  as each seat's share, prizes in the event's money. None was over the engine's limits. Built on the mini from 683bba43:
+  50,790 nodes, 324 KB, 1.70 mbb/hand a seat at most in the solver's own count (ACCURACY 49); the stored set is 3,612 spots.
+- **The page** (`RealTableList.tsx`, a folded panel above the form): event, year, players left, average and range of
+  stacks, the level, the source's link; Study, Practice and Set up; each seat's chips and each prize. Practice's link is
+  `/practice?play=table&table=<id>` (`setupLink.ts`); since the merge its own Stage list offers them too. Adding them there showed
+  the New session form refusing every stack that isn't a whole or half big blind, with the browser's own message and
+  nothing from the form: it checks its own fields now (`noValidate`).
+- **What the engine plays differently**, said on the page: a small blind that isn't half the big one (four tables) is
+  played as 0.5bb, and the big blind's ante is shared out. Measured by solving
+  each table as it was posted (ACCURACY 48.3): sharing the ante moves first-in shares by 0.05 to 0.66 points on average;
+  another small blind makes its own range 11 to 22 points too tight (at 0.67bb) or 9 too loose (at 0.4bb), the other seats
+  about half a point.
+- **A fix on the way** (`engine/pf_icm.py`): a big-blind ante put in by the big blind alone came back to it whenever the hand
+  reached a flop or a showdown, as if it were a bet the others hadn't called. It is dead money in the main pot now.
+  Nothing shipped was affected: every game the app asks for has the same ante in every seat (`pf_icm_study.spec_of`).
+  Only W23's own measurement used it. `test_pf_icm.py` holds the two ways of putting the same antes in to one solve.
+- **A browser test that raced** (`checks.e2e.ts`, Filters in Study): it read the page's sideways scroll straight after a resize.
+  2 of 25 resizes read 41px at once on this branch's build and 3 of 25 on the build before it, and all read 0 half a second
+  later. It waits for the page to settle now.
+- Gates: typecheck and lint clean. Python `test_pf_icm`, `test_pf_icm_stored` (its sample; each of the 17 new spots also
+  checked alone) and `test_pf_icm_order` (every stored spot): 35 pass. Full Vitest: 4,440 pass, 26 skipped, 1 failed, the PLO
+  flop solver's check against 49 turns, at its 60 s limit on a loaded Mac; its file passes alone (7). Production build passes,
+  first script 350,535 bytes of 358,400. Full e2e, 188 tests: 181 pass (7n, a real table in Study and in Practice, among
+  them), 2 skipped, 5 failed. One was the race above, which passes since. The other four are two tests that fail the same way
+  on the build before this branch, rerun at desktop width: Session stats (no decision graded by the charts), and Study's line
+  walked by its keys (failed at three widths). The browser was the installed headless shell 1259, not the one Playwright pins.
+
+## 2026-12-15 — W21: screenshot import reads the betting
+
+- **What.** Analyze's "From a screenshot" now reads what is in front of each player, the action a table prints at a seat
+  (fold, check, call, bet, raise, all-in, straddle), who is out (a fold said, no card backs, a dimmed seat), antes (a
+  seat's or the big blind's) and a straddle, and works out the line of play from them. The form offers the lines that
+  fit, the likeliest first (six at most), instead of assuming a single-raised or 3-bet pot; "None of these: set it
+  myself" keeps the old fields. Study opens on the decision the picture shows, with each seat's own starting stack.
+- **Read, worked out, assumed.** Every action carries one of the three: unmarked where the picture prints it, `~` where
+  it follows from the chips, `?` where other sizes or orders fit as well. A line is only as sure as its least sure action,
+  and the form says in words how many lines fit and that their order is a rule of thumb, not a solver's. Where the pot
+  and the bets don't add up, the line says which amount it took instead.
+- **How.** In `web/src/features/analyze/screenshot/`: `ink.ts` takes the text off whatever it stands on (any colour,
+  dimmed plates, light tables) and cuts it into lines; `text.ts` has each line read on its own, and again where unsure
+  (Tesseract as before); `seating.ts` tells stacks from bets and puts bets, labels and folds with seats, keeping the place
+  of a seat whose stack can't be read; `line.ts` tries the ways the street and the streets before it could have gone,
+  replays each through `poker/table.ts` and keeps those that leave the picture's chips, as closely as it prints them.
+  `cards.ts` also reads a card half hidden by the next, an index in the middle of the card, cards a little fanned, and a
+  suit that touches the big pip. The reader is one function for the browser, the tests and the folder command.
+- **A folder in one step.** `npm run screenshots:read` (README, ARCHITECTURE §9) runs the app's reader over
+  `screenshots/real/` or any folder and prints what it read of each picture and the lines that fit, with no player's name.
+- **Measured, on synthetic tables only** (drawn by `scripts/screenshot/make-fixtures.mjs hands`: hands dealt and played
+  out by `hands.mjs`, drawn in a style of `styles.mjs` by `draw.mjs`; no poker room's picture or artwork). Two pools of
+  styles that share no font, colour, plate, chip, label wording, pot label or card back: the reader was tuned on one, and
+  the other was drawn and measured once, after the reader was final. 150 fresh tables of each:
+
+  | Right | Tuned styles | Held-out styles |
+  | --- | --- | --- |
+  | Cards, one by one | 567/588 (96.4%) | 547/587 (93.2%) |
+  | Both hole cards | 141/150 (94.0%) | 124/150 (82.7%) |
+  | Whole board | 70/78 (89.7%) | 65/76 (85.5%) |
+  | Dealer button | 150/150 | 150/150 |
+  | Blinds | 150/150 | 148/150 |
+  | Antes (a seat's, the big blind's) | 37/37 | 39/47 |
+  | Straddle | 8/9 | 10/10 |
+  | Pot | 146/150 (97.3%) | 140/150 (93.3%) |
+  | Number of players | 148/150 | 146/150 |
+  | Your seat | 148/150 | 147/150 |
+  | Stacks by seat | 900/924 (97.4%) | 942/972 (96.9%) |
+  | Bets by seat | 238/246 (96.7%) | 240/259 (92.7%) |
+  | No bet, none read | 666/678 (98.2%) | 699/713 (98.0%) |
+  | In the hand or out | 805/825 (97.6%) | 834/863 (96.6%) |
+  | Printed actions | 291/305 (95.4%) | 314/317 (99.1%) |
+  | This street's betting, first line offered | 126/146 (86.3%) | 116/146 (79.5%) |
+  | ... among the lines offered | 130/146 (89.0%) | 119/146 (81.5%) |
+  | **The whole line, first line offered** | 85/150 (56.7%) | 84/150 (56.0%) |
+  | ... among the lines offered | 89/150 (59.3%) | 88/150 (58.7%) |
+  | ... first, sizes marked assumed left out | 89/150 (59.3%) | 89/150 (59.3%) |
+  | ... first, had nothing been misread | 93/150 (62.0%) | 105/150 (70.0%) |
+  | Whole line first: pictures taken preflop | 66/72 (91.7%) | 62/74 (83.8%) |
+  | Whole line first: later streets | 19/78 (24.4%) | 22/76 (28.9%) |
+  | Actions marked read that were played | 182/182 | 190/192 |
+
+  The whole line is right only when every street's every action and size is (within 0.02bb, or 0.1bb where the table
+  prints big blinds). Past the flop it mostly can't be had from one picture: a pot and the stacks left fit several
+  histories, so the form offers them and marks what it assumed. The numbers on tables the reader was worked on (390 of
+  them) are higher (both hole cards 97.2%, this street 93.4%, whole line 64.4%) and aren't the ones to quote. How often each kind of hand and line turns up in the test hands, and the rule that
+  orders the lines, were both written here, so the whole-line numbers lean the reader's way.
+- **The weak cases.** Light tables read about as well as dark ones (every stack right on 46/46 and 33/38 of them),
+  Georgia's oldstyle figures read (both hole cards on 24/24), cards half hidden or fanned up to ten degrees and cards with the index in the
+  middle read, but these still worst: held-out, both hole cards 15/21 with the index in the middle, 29/38 in Hoefler Text.
+  The older 150-table sweep (no betting drawn; run before the reader's last fixes, not repeated since): hole cards 150/150, board 147/150, pot 148/150, stacks 860/865 (was 847).
+- **Real screenshots: none yet.** `screenshots/real/` was empty when this ended, so nothing here is measured on a poker
+  room's picture. Put some there and run `npm run screenshots:read`.
+- **Found on the way.** The text reader never loaded under the dev server (its worker lacked the isolation header the page
+  has; production was fine): `web/vite.config.ts` sends it now.
+- **Choices made here.** Lines that fit are ordered by a rule of thumb (common sizes, a raise before a limp, the raiser betting on), six shown;
+  a seat whose stack can't be read keeps its place at 100bb, and no action of such a hand is then called read; a big
+  blind's ante named without a readable amount is taken as one big blind; the tables with betting committed as fixtures
+  are eleven (530 kB), all in the tuned styles, with the text Tesseract read of them so the tests need no OCR.
+- **Bundle.** The reader's own chunk, loaded with the panel: 89.5 kB to 146.0 kB (51.8 kB gzipped). The first script is
+  the same as main's to the byte count: 350.6 kB built as CI builds it (`VITE_SYNC=on VITE_ARENA=on`). Without those two
+  variables both main and this branch come to 361.4 kB, over `postbuild.mjs`'s 358.4: the note on it under W17 is this.
+- **Gates.** Typecheck and lint clean; full Vitest 4,493 passed, 26 skipped; the production build passes, first script
+  350.6 kB. Full e2e on the branch, based on cd0d02b2: 172 passed, 2 skipped, 14 failed. Eleven of those were main's and
+  are fixed there (7k, Session stats, the line walked); two are solves that ran out of time on a loaded Mac (a node lock,
+  a 3-way flop); one is the leak drills test, which took the tournament hand's spot for one of its own (Quick can give it
+  the cash hand's) and now makes it one.
+- Grade: Screenshot import stays PARTIAL (FEATURE_MATRIX) until real screenshots are measured.
+
+## 2026-12-15 — Typed numbers the browser refused, and the app's own calendar
+
+- **Forms that silently didn't submit.** A number field with a step makes the browser refuse a value between steps, with
+  nothing the form says itself. Beside Practice's New session (above), that blocked the preflop solve's Tree form (a
+  41.5bb seat, a 2.25x raise) and the arena's raise box (a bet to 4.2bb). Every form with number fields now has
+  `noValidate` and goes by its own checks; tests hold the two new ones, and fail without the change.
+- **Dates.** Analyze's From and To open `components/DateField.tsx`, a month calendar in the app's own style, in place of
+  the browser's: days outside the hands kept crossed out, days played dotted, arrow keys, Page Up and Down, Escape.
+  Checked at 1440 and 375 px wide. No native date field is left.
+- **Left.** A touch on a dropdown still opens the phone's own picker (`SelectMenu.tsx`): changing that needs a check on a
+  real iPhone, where a half-prevented tap would open both.
+
+## 2026-12-15 — W24: site hands at unequal stacks share games
+
+- **What.** Half of a 6-max import's preflop decisions each needed a game of their own, because some seat's stack was over
+  15% from any one depth (W19). Two changes in `web/src/features/analyze/grading.ts` (`pfDepthAt`) and
+  `web/src/grading/pfTable.ts`, with the measurements in ACCURACY 50:
+  - **The seats still to act may be further off:** 40% of the depth to 2.5 times it, where you and the seats in the pot are
+    within 15%. At 40bb and up, with no ante or straddle. The note names each seat read at a stack it doesn't have.
+  - **The seats that folded first are left out** at 6 players or fewer: a hand folded to the cutoff is the 4-max game of the
+    seats left. The note says so. At the hand's own stacks, only where three or four seats are left.
+- **Coverage**, the three generated sets on the built site in a browser, default 15 minutes, before and now: 6-max 146 → 247
+  of 310 decisions by EV (80%), 9-max 62 → 111 of 125 (89%), heads-up 85 of 85 both. Decisions that still need a game at
+  their own stacks: 150 → 31 and 71 → 18.
+- **Error.** `scripts/pf/own_stacks.py`, the rule picked on 26 tables and checked on 64 others, against each hand's own game:
+  the loosened read is two grades or more apart on 0.16% of decisions with a false Mistake on 0.07% (the old rule 0.11% and
+  0.05%); 9-max 0.28% and 0.12%. Own stacks with seats left out, 0.06% and 0.02%.
+- **Left out, as it missed the bar on the 64 tables:** a short stack (under 40bb) facing deeper ones (1.25% two apart, 0.48%
+  false Mistakes; it had passed on the 26), and own-stack games with five seats left at tables with short stacks (0.33%
+  false Mistakes). At 7 to 9 players leaving seats out missed on both sets. Those hands keep their own game.
+- **Old grades:** a chart grade kept because the stacks were too far is asked again once, in any run.
+- **The 2 of W19's 66 solved decisions not graded by EV:** lines the solve rarely plays, whose EVs are rough. The grade's
+  reason said so already.
+- **Found, not fixed: a false Blunder at tables with a stack under 35bb.** Games solved at a hand's own stacks can settle
+  where one seat never 3bets, not even aces; then a good 3bet (ace-king, queens) is graded a Mistake or worse. 3 of 18
+  such 6-max tables have it, and 3 of 18 with five seats left, and more iterations don't cure the one tried. It dates from W17. The
+  check for untrained moves misses it, as it asks that the strongest hand lose 0.5bb against folding.
+- **Fixed on the way:** a game that ran the browser out of memory left Python's error in the grade's reason and was never
+  asked again; now it's said in words, and the next run tries it.
+- **Tests that leaned on a 62.4bb small blind** needing its own game (it's read at 100bb now) use 32.4bb: `qa.e2e.ts` 10e,
+  `chains.e2e.ts` Phase 6, `AnalyzePage.test.tsx`, `GradePanel.pfSolve.test.tsx`.
+- **Grades.** The four rows stay PARTIAL; their notes say what's true now. None is proposed higher: the EVs are still the
+  class-level model's, and the false Blunder above is open.
+- **Compute.** Modal: about $2 (the 64 tables 27 core hours, the 26 about 3). The mini: about an hour and a half of browser
+  runs and the 2-of-66 check.
+- **Gates.** Typecheck, lint and `scripts/qa` typecheck clean. Full Vitest 4,702 passed, 26 skipped, before the memory words
+  were added; after them, Analyze's, grading's and Practice's: 2,231 passed, 15 skipped. Production build, first script
+  351,023 of 358,400 bytes. The Analyze and import e2e (headless, muted, port 4189): `qa.e2e.ts` 9, 10 to 10g, 7h and
+  `chains.e2e.ts` Phase 6, 10 passed; Phase 6, 10, 10e and 10g again on the last build. The rest of the e2e wasn't run.
+  No Python the app ships changed.
+- **Left:** the false Blunder above; 3 to 5 and 7 to 8 players, antes and straddles at unequal stacks aren't measured; a
+  real session's stacks.
+
+## 2026-12-15 — W20: heads-up preflop on flop values solved at its own ranges, iterated
 
 - New, research only: `scripts/pf/hu_game.py` (an independent heads-up preflop game), `hu_fixed_point.py` (the iteration,
   resumable), `flop_sample.py` (1,755-flop estimates from a subset), `hu_other.py` (the owner's `preflop` project's solve,
   read only), `hu_refs.py` (published heads-up totals with sources), `scripts/engine/test_hu_fixed_point.py` (18 tests).
-- Measured (ACCURACY section 47), on the `preflop` project's heads-up game:
-  - two independent postflop solvers give the same flop values at the same ranges, within the flop samples' error;
-  - the iteration goes from 264 + 192 mbb/hand at lz4's strategy to 19.5 + 10.1 in 23 rounds, and isn't settled by hand;
-  - the SB limps 22.9% against that project's 39.0%, whose own strategy loses 302 + 41 at its own ranges;
-  - 6-max 100bb would take about 280 CPU hours (450 if it settles slowly), under 0.7 GB a process.
-- Still solving on the mini (`library-build/runs/w20-hu/queue.txt`): the two-level run, a second start, two published
-  games, Lizard's own heads-up game. No engine, stored-game, `web/` or `FEATURE_MATRIX.md` change.
+- Measured (ACCURACY section 47):
+  - it missed the settling bar after its planned 23 rounds and met it after 39, in all five games continued;
+  - SolvePoker's published solve: 2.6 points off a spot (lz4 7.4, lz5's one step 14.3); a Pio one: 7.2 (13.3, 5.9);
+  - the `preflop` project's flop values agree with ours at the same ranges. Its strategy isn't at a fixed point: started
+    from it, the iteration ends where the run from lz4 does. It gives up 6.9 + 2.6 mbb/hand against ours, past the
+    samples' error, so the bar's item 2 is missed as written in that clause;
+  - the SB's limp depends on the flop tree: 17.3% on the quick one, 24.6% with the finer one's correction.
+- Cost: about 20 CPU hours of the mini (rounds 0-22 and the checks) and rounds 23-38 on Modal. No engine, stored-game,
+  `web/` or `FEATURE_MATRIX.md` change.
+- **Left:** the 6-max 100bb game, if the pilot is passed; SolvePoker's game on the two-level tree.

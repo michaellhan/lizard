@@ -36,6 +36,32 @@ describe("stats", () => {
     expect(drawn.at.cbet).toBe(true);
   });
 
+  it("leaves out a move made for you as time ran out, and what it would say of the whole hand", () => {
+    // UTG opens, calls the 3-bet, checks and calls the c-bet, folds the turn
+    const zoom = importHand(HH("stars_zoom_names.txt"));
+    const key = (s: "preflop" | "flop" | "turn", k: number) => `${s}|${zoom.lines[s].flatMap((m, i) => (m.pos === zoom.hand.hero ? [i] : []))[k]}`;
+    const own = handStats(zoom)!;
+    const late = (...keys: string[]) => handStats(zoom, undefined, undefined, Object.fromEntries(keys.map((k) => [k, "time" as const])))!;
+    const { wtsd, ...rest } = own.at;
+    expect(wtsd).toBe(false);
+    expect(late(key("turn", 0)).at).toEqual(rest);
+    expect(late(key("turn", 0)).moves.length).toBe(own.moves.length - 1);
+    // the flop's call: neither a fold to the c-bet nor a chance to check-raise
+    expect(late(key("flop", 1)).at).toEqual({ vpip: true, pfr: true, rfi: true, fold3bet: false, fourbet: false });
+    // the answer to the 3-bet: the open is still yours, the hand's VPIP isn't whole
+    expect(late(key("preflop", 1)).at).toEqual({ rfi: true, foldcbet: false, xr: false });
+    // a bet made for you is no size of yours, and the barrels after it aren't your line
+    const srp = importHand(HH("stars_6max_srp.txt"));
+    const flop = `flop|${srp.lines.flop.findIndex((m) => m.pos === srp.hand.hero)}`;
+    const cut = handStats(srp, undefined, undefined, { [flop]: "time" })!;
+    expect(cut.at).toEqual({ vpip: true, pfr: true, rfi: true });
+    expect(cut.bets.map((b) => b.street)).toEqual(["turn", "river"]);
+    // (one played for you as not close is the same)
+    expect(handStats(srp, undefined, undefined, { [flop]: "auto" })).toEqual(cut);
+    // a move drawn from your own frequencies is yours
+    expect(handStats(srp, undefined, undefined, { [flop]: "mix" })).toEqual(handStats(srp));
+  });
+
   it("reads each stat's chance and what you did in a hand", () => {
     // BTN opens, c-bets 1.8 into 5.5, barrels turn and river; the big blind folds the river
     const srp = of("stars_6max_srp.txt");

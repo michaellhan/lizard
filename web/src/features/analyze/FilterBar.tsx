@@ -1,6 +1,7 @@
 // The filters every Analyze report follows, in the page's URL: the days played, site, stakes, your seat, pot type, tag,
 // EV lost and a search, together. It says how much of what's kept they leave, and when they leave nothing.
 import { useMemo, useRef, useState } from "react";
+import { DateField } from "@/components/DateField";
 import type { HandRecord } from "@/data/db";
 import { SaveReport } from "@/features/saved/SaveReport";
 import { GAME_EQUILIBRIUM, GAME_WORDS, HAND_FILTERS, LOST_STEPS, POT_TYPES } from "./analyze";
@@ -50,6 +51,7 @@ export function FilterBar({
       sites: unique((h) => h.site),
       stakes: unique((h) => h.bb),
       tags: [...new Set(hands.flatMap((h) => h.tags ?? []))].sort(),
+      days: new Set(days),
       first: days[0],
       last: days.at(-1),
       undated: hands.reduce((n, h) => n + (h.played ? 0 : 1), 0),
@@ -60,18 +62,7 @@ export function FilterBar({
   // (the button pressed goes as the filters clear: the heading holds the place)
   const head = useRef<HTMLHeadingElement>(null);
   const date = (label: string, k: string) => (
-    <label className="flex items-center gap-1">
-      <span className="text-muted">{label}</span>
-      <input
-        type="date"
-        aria-label={label}
-        value={params.get(k) ?? ""}
-        min={opts.first}
-        max={opts.last}
-        onChange={(e) => set({ [k]: e.target.value || null })}
-        className="rounded border border-border bg-surface-2 px-1 py-0.5"
-      />
-    </label>
+    <DateField label={label} value={params.get(k)} min={opts.first} max={opts.last} marked={opts.days} onChange={(v) => set({ [k]: v })} />
   );
   // the controls fold away while none of them is set; the search and what the filters leave stay in view
   const set1 = HAND_FILTERS.filter((k) => k !== "q" && k !== "sess" && params.get(k)).length;

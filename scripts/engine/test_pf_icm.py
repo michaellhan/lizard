@@ -10,7 +10,7 @@ What it checks:
 - it converges: exploitability, in mbb/hand of prize equity a seat, falls with iterations to well under a live solve's
   target on a short-stacked 3-handed bubble;
 - the direction of ICM: on a bubble jams and calls tighten against chips, a satellite tightens them more, and a KO
-  bounty widens a covering big blind's calls;
+  bounty widens a covering big blind's calls, as mystery bounties do, more with bigger envelopes;
 - Study's tournament preflop (Advisor.advise with study and preflop_solve): offered unsolved with the model named, run,
   then answered as a node with pf_icm, the tournament block and its notes; a table too big says why.
 
@@ -136,6 +136,24 @@ class Chips(unittest.TestCase):
             gc.iterate(t)
             gw.iterate(t)
         self.assertLess(np.abs(gc.average() - gw.average()).max(), 1e-8)
+
+    def test_an_ante_is_dead_money_whoever_puts_it_in(self):
+        # a big-blind ante the big blind's alone, in the main pot whoever wins: with the same chips behind every seat and
+        # the same pot, the game in chips is the one where each seat puts in its share, whatever happens to the pot
+        ante = np.array([0.0, 0.0, 0.0, 1.0])
+        self.assertEqual(I.outcome(np.array([2.0, 0.0, 0.5, 3.0]), [0, 3], [0, 3], ante).tolist(), [5.5, 0, 0, 0])
+        self.assertEqual(I.outcome(np.array([8.0, 5.0, 0.5, 9.0]), [0, 1, 3], [1, 3, 0], ante).tolist(), [0, 16.5, 0, 6.0])
+        pos, cap = SEATS[4], [25, 12, 40, 18]
+        model = I.flop_model(25)
+        ga = I.game(pos, [c + 0.25 for c in cap], [0.25] * 4, model=model)
+        gb = I.game(pos, [25, 12, 40, 19], [0, 0, 0, 1.0], model=model)
+        self.assertIsNone(ga.antes)
+        self.assertEqual(ga.N, gb.N)
+        for t in range(1, 31):
+            ga.iterate(t)
+            gb.iterate(t)
+        self.assertLess(np.abs(ga.average() - gb.average()).max(), 1e-9)
+        self.assertAlmostEqual(ga.exploitability(), gb.exploitability(), places=9)
 
 
 class Calibrated(unittest.TestCase):
@@ -315,6 +333,17 @@ class Direction(unittest.TestCase):
         ko = pushfold(pos, stacks, pay, bounties=icm.Bounties("ko", {p: 20.0 for p in pos}))
         calls = [share(freq(g, s, ["fold", "all-in"], "call")) for g, s in (plain, ko)]
         self.assertGreater(calls[1], calls[0] + 0.02, calls)
+
+    def test_mystery_bounties_widen_a_covering_call_and_bigger_envelopes_more(self):
+        # (W18: mystery spots are stored, so their own direction: each bust draws an envelope, valued at the average
+        # left, two left for the two busts still to come)
+        pos, stacks, pay = ["BTN", "SB", "BB"], [20, 8, 20], [60, 40]
+        plain = pushfold(pos, stacks, pay)
+        small = pushfold(pos, stacks, pay, bounties=icm.Bounties("mystery", pool=20.0, left=2))
+        big = pushfold(pos, stacks, pay, bounties=icm.Bounties("mystery", pool=40.0, left=2))
+        calls = [share(freq(g, s, ["fold", "all-in"], "call")) for g, s in (plain, small, big)]
+        self.assertGreater(calls[1], calls[0] + 0.01, calls)
+        self.assertGreater(calls[2], calls[1] + 0.01, calls)
 
 
 def ask(st, pfs=True):

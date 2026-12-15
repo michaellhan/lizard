@@ -23,8 +23,9 @@ import { liveDrillText } from "./copyForAi";
 import { pick, turnCandidates, type TextureFilter } from "./drills";
 import { PastDrills } from "./PastDrills";
 import { liveHint, LIVE_HINT_SOURCE } from "./hint";
-import { CopyForAi, HintReveal, Kbd, MixTable, REVEAL_NOTE, RevealedMix } from "./HintReveal";
-import { isNextKey, optionFromKey } from "./keys";
+import { keyHeard, useBindings } from "@/features/shortcuts/useShortcuts";
+import { CopyForAi, HintReveal, KeyCap, KeyName, MixTable, REVEAL_NOTE, RevealedMix } from "./HintReveal";
+import { isNextKey, keyHints, optionFromKey, takenByField } from "./keys";
 import { addGraded, type Shared } from "./anySession";
 import { HandStory } from "./HandStory";
 import { afterLive, freshLiveSession, gradeLive, liveActionLabel, liveMistake, liveMode, liveDrillKey, liveProblem, liveRecord, liveStory, liveStudyLink, liveViewLabel, readLive, type LiveAnswer, type LiveProblem, type LiveSession, type LiveStreet, type LiveView } from "./liveDeal";
@@ -44,6 +45,7 @@ type Picked = { key: string; a: number; g: Grade | null };
 export function LiveDrill({ files, spot, street, view, filter, hand, rng, source, shared }: { files: LibraryFiles; spot: LibrarySpotIndex; street: LiveStreet; view: LiveView; filter: TextureFilter; hand: string | null; rng: () => number; source: string; shared?: Shared }) {
   const mode = useSettings((s) => s.mode);
   const getSolver = useSolver();
+  const bound = useBindings();
   const [data, setData] = useState<SpotData>({ st: "loading" });
   const [session, setSession] = useState<LiveSession>(freshLiveSession);
   const [n, setN] = useState(0);
@@ -180,12 +182,13 @@ export function LiveDrill({ files, spot, street, view, filter, hand, rng, source
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement | null)?.tagName ?? "";
-      if (e.metaKey || e.ctrlKey || e.altKey || /^(INPUT|SELECT|TEXTAREA)$/.test(tag)) return;
+      if (e.metaKey || e.ctrlKey || e.altKey || takenByField(e)) return;
       if (e.repeat) return;
       // (keys.ts: by place or by what the option is)
-      const i = answer && !graded ? optionFromKey(e.key, answer.mix.map((a) => a.action)) : -1;
+      const key = keyHeard(e, "practice");
+      const i = answer && !graded ? optionFromKey(key, answer.mix.map((a) => a.action)) : -1;
       if (i >= 0) choose(i);
-      else if ((graded || told?.st === "refused") && isNextKey(e.key) && (e.key.toLowerCase() === "n" || !/^(BUTTON|A)$/.test(tag))) {
+      else if ((graded || told?.st === "refused") && isNextKey(key) && (key === "n" || !/^(BUTTON|A)$/.test(tag))) {
         e.preventDefault();
         next();
       }
@@ -213,6 +216,7 @@ export function LiveDrill({ files, spot, street, view, filter, hand, rng, source
       <div className="font-mono">{value}</div>
     </div>
   );
+  const hints = keyHints(answer?.mix.map((a) => a.action) ?? [], bound);
   const label = (row: LiveAnswer["mix"][number]) => (answer ? liveActionLabel(answer, row) : row.action);
   const link = pr ? liveStudyLink(rep, pr) : null;
   const hasEv = !!answer?.mix.every((a) => a.ev !== null);
@@ -305,9 +309,7 @@ export function LiveDrill({ files, spot, street, view, filter, hand, rng, source
                     onClick={() => choose(i)}
                     className={`rounded-md border px-3 py-1.5 text-sm hover:bg-surface-3 disabled:cursor-default ${graded?.a === i ? "border-accent bg-surface-3" : "border-border bg-surface-2"}`}
                   >
-                    <span aria-hidden className="mr-1.5 text-xs text-faint">
-                      {i + 1}
-                    </span>
+                    <KeyCap>{hints[i]!}</KeyCap>
                     {label(row)}
                   </button>
                 ))}
@@ -371,7 +373,7 @@ export function LiveDrill({ files, spot, street, view, filter, hand, rng, source
           <div className="flex flex-wrap items-center gap-3">
             <button ref={nextRef} type="button" onClick={next} className="rounded-md bg-accent px-3 py-1.5 text-sm font-medium text-bg hover:bg-accent-strong">
               Next hand
-              <Kbd>N</Kbd>
+              <KeyName id="next" />
             </button>
             {link && (
               <Link to={link} className="text-accent hover:underline">

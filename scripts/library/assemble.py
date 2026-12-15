@@ -92,7 +92,7 @@ BREADTH_SOURCES = [SOURCES / "breadth"]  # scripts/library/breadth.sh
 BREADTH_RESERVE = 200  # files the cap keeps free after the breadth spots (nuts.json, a spot carried from --previous)
 LATE_FILES = 5  # files main() writes after the single-size spots (index.json, mw_index.json, ss_index.json, .nojekyll,
 #                 lizard-library.json): a single-size spot kept from --previous leaves room for them under MAX_FILES
-PROTECTED = Path("/Users/mhan/projects/poker/gtosolver")
+PROTECTED = Path("/Users/mhan/projects/poker/gtosolver").resolve()  # /Users/mhan is a symlink on the mini; --out is resolved too
 STAGE_MARK = ".lizard-stage"
 NUTS = ROOT / "library-build" / "nuts"
 NUTS_FORMAT = 1  # scripts/library/nuts.py FORMAT

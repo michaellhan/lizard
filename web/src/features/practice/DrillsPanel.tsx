@@ -59,8 +59,9 @@ import { drillText } from "./copyForAi";
 import { HAND_GROUPS, handLabel, isHandKey } from "./handFilter";
 import { dealtFrom } from "./texture";
 import { drillHint, DRILL_HINT_SOURCE } from "./hint";
-import { CopyForAi, HintReveal, Kbd, REVEAL_NOTE, RevealedMix } from "./HintReveal";
-import { isNextKey, optionFromKey } from "./keys";
+import { keyHeard, useBindings } from "@/features/shortcuts/useShortcuts";
+import { CopyForAi, HintReveal, KeyCap, KeyName, REVEAL_NOTE, RevealedMix } from "./HintReveal";
+import { isNextKey, keyHints, optionFromKey, takenByField } from "./keys";
 import { HandStory } from "./HandStory";
 import { LiveDrill } from "./LiveDrill";
 import { pfDrillable } from "./pfDrill";
@@ -465,6 +466,7 @@ function SpotDrill({
   source: string;
   shared?: Shared;
 }) {
+  const bound = useBindings();
   const mode = useSettings((s) => s.mode);
   const [data, setData] = useState<SpotData>({ st: "loading" });
   const [own, setOwn] = useState<DrillSession>(newSession);
@@ -644,13 +646,14 @@ function SpotDrill({
     const onKey = (e: KeyboardEvent) => {
       const { pr, graded, choose, next } = keyState.current;
       const tag = (e.target as HTMLElement | null)?.tagName ?? "";
-      if (e.metaKey || e.ctrlKey || e.altKey || /^(INPUT|SELECT|TEXTAREA)$/.test(tag)) return;
+      if (e.metaKey || e.ctrlKey || e.altKey || takenByField(e)) return;
       if (e.repeat) return;
       // (keys.ts: by place or by what the option is)
-      const i = pr && !graded ? optionFromKey(e.key, pr.names) : -1;
+      const key = keyHeard(e, "practice");
+      const i = pr && !graded ? optionFromKey(key, pr.names) : -1;
       if (i >= 0) choose(i);
       // (Enter or Space on a focused button or link is that control's own)
-      else if (graded && isNextKey(e.key) && (e.key.toLowerCase() === "n" || !/^(BUTTON|A)$/.test(tag))) {
+      else if (graded && isNextKey(key) && (key === "n" || !/^(BUTTON|A)$/.test(tag))) {
         e.preventDefault();
         next();
       }
@@ -745,9 +748,7 @@ function SpotDrill({
                   onClick={() => choose(i)}
                   className={`rounded-md border px-3 py-1.5 text-sm hover:bg-surface-3 disabled:cursor-default ${graded?.a === i ? "border-accent bg-surface-3" : "border-border bg-surface-2"}`}
                 >
-                  <span aria-hidden className="mr-1.5 text-xs text-faint">
-                    {i + 1}
-                  </span>
+                  <KeyCap>{keyHints(shown.pr.names, bound)[i]!}</KeyCap>
                   {drillActionLabel(shown.pr, name)}
                 </button>
               ))}
@@ -833,7 +834,7 @@ function SpotDrill({
           <div className="flex flex-wrap items-center gap-3">
             <button ref={nextRef} type="button" onClick={next} className="rounded-md bg-accent px-3 py-1.5 text-sm font-medium text-bg hover:bg-accent-strong">
               Next hand
-              <Kbd>N</Kbd>
+              <KeyName id="next" />
             </button>
             {link && (
               <Link to={link} className="text-accent hover:underline">

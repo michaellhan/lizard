@@ -9,7 +9,7 @@
 import { kindOf } from "@/components/actions";
 import { classOf } from "@/engine/nlhe/cards";
 import type { SizeStreet } from "@/features/solve/setup";
-import { tournamentRequest, type TournamentSetup } from "@/features/tournaments/tournament";
+import { prizeList, tournamentRequest, type TournamentSetup } from "@/features/tournaments/tournament";
 import { toSearch, type StudyHand } from "@/features/study/studyState";
 import { gradeAnswer, type AnswerBasis, type Grade, type Verdict } from "@/grading/grade";
 import { basisOf, roughOf } from "@/grading/basis";
@@ -41,8 +41,10 @@ import { assumedWords, bestResponse, type Exploit, type ReadTally } from "./expl
 import { drawFit, HAND_DRAWS, handLabel, isHandKey } from "./handFilter";
 import { worthPlaying } from "./live";
 import { flopsLike, type TextureFilter } from "./texture";
+import type { MixAnswer, PlayWays, Roll } from "./ways";
 import { depthsWords, nearestDepth, nearestOf, PF_DEPTHS, PF_DEPTHS_WORDS, PF_PLAYERS, PF_STORED_RAKE, PF_STRADDLE_PLAYERS, pfForcedOf, pfGradeDepths, pfGradeSizes, pfStoredAnte } from "@/solver/pfStored";
 import { PF_ICM_PRESETS, pfIcmStage, PF_ICM_WORDS } from "./pfIcmStored";
+import { icmDemandRefusal } from "@/features/tournaments/pfIcmOnDemand";
 
 export interface Decision {
   street: Street;
@@ -70,6 +72,16 @@ export interface Decision {
   quick?: QuickRead;
   /** the re-check at Fast couldn't grade your move (why, in words): the grade above is still Quick's, and it isn't asked again */
   recheckFailed?: string;
+  /** the random number you had for it, in a session with one (ways.ts). The grade never reads it */
+  roll?: Roll;
+  /** answered by how often you'd take each action (ways.ts): your mix and its score. The move was drawn from it, so it has
+   * no grade */
+  answered?: MixAnswer;
+  /** you ran out of time (ways.ts), so it was checked or folded for you: no grade, and no move of yours in any stat */
+  timedOut?: true;
+  /** not a close decision, in a session that asks only for those (ways.ts), so the answer's best was played for you: no
+   * grade, and no move of yours in any stat */
+  auto?: true;
 }
 
 /** What Quick said of a decision that was then re-checked at Fast (recheck.ts): its verdict, the action it named best, the
@@ -216,7 +228,7 @@ export interface TournamentOptions extends HandTournament {
 
 /** The game in words. */
 export const gameLabel = (t: HandTournament) =>
-  t.model === "icm" ? `tournament in prize equity, prizes ${(t.payouts ?? []).join("/")}${t.bounty ? `, ${bountyName(t.bounty)} bounties` : ""}` : "tournament in chip EV";
+  t.model === "icm" ? `tournament in prize equity, prizes ${prizeList(t.payouts ?? [])}${t.bounty ? `, ${bountyName(t.bounty)} bounties` : ""}` : "tournament in chip EV";
 
 /** What marks a chip EV session's answers, as the engine's own carry nothing of a tournament. */
 export const CHIP_MODEL = "chip EV: these stacks with no prizes";
@@ -294,8 +306,8 @@ export interface HandOptions {
   rakeCap?: number;
 }
 
-/** A session's kind of game, which most sessions don't set. */
-export interface GameOptions {
+/** A session's kind of game, which most sessions don't set, and how its decisions are put to you (ways.ts). */
+export interface GameOptions extends PlayWays {
   /** the push/fold mode: the setup's stack is PUSH_FOLD_MAX or less */
   pushFold?: boolean;
   /** a tournament: each seat's chips and what the answers are in */
@@ -345,14 +357,27 @@ export const PF_SOLVE_FIRST = "This game needs a solve first: ticked, Practice r
 
 /** Why a session can't be graded by a stored preflop solve, in words; null where it can: where the worker holds a
  * stored solve of this very game (pf_study.STORED and Lizard's grid, `@/solver/pfStored`; a tournament's, the presets
- * stored in prize equity, `./pfIcmStored`). A cash game that isn't stored can still be solved in this browser
- * (`pfSolvable`: the reason ends PF_SOLVE_FIRST). */
+ * stored in prize equity, `./pfIcmStored`). A game that isn't stored can still be solved in this browser (`pfSolvable`:
+ * the reason ends PF_SOLVE_FIRST): a cash game's by engine/pf_solve.py, a tournament's (since W18, 2026-12-14) by
+ * engine/pf_icm_study.py, in prize equity, or a chip EV one's on the tournament tree for chips (`chipTree`). */
 export function pfBlocked(players: number, stack: number, o: Pick<HandOptions, "pot" | "ante" | "straddle" | "carry" | "seat" | "preflopOnly" | "sizes" | "rake" | "rakeCap"> & GameOptions): string | null {
   const stored = "The preflop solve is stored for";
-  // (a tournament's isn't solved here: prize equity is the stored presets' alone, W18; nor is one whose stacks move from
-  // hand to hand, or priced by your own postflop sizes: `pfSolvable`)
-  const notHere = o.tournament ? "a tournament" : carries(o as HandOptions & GameOptions) ? "carried chips" : o.sizes && Object.keys(o.sizes).length ? "your own bet sizes" : null;
-  const solveFirst = notHere ? `This game would need a solve first, and Practice doesn't start one with ${notHere}: Study can.` : PF_SOLVE_FIRST;
+  // (one whose stacks move from hand to hand, or priced by your own postflop sizes, isn't solved here: `pfSolvable`; nor
+  // a tournament's spot the solve can't take, before it's asked: tournaments/pfIcmOnDemand.ts)
+  const notHere =
+    o.tournament && playsOn(o as HandOptions & GameOptions)
+      ? "a tournament played out (its stacks move from hand to hand)"
+      : carries(o as HandOptions & GameOptions)
+        ? "carried chips"
+        : o.sizes && Object.keys(o.sizes).length
+          ? "your own bet sizes"
+          : null;
+  const refused = !notHere && o.tournament ? icmDemandRefusal(players, seatsOf(players).map((s) => o.tournament!.stacks[s] ?? stack), o.ante ?? 0, !!o.straddle) : null;
+  const solveFirst = notHere
+    ? `This game would need a solve first, and Practice doesn't start one with ${notHere}: Study can.`
+    : refused
+      ? `This game would need a solve first, and none can run in this browser: ${refused}.`
+      : PF_SOLVE_FIRST;
   if (o.pot) return "One kind of pot plays your preflop for you, so there's no preflop decision to grade.";
   if (o.tournament?.model === "icm") {
     // (a stored tournament preset, engine/pf_icm_stored.py: solved in prize equity, as Practice sends the preset)
@@ -405,23 +430,38 @@ export function pfBlocked(players: number, stack: number, o: Pick<HandOptions, "
 }
 
 /** Whether a session's game, not stored, can be graded by a preflop solve run in this browser (grading/pfDemand.ts,
- * from the room as the hands are played): a cash game of 2 to 9 players whose only bar is that no stored solve is of it.
- * Never on by default: a solve takes minutes of this device's time, so it's the box ticked. */
+ * from the room as the hands are played): a game of 2 to 9 players whose only bar is that no stored solve is of it, a
+ * tournament's too where each hand restarts from its stacks (W18). Never on by default: a solve takes seconds to minutes
+ * of this device's time, so it's the box ticked. */
 export const pfSolvable = (players: number, stack: number, o: Parameters<typeof pfBlocked>[2]): boolean =>
   players >= 2 &&
   players <= 9 &&
-  !o.tournament &&
-  // (carried chips make each hand a game of its own; own postflop sizes aren't what the solve prices its flops by)
+  // (carried chips, or a tournament played out, make each hand a game of its own; own postflop sizes aren't what the
+  // solve prices its flops by)
   !carries(o as HandOptions & GameOptions) &&
+  !playsOn(o as HandOptions & GameOptions) &&
   !(o.sizes && Object.keys(o.sizes).length) &&
   pfBlocked(players, stack, o)?.endsWith(PF_SOLVE_FIRST) === true;
 
 /** Whether a hand graded by the preflop solve is of a game no stored solve is of, so its solve is run in this browser
- * (room.ts, grading/pfDemand.ts): `newHand` marks one only where `pfSolvable` says it can be. */
+ * (room.ts, grading/pfDemand.ts): `newHand` marks one only where `pfSolvable` says it can be. A tournament played out
+ * never (its hands after the first have `played`; its session isn't solvable, and a chip EV one graded by the stored
+ * grid at its first hand's stacks doesn't start one when they move). */
 export const pfRunsHere = (h: Pick<PracticeHand, "pfSolve" | "players" | "stack" | "ante" | "straddle" | "rake" | "sizes" | "tournament" | "stacks">): boolean =>
   !!h.pfSolve &&
-  !h.tournament &&
-  pfBlocked(h.players, h.stack, { ante: h.ante ?? 0, straddle: !!h.straddle, rake: h.rake?.pct ?? 0, rakeCap: h.rake?.cap ?? 0, sizes: h.sizes ?? null, carry: false, seat: "moves", preflopOnly: false, pot: null }) !== null;
+  h.tournament?.played === undefined &&
+  pfBlocked(h.players, h.stack, {
+    ante: h.ante ?? 0,
+    straddle: !!h.straddle,
+    rake: h.rake?.pct ?? 0,
+    rakeCap: h.rake?.cap ?? 0,
+    sizes: h.sizes ?? null,
+    carry: false,
+    seat: "moves",
+    preflopOnly: false,
+    pot: null,
+    ...(h.tournament ? { tournament: { ...h.tournament, stacks: h.stacks ?? {} } } : {}),
+  }) !== null;
 
 /** A session's options with the preflop solve as preflop's grade where the game is stored, unless it was chosen off
  * (`pfSolve: false`): the default wherever Practice starts a session the setup didn't say. */
@@ -507,7 +547,13 @@ export function newHand(players: number, stack: number, n: number, seed: number,
     ...(opts.exploit ? { exploit: opts.exploit } : {}),
     ...(othersPlay(opts) ? { opponents: othersPlay(opts)! } : {}),
     ...(opts.pfSolve && (!pfBlocked(players, stack, opts) || pfSolvable(players, stack, opts))
-      ? { pfSolve: true as const, ...(opts.pfSizes ? { pfSizes: true as const } : {}), ...(opts.tournament && pfIcmStage(players, stack, opts.ante, opts.tournament) ? { pfOptions: true as const } : {}) }
+      ? {
+          pfSolve: true as const,
+          ...(opts.pfSizes ? { pfSizes: true as const } : {}),
+          // (a tournament's preflop is played on the solve's tree: a stored spot's, or one solved in this browser, which
+          // plays the charts' moves until it's done)
+          ...(opts.tournament && (pfIcmStage(players, stack, opts.ante, opts.tournament) || pfSolvable(players, stack, opts)) ? { pfOptions: true as const } : {}),
+        }
       : {}),
   };
 }
@@ -702,7 +748,7 @@ export function stateFor(h: PracticeHand, seat: string = h.hero): AdvisorState {
     // answer is the same)
     ...(h.sizes && h.shown >= 3 ? { sizes: h.sizes } : {}),
     // (a stored tournament preset's preflop: the opponents' moves from the solve, engine/pf_icm_study.play)
-    ...(h.pfOptions && h.shown < 3 ? { pf_play: true, ...(chipStored(h) ? { payouts: [1] } : {}) } : {}),
+    ...(h.pfOptions && h.shown < 3 ? { pf_play: true, ...(chipTree(h) ? { payouts: [1] } : {}) } : {}),
   };
 }
 
@@ -710,6 +756,11 @@ export function stateFor(h: PracticeHand, seat: string = h.hero): AdvisorState {
  * one prize, winner takes all, which the worker plays as chips on the tournament tree (engine/pf_icm_study.py). */
 export const chipStored = (h: Pick<PracticeHand, "tournament" | "players" | "stack" | "stacks" | "ante">): boolean =>
   h.tournament?.model === "chips" && !!pfIcmStage(h.players, h.stack, h.ante, { ...h.tournament, stacks: h.stacks ?? {} }, PF_ICM_PRESETS);
+
+/** Whether a chip EV hand's preflop solve is the tournament tree's, played for chips (one prize, winner takes all): a
+ * stored chip EV spot, or one no stored solve has that's solved in this browser (`pfRunsHere`), as the stored ones are.
+ * Elsewhere (equal stacks the cash grid stores) it's asked as a cash game. */
+export const chipTree = (h: Parameters<typeof pfRunsHere>[0]): boolean => h.tournament?.model === "chips" && (chipStored(h) || pfRunsHere(h));
 
 /** Your advice's request. In exploit practice, heads up after the flop, it carries the read on your opponent, and so does
  * their move's (flow.ts `needOf`), with `profile_solve`: on the worker your advice is the profile re-solve (the read held
@@ -728,7 +779,7 @@ export const pfState = (h: PracticeHand): AdvisorState => {
   // (a cash game no stored set has, solved in this browser: at the charts' raise sizes too, as the table plays them)
   const sizes = pfGradeSizes(st);
   const own = !sizes.pf_tree && !h.tournament ? { pf_tree: { sizing: "chart" as const } } : {};
-  return { ...st, ...(chipStored(h) ? { payouts: [1] } : {}), study: true, preflop_solve: true, ...sizes, ...own };
+  return { ...st, ...(chipTree(h) ? { payouts: [1] } : {}), study: true, preflop_solve: true, ...sizes, ...own };
 };
 
 /** The request that answers a decision again: what it was graded on. */
@@ -901,6 +952,21 @@ export function decide(
     ...(pfWhy ? { pfWhy } : {}),
   };
   return { hand: withDecision(h, sim, m, decision), decision };
+}
+
+/** A decision just taken (`decide`) with more kept of it, the same in the hand's own list. */
+export function noted(r: { hand: PracticeHand; decision: Decision }, more: Partial<Decision>): { hand: PracticeHand; decision: Decision } {
+  const decision = { ...r.decision, ...more };
+  return { hand: { ...r.hand, decisions: [...r.hand.decisions.slice(0, -1), decision] }, decision };
+}
+
+/** A decision just taken that you didn't pick, kept with its answer but with no grade (`more` says why): nothing that
+ * counts grades can count it. */
+export function unpicked(r: { hand: PracticeHand; decision: Decision }, more: Partial<Decision>): { hand: PracticeHand; decision: Decision } {
+  const { basis: _, ...d } = r.decision;
+  void _;
+  const decision: Decision = { ...d, ...more, grade: null };
+  return { hand: { ...r.hand, decisions: [...r.hand.decisions.slice(0, -1), decision] }, decision };
 }
 
 /** A move with no answer to grade against (the solve failed): recorded, not graded. */

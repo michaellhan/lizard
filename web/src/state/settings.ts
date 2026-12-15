@@ -3,6 +3,7 @@ import { create } from "zustand";
 import { kvGet, kvSet } from "@/data/db";
 import { DEFAULT_LOCAL_SOLVER_URL, type LibraryChoice } from "@/config";
 import type { Spot } from "@/features/practice/room";
+import type { Bindings } from "@/features/shortcuts/shortcuts";
 import type { GridView } from "@/features/study/views";
 import type { StudyTab } from "@/features/study/StudyTabs";
 import type { TreeCap } from "@/solver/treeDepth";
@@ -49,6 +50,8 @@ export interface Settings {
    * the default: no rake, so the charts are moved to no rake, gto/pf_norake.py, and the Solver source reads the no-rake
    * stored game) */
   pfRake: boolean;
+  /** the keys changed from their defaults (features/shortcuts, which checks them as it reads them) */
+  shortcuts: Bindings;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -71,6 +74,7 @@ export const DEFAULT_SETTINGS: Settings = {
   treeCap: "standard",
   sounds: true,
   pfRake: false,
+  shortcuts: {},
 };
 
 const KEY = "settings.v1";
@@ -84,8 +88,8 @@ interface SettingsState extends Settings {
 
 function pick(s: SettingsState): Settings {
   // (a key saved by an older version and since removed, such as colorByAction, is dropped here)
-  const { mode, transport, localSolverUrl, librarySource, evUnit, keepHands, practiceSpot, practiceSeat, askAhead, recheckFast, studyView, studyTab, breakdownPart, studySplit, studyKeys, actionPatterns, treeCap, sounds, pfRake } = s;
-  return { mode, transport, localSolverUrl, librarySource, evUnit, keepHands, practiceSpot, practiceSeat, askAhead, recheckFast, studyView, studyTab, breakdownPart, studySplit, studyKeys, actionPatterns, treeCap, sounds, pfRake };
+  const { mode, transport, localSolverUrl, librarySource, evUnit, keepHands, practiceSpot, practiceSeat, askAhead, recheckFast, studyView, studyTab, breakdownPart, studySplit, studyKeys, actionPatterns, treeCap, sounds, pfRake, shortcuts } = s;
+  return { mode, transport, localSolverUrl, librarySource, evUnit, keepHands, practiceSpot, practiceSeat, askAhead, recheckFast, studyView, studyTab, breakdownPart, studySplit, studyKeys, actionPatterns, treeCap, sounds, pfRake, shortcuts };
 }
 
 export const useSettings = create<SettingsState>((set, get) => ({

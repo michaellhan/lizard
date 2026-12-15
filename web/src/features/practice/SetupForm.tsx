@@ -1,8 +1,9 @@
 // The New session form: the table's size and stack, your seat, what's played (full hands, preflop only, one kind of pot,
 // push/fold or a tournament), in one kind of pot an assumed profile to exploit, the ante, rake and straddle, chips carried
-// and your own bet sizes, and in a stored game the preflop solve as what grades preflop, at its raise sizes if you ask. A
-// change you make goes to `onApply` as soon as the form is whole (a typed field once you've paused), so it needs no New
-// session; New session starts again at once. It keeps a setup that can start as a saved scenario.
+// and your own bet sizes, how your decisions are put to you (WaysFields.tsx), and in a stored game the preflop solve as
+// what grades preflop, at its raise sizes if you ask. A change you make goes to `onApply` as soon as the form is whole (a
+// typed field once you've paused), so it needs no New session; New session starts again at once. It keeps a setup that
+// can start as a saved scenario.
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { SaveScenario } from "@/features/saved/SaveScenario";
 import {
@@ -54,6 +55,8 @@ import {
   stageDraft,
   TournamentFields,
 } from "./TournamentFields";
+import { waysOf, type PlayWays } from "./ways";
+import { WaysFields } from "./WaysFields";
 
 /** How many hands hold a preflop decision the stored solve can't grade, at 100bb, playing the charts, by table size: the
  * games at the charts' own raise sizes, lz4 (scripts/pf_practice_coverage.py --chart-sizes, 10,000 hands at 2 to 5 players and
@@ -152,6 +155,7 @@ export function SetupForm({
   // (the note is said once a box is changed: ticked by default, it would put your move below the first screen)
   const [pfSaid, setPfSaid] = useState(false);
   const [rake, setRake] = useState(opts.rake ? String(opts.rake) : "");
+  const [ways, setWays] = useState<PlayWays>(() => waysOf(opts));
   const [cap, setCap] = useState(opts.rakeCap ? String(opts.rakeCap) : "");
   const [sizeText, setSizeText] = useState<Record<SizeStreet, string>>(
     () =>
@@ -240,6 +244,7 @@ export function SetupForm({
             : opponents === "live"
               ? { opponents: "live" as const }
               : {}),
+        ...ways,
       }
     : null;
   // (null with the form unfinished, as there's no game yet to say anything of)
@@ -268,6 +273,8 @@ export function SetupForm({
   return (
     <form
       aria-label="New session"
+      // (the form says itself what's wrong; the browser's check would refuse a 41.35bb stack, off the arrows' half-blind steps)
+      noValidate
       className="flex flex-wrap items-center gap-2 text-sm"
       onFocus={onEdit}
       onChange={(e) => {
@@ -416,6 +423,7 @@ export function SetupForm({
           problems={tournament?.problems ?? []}
           playOut={carry && canCarry}
           solvedPreflop={!!game && !pfNo && pfSolve && game.tournament?.model === "icm"}
+          solveHere={pfRun && pfRunTicked}
           onStage={(st) => {
             const d = stageDraft(st);
             setP(d.players);
@@ -648,6 +656,7 @@ export function SetupForm({
           {action ? LOOSE_NOTE : LIVE_NOTE}
         </p>
       )}
+      <WaysFields ways={ways} onWays={setWays} />
       {game && (!pfNo || pfRun) && (
         <>
           <label
@@ -671,8 +680,10 @@ export function SetupForm({
           </label>
           {pfRun && (
             <p className="basis-full text-xs text-muted">
-              No stored solve is of this game. Ticked, Practice solves its preflop in this browser beside the table (minutes
-              at 6-max, kept for next time), and the charts grade your preflop until it&rsquo;s done.
+              {game?.tournament
+                ? // (a tournament's, engine/pf_icm_study.py: docs/ACCURACY.md 44.5 for how long)
+                  `No stored solve is of this spot. Ticked, Practice solves its preflop in this browser beside the table, ${game.tournament.model === "icm" ? "in prize equity" : "for chips"} (seconds at 2 to 4 players, about a minute at 5 to 9 players and 10 to 40bb, 2 to 3 minutes at 100bb; kept for next time), and the charts${game.tournament.model === "icm" ? " with a risk premium" : ""} play and grade your preflop until it’s done.`
+                : "No stored solve is of this game. Ticked, Practice solves its preflop in this browser beside the table (minutes at 6-max, kept for next time), and the charts grade your preflop until it’s done."}
             </p>
           )}
           {/* (the rest said once a box is changed: the form is above the table, and your move should stay on the first screen) */}

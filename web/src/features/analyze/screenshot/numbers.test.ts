@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { amountsIn, formatAmount, parseAmount, readBlinds, readPot, readStacks, unitOf, type OcrLine } from "./numbers";
+import { amountsIn, formatAmount, parseAmount, readAction, readBlinds, readPot, readPots, readStacks, unitOf, type OcrLine } from "./numbers";
 import { linesOf, type TBlock } from "./ocrPrep";
 
 /** A line as the OCR gives it: words laid left to right, each 10px a letter, at (x, y). */
@@ -28,6 +28,9 @@ describe("parseAmount", () => {
     // the OCR's usual digit slips in a line of figures
     ["1O0", 100, "money", undefined],
     ["l25", 125, "money", undefined],
+    // a comma dropped, beside one kept or not
+    ["1 773,500", 1773500, "money", undefined],
+    ["694 500", 694500, "money", undefined],
   ])("%s", (text, value, unit, currency) => {
     const a = parseAmount(text);
     expect(a?.value).toBeCloseTo(value);
@@ -69,6 +72,88 @@ describe("readBlinds", () => {
   it("doesn't take a digit off where the amounts fit as read, or where there's no currency", () => {
     expect(readBlinds([line("Blinds 25/50")])?.value).toEqual({ sb: 25, bb: 50 });
     expect(readBlinds([line("Blinds 1/52")])).toBeNull();
+  });
+});
+
+describe("the ante and the straddle beside the blinds", () => {
+  it.each([
+    ["400/800 ante 100", { ante: 100 }],
+    ["400/800/100", { ante: 100 }],
+    ["400/800 (100)", { ante: 100 }],
+    ["Blinds 400/800, BB ante 800", { bbAnte: 800 }],
+    ["400/800 BBA 800", { bbAnte: 800 }],
+    ["400/800/800", { bbAnte: 800 }],
+    ["400/800 ante 800", { bbAnte: 800 }],
+    ["NL Hold'em $1/$2/$4", { straddle: 4 }],
+    ["$1/$2 straddle $4", { straddle: 4 }],
+    ["$1/$2", {}],
+    ["$1/$2 Hold'em 6 max", {}],
+  ])("%s", (text, forced) => {
+    const { sb, bb, ...rest } = readBlinds([line(text)])!.value;
+    expect(bb / sb).toBe(2);
+    expect(rest).toEqual(forced);
+  });
+  it("takes a big blind's ante whose amount was cut off as one big blind, to check", () => {
+    const cut = readBlinds([line("Blinds 1,000/2,000, BB ante 2,{")])!;
+    expect(cut.value).toEqual({ sb: 1000, bb: 2000, bbAnte: 2000, anteGuessed: true });
+    expect(cut.conf).toBeLessThan(0.6);
+    expect(readBlinds([line("Blinds 1,000/2,000, BB ante 2,000")])!.conf).toBeGreaterThanOrEqual(0.6);
+    expect(readBlinds([line("Blinds 1,000/2,000 ante 2")])!.value).toEqual({ sb: 1000, bb: 2000 });
+  });
+  it("takes one printed level with the blinds, after them", () => {
+    expect(readBlinds([line("Blinds 50/100", 10, 10), line("Ante 10", 200, 10)])?.value).toEqual({ sb: 50, bb: 100, ante: 10 });
+    expect(readBlinds([line("Blinds 50/100", 10, 10), line("Ante 10", 200, 300)])?.value).toEqual({ sb: 50, bb: 100 });
+  });
+});
+
+describe("readPots", () => {
+  it("says which pot each is: with the street's bets, before them, or not said", () => {
+    expect(readPots([line("Total pot: 160"), line("Main pot: 120", 0, 40), line("Pot 90", 0, 80), line("Side pot 40", 0, 120)]).map((p) => [p.kind, p.value.value])).toEqual([
+      ["total", 160],
+      ["main", 120],
+      ["pot", 90],
+    ]);
+  });
+  it("puts the word with an amount cut apart from it, level and right after", () => {
+    expect(readPots([line("Total pot:", 0, 0), line("$5.50", 115, 0)])[0]?.value.value).toBe(5.5);
+    expect(readPots([line("Total pot:", 0, 0), line("$5.50", 400, 0)])).toEqual([]);
+  });
+});
+
+describe("readAction", () => {
+  const kind = (text: string) => {
+    const a = readAction(line(text));
+    return a && [a.kind, a.amount?.value ?? null];
+  };
+  it.each([
+    ["Fold", ["fold", null]],
+    ["CHECK", ["check", null]],
+    ["Calls 2.5 BB", ["call", 2.5]],
+    ["raises to $12", ["raise", 12]],
+    ["Call $6", ["call", 6]],
+    ["Raise 4", ["raise", 4]],
+    ["All-in", ["all-in", null]],
+    ["ALL IN", ["all-in", null]],
+    ["Straddle 4", ["straddle", 4]],
+    // (letters the OCR takes for each other)
+    ["Ca11", ["call", null]],
+    ["A11-1n", ["all-in", null]],
+  ])("%s", (text, want) => expect(kind(text)).toEqual(want));
+  it("isn't a name, or a sentence", () => {
+    for (const t of ["Kestrel", "Call me Moose", "Caller", "Raiser", "fish_77", "12.50"]) expect(kind(t), t).toBeNull();
+  });
+  it("is less sure of a word one letter off", () => {
+    expect(readAction(line("Ralse"))!.conf).toBe(readAction(line("Raise"))!.conf);
+    expect(readAction(line("Raice"))!.conf).toBeLessThan(readAction(line("Raise"))!.conf);
+  });
+});
+
+describe("a nought before a whole number", () => {
+  it("is a point lost", () => {
+    expect(parseAmount("05")?.value).toBe(0.5);
+    expect(parseAmount("0")?.value).toBe(0);
+    expect(parseAmount("0.5")?.value).toBe(0.5);
+    expect(parseAmount("105")?.value).toBe(105);
   });
 });
 

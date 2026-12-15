@@ -10,7 +10,8 @@
 //
 // Above one table each hand is dealt by the tables' Spots and Seat with no chips carried, nothing waits on `pace` and a
 // finished hand deals again by itself after `pause`. The table that needs you comes to the front, and a press meant for
-// the last spot can't land on the next: input waits `guard` ms from when the front changed by itself or its answer came
+// the last spot can't land on the next: a click waits `guard` ms (a key `keyGuard`, as several tables are all in view and a
+// fast hand has read the next before it comes up) from when the front changed by itself or its answer came
 // in, and a dock's button carries its spot's key. Fewer tables set the others aside with their hands and results.
 //
 // Instant flops is what's dealt above one table unless you choose otherwise: each hand is played for you from the flop
@@ -61,6 +62,7 @@ import { readSetup, type ScenarioSetup } from "@/data/scenarios";
 import { addHands } from "@/data/hands";
 import { keepMistake, takeBackMiss } from "@/data/mistakes";
 import { addHandToPot, addSource, dropSource, emptyTally, regradePot, type PotTally } from "@/features/history/history";
+import { answerNoise } from "@/grading/grade";
 import { handMistake, missedAgain, recheckedMiss, spotKey } from "@/features/review/mistakes";
 import { candsFor, flopIndex, gamesHeld, gameWords, heldSpots, instantSpots, isChart, libFlop, type FlopSpot } from "@/library/flops";
 import { seatsOf } from "@/poker/seats";
@@ -73,6 +75,7 @@ import { useSettings } from "@/state/settings";
 import { aheadJobs, ASK_AHEAD, habit, NO_METER, noteBad, onward, readHabits, saveHabits, type AheadMeter, type Habits, type Waiting } from "./ahead";
 import { tallyRead } from "./exploit";
 import { adviceKey, chartDraw, moveOf, needOf, type Need } from "./flow";
+import { aheadOption, shownOrder } from "./keys";
 import { gradedOn, type HeldAnswer, type PfAsked } from "./pfGrade";
 import type { PfDemand, PfDemandStatus } from "@/grading/pfDemand";
 import { practiceRecord } from "./history";
@@ -88,18 +91,25 @@ import {
   finish,
   anyHandOnly,
   following,
+  gradable,
+  gradeMix,
   isPotDrill,
+  mixOf,
   needsIndex,
   newHand,
+  noted,
   offDrill,
+  optionsOf,
   pfByDefault,
   phaseOf,
+  practiceBasis,
   rangeAt,
   redeal,
   runKind,
   seeking,
   simOf,
   stateFor,
+  unpicked,
   withVillain,
   type Decision,
   type SessionOptions,
@@ -110,6 +120,7 @@ import {
 } from "./practice";
 import { activeAt, bounded, flagged, handAt, RECHECK_IDLE, recheckable, recheckAsk, recheckQueue, regraded, type RecheckStatus, type Waiting as RecheckWaiting } from "./recheck";
 import { estimate, plan, queue, refocus, SHORT, streetKey, type Asked, type Front, type Job, type Waiter } from "./scheduler";
+import { acted, asksMix, CLOCK_HALT, drawnAt, HUNT_MAX, HUNT_PAUSE, isClose, readShares, rollAt, scoreMix } from "./ways";
 import { afterDeal, afterDecision, afterHand, afterRecheck, afterRecheckFailed, atTables, freshSession, gradesOf, keyOf, NONE_RECHECKED, sameDecision, setupKey, toRecord, type Kept, type PracticeSession } from "./session";
 
 /** ms an opponent's move and a new card take at least at one table, so the hand can be followed. */
@@ -197,6 +208,8 @@ export interface RoomOptions {
   pause?: number;
   /** ms your input waits above one table, from when the table in front changed by itself or its answer came in */
   guard?: number;
+  /** the same for a key, shorter: a key has no double click to catch, only a bounce */
+  keyGuard?: number;
   now?: () => number;
   /** false: nothing is read or written: no kept doc, no record in History, no hand in Analyze, no habits */
   persist?: boolean;
@@ -259,6 +272,10 @@ export interface RoomTable {
   sources: PracticeSession["sources"];
   /** the last of them, once the next is dealt too */
   lastHand: LastHand | null;
+  /** in a session of close decisions only, a hand going by without you: none has come up in it yet */
+  passing: boolean;
+  /** there, HUNT_MAX hands in a row had none, so this table waits for you to go on */
+  stalled: boolean;
 }
 
 export interface RoomSnapshot {
@@ -293,6 +310,15 @@ export interface RoomSnapshot {
   /** the session's preflop game being solved in this browser for the grade, where no stored solve is of it
    * (grading/pfDemand.ts), or where that came to; null where none was needed */
   pfSolve: PfDemandStatus | null;
+  /** the time limit at the table in front (ways.ts); null where the session has none */
+  clock: RoomClock | null;
+}
+
+/** A decision's clock: the seconds it has, whether it's running, and whether it has stopped as nobody seems to be there. */
+export interface RoomClock {
+  limit: number;
+  running: boolean;
+  halted: boolean;
 }
 
 /** The longest a preflop solve Practice runs beside the table may be expected to take, seconds (the engine's estimate);
@@ -360,6 +386,12 @@ interface Table {
   solved: Set<string>;
   /** the flop last told the client */
   told: string;
+  /** the time your decision there has used, ms, banked as the clock stops (`since`: when it last started, while it runs) */
+  clock: { of: string; used: number; since: number | null };
+  /** in a session of close decisions only: the decision that's yours to make, once its answer has said it's a close one,
+   * and the hands in a row that have gone by with none */
+  asks: string;
+  hunted: number;
 }
 
 interface Flight {
@@ -394,6 +426,15 @@ interface Recheck extends RecheckWaiting {
   cancels: number;
 }
 
+/** Your spot, its answer in hand (`yours`): the hand as you decide, and what it's graded on. */
+interface Yours {
+  table: number;
+  t: Table;
+  h: PracticeHand;
+  sim: Sim;
+  on: ReturnType<typeof gradedOn>;
+}
+
 /** The answers held for each cache (multitable.js:24). */
 const CACHE_KEEP = 400;
 /** the waits and solves held, and the first-wanted times */
@@ -410,6 +451,8 @@ const SAVE_EVERY = 500;
 const LOST_HAND = "This table's hand couldn't be brought back, so it was dealt again. Its results are kept.";
 
 const FREE: Front = { focus: 0, focusAt: -Infinity, pin: false, next: false };
+/** The decision a hand has come to, as a key. */
+const placeOf = (h: PracticeHand) => `${h.seed}|${h.n}|${h.decisions.length}`;
 const randomSeed = () => Math.floor(Math.random() * 2 ** 31);
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const trim = (m: Map<string, unknown>) => {
@@ -423,6 +466,7 @@ export class Room {
   private readonly pace: number;
   private readonly pause: number;
   private readonly guard: number;
+  private readonly keyGuard: number;
   private readonly now: () => number;
   private readonly persist: boolean;
   private readonly seedOf: (n: number) => number;
@@ -518,6 +562,12 @@ export class Room {
   private readonly waits: Wait[] = [];
   private readonly solves: Solved[] = [];
   private guardTimer: ReturnType<typeof setTimeout> | undefined;
+  /** comes back as the time for the decision in front runs out */
+  private clockTimer: ReturnType<typeof setTimeout> | undefined;
+  /** decisions that ran out of time since you last did anything at the tables (CLOCK_HALT) */
+  private ranOut = 0;
+  /** what the page has over the table, so the clock waits: a retry open, a link being asked about */
+  private readonly over = new Set<string>();
   /** comes back as a look-ahead in the air runs past SHORT */
   private lateTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -527,7 +577,8 @@ export class Room {
   constructor(o: RoomOptions = {}) {
     this.pace = o.pace ?? PACE;
     this.pause = o.pause ?? 1600;
-    this.guard = o.guard ?? 350;
+    this.guard = o.guard ?? 250;
+    this.keyGuard = o.keyGuard ?? Math.min(80, this.guard);
     this.now = o.now ?? (() => performance.now());
     this.persist = o.persist ?? true;
     this.seedOf = o.seedOf ?? randomSeed;
@@ -578,6 +629,9 @@ export class Room {
       readyAt: -Infinity,
       solved: new Set(),
       told: "",
+      clock: { of: "", used: 0, since: null },
+      asks: "",
+      hunted: 0,
     };
   }
 
@@ -620,6 +674,7 @@ export class Room {
     clearTimeout(this.guardTimer);
     clearTimeout(this.lateTimer);
     clearTimeout(this.recheckTimer);
+    this.watchClock();
     for (const t of this.tables) this.clearTimer(t);
     this.stopFlight();
     this.pfDemand?.ctl.abort();
@@ -646,6 +701,14 @@ export class Room {
   setActive(active: boolean): void {
     if (active === this.active) return;
     this.active = active;
+    this.pump();
+  }
+
+  /** Something of the page's is over the table, or no longer is (`what` names it): the clock waits under it. */
+  setOver(what: string, on: boolean): void {
+    if (this.over.has(what) === on) return;
+    if (on) this.over.add(what);
+    else this.over.delete(what);
     this.pump();
   }
 
@@ -770,7 +833,7 @@ export class Room {
   /** The pending setup started, where no table holds a hand you've acted in that's still being played (or, at one table,
    * whose end is still on it: Next hand starts it). */
   private takePending(): void {
-    if (!this.pending || this.tables.some((t) => t.hand.decisions.length > 0 && (!t.hand.result || !this.many))) return;
+    if (!this.pending || this.tables.some((t) => acted(t.hand) && (!t.hand.result || !this.many))) return;
     const { players, stack, opts } = this.pending;
     this.begin(players, stack, opts);
   }
@@ -795,6 +858,7 @@ export class Room {
       t.sources = {};
       t.lastHand = null;
       t.finished = null;
+      t.hunted = 0;
     }
     // (a key has no seed, so the same cards can come up: what failed last session says nothing of this one)
     this.failed.clear();
@@ -805,6 +869,7 @@ export class Room {
     this.front = FREE;
     this.resetStacks = false;
     this.endedAt = null;
+    this.ranOut = 0;
     this.endHold();
     // (a session given up unread goes as one read would)
     this.keptRead = null;
@@ -850,11 +915,12 @@ export class Room {
   nextHand(reset = false, table = this.front.focus): void {
     const t = this.tables[table];
     if (!t?.hand.result) return;
+    this.ranOut = 0;
     // (a setup pending starts in this hand's place; above one table, once the others' hands you're in are over)
     if (this.pending && !this.many) this.begin(this.pending.players, this.pending.stack, this.pending.opts);
     else if (!this.pending) {
-      this.deal(t, reset || this.resetStacks);
-      this.resetStacks = false;
+      t.hunted = 0;
+      this.deal(t, reset);
     }
     this.pump();
   }
@@ -862,42 +928,178 @@ export class Room {
   /** Every finished table's next hand now, not after `pause`. */
   dealFinished(): void {
     if (!this.many || this.pending) return;
-    for (const t of this.tables) if (t.hand.result) this.deal(t);
+    this.ranOut = 0;
+    for (const t of this.tables) {
+      if (!t.hand.result) continue;
+      t.hunted = 0;
+      this.deal(t);
+    }
     this.pump();
   }
 
   /** Your i-th option at your spot, graded against the answer in hand: at the table in front, or at `table` with the
    * `key` of the spot the option was drawn for, as a dock's button sends them. A press whose table isn't in front or whose
-   * spot has gone is ignored, as is any inside the guard. */
+   * spot has gone is ignored, as is any inside the guard (a key's, for one that was `typed`). */
   choose(i: number): void;
-  choose(table: number, key: string, i: number): void;
-  choose(first: number, key?: string, i = first): void {
-    const table = key === undefined ? this.front.focus : first;
-    const t = this.tables[table];
-    if (!t || table !== this.front.focus || this.guardLeft() > 0) return;
-    const h = t.hand;
-    const sim = simOf(h);
-    const need = this.needAt(h, this.mode, sim);
-    const answer = need.kind === "you" && (key ?? need.key) === need.key ? this.adv.get(need.key) : undefined;
-    if (!answer) return;
-    const on = gradedOn(h, answer, sim);
-    const r = decide(h, on.data, i, on.provenance, sim, on.pfWhy);
-    if ("error" in r) {
-      t.error = r.error;
+  choose(table: number, key: string, i: number, typed?: boolean): void;
+  choose(first: number, key?: string, i = first, typed = false): void {
+    const at = this.yours(key === undefined ? this.front.focus : first, key, typed ? this.keyGuard : this.guard);
+    if (!at) return;
+    const { t, h, sim, on } = at;
+    const taken = decide(h, on.data, i, on.provenance, sim, on.pfWhy);
+    if ("error" in taken) {
+      t.error = taken.error;
     } else {
-      t.error = null;
-      t.last = r.decision;
-      t.lastRange = rangeAt(h, on.data, on.provenance, sim);
+      // (the number you had goes with the decision, whose grade is made without it)
+      const { rng } = this.session.opts;
+      const r = rng ? noted(taken, { roll: { n: rollAt(h), to: rng } }) : taken;
       this.noteHabit(facingBet(sim, h.hero), r.decision.move.action);
-      this.session = afterDecision(this.session, h, r.decision, this.many ? table + 1 : undefined);
+      this.acts(at, r);
       if (this.persist) this.noteMistake(h, r.decision);
       this.noteRecheck(h, r.decision, t);
-      this.begun = true;
-      this.saveNow = true;
+      this.ranOut = 0;
       this.commit(t, r.hand);
       this.acted();
     }
     this.pump();
+  }
+
+  /** Your frequencies at your spot (ways.ts), a share for each of the options in the answer's order, scored against the
+   * answer in hand: the hand goes on with an action drawn from them by the decision's number. A session that asks for them
+   * takes them at one table; shares that don't add up are ignored, as the page holds its button until they do. */
+  answerMix(f: readonly number[]): void {
+    const at = asksMix(this.session.opts, this.tables.length) ? this.yours(0) : null;
+    const shares = at && readShares(f, optionsOf(at.on.data).length);
+    if (!at || !shares) return;
+    const { t, h, sim, on } = at;
+    const n = rollAt(h);
+    const taken = decide(h, on.data, drawnAt(shares, mixOf(on.data), { n, to: this.session.opts.rng ?? "high" }), on.provenance, sim, on.pfWhy);
+    if ("error" in taken) {
+      t.error = taken.error;
+    } else {
+      // (scored where a pick would have been graded: not after Reveal, nor where an exploit session has no best response)
+      const { grade, basis, mix, pot } = taken.decision;
+      const r = unpicked(taken, { answered: { f: shares, n, ...(grade ? scoreMix(shares, mix, answerNoise(basis ?? {}, pot)) : {}) } });
+      this.acts(at, r);
+      this.ranOut = 0;
+      this.commit(t, r.hand);
+      this.acted();
+    }
+    this.pump();
+  }
+
+  // ---- only close decisions (ways.ts)
+
+  /** Whether the decision a table has come to is yours to make: every one, or in a session of close ones those found to be,
+   * which stay yours whatever a later answer says. */
+  private asks(t: Table): boolean {
+    return !this.session.opts.close || t.asks === placeOf(t.hand);
+  }
+
+  /** A decision of yours as its answer comes in, in a session of close ones: made yours where it's one, or where the
+   * answer's best can't be played; else the hand with that played for you. */
+  private playFor(t: Table, h: PracticeHand, answer: HeldAnswer, sim: Sim): PracticeHand | null {
+    const on = gradedOn(h, answer, sim);
+    const mix = gradable(mixOf(on.data), on.provenance);
+    const pot = typeof on.data.pot_bb === "number" ? on.data.pot_bb : sim.pot;
+    if (mix.length && !isClose(mix, pot, this.session.opts.close!)) {
+      const often = mix.reduce((b, a, i) => (a.freq > mix[b]!.freq ? i : b), 0);
+      const taken = decide(h, on.data, gradeMix(mix, pot, often, practiceBasis(on.data, on.provenance, sim)).best, on.provenance, sim, on.pfWhy);
+      if (!("error" in taken)) {
+        const r = unpicked(taken, { auto: true });
+        this.session = afterDecision(this.session, h, r.decision);
+        return r.hand;
+      }
+    }
+    t.asks = placeOf(h);
+    t.hunted = 0;
+    return null;
+  }
+
+  /** A hand over with no decision of yours in it, in such a session: counted nowhere but among those that went by. */
+  private passed(h: PracticeHand): boolean {
+    return !!this.session.opts.close && !!h.result && !acted(h);
+  }
+
+  // ---- the time limit (ways.ts)
+
+  /** The table whose decision is on the clock now: the one in front, waiting for you and past its guard, with the page on
+   * screen, this tab shown and nothing over it. Not after Reveal, as that decision counts for nothing, nor once CLOCK_HALT
+   * in a row have run out. */
+  private get timed(): Table | null {
+    const t = this.tables[this.front.focus];
+    if (!this.session.opts.clock || !t || t.waiting === null || t.hand.revealed || this.ranOut >= CLOCK_HALT) return null;
+    if (!this.live || !this.active || this.over.size || document.visibilityState !== "visible" || this.guardLeft() > 0) return null;
+    return t;
+  }
+
+  private clockUsed({ clock }: Table): number {
+    return clock.used + (clock.since === null ? 0 : this.now() - clock.since);
+  }
+
+  /** The ms left for the decision in front, for the page to count down by; null with no limit, or nothing to decide. */
+  readonly clockLeft = (): number | null => {
+    const { clock } = this.session.opts;
+    const t = this.tables[this.front.focus];
+    return clock && t && t.waiting !== null ? Math.max(0, clock * 1000 - this.clockUsed(t)) : null;
+  };
+
+  /** The clock as things now stand: started at the table it runs at, banked at any other, and the pump back as it ends. */
+  private watchClock(): void {
+    clearTimeout(this.clockTimer);
+    const limit = this.session.opts.clock;
+    const on = this.timed;
+    for (const t of this.tables) {
+      const of = placeOf(t.hand);
+      if (t.clock.of !== of) t.clock = { of, used: 0, since: null };
+      if (t === on) t.clock.since ??= this.now();
+      else t.clock = { of, used: this.clockUsed(t), since: null };
+    }
+    if (on && limit) this.clockTimer = setTimeout(() => this.pump(), Math.max(0, Math.ceil(limit * 1000 - this.clockUsed(on))));
+  }
+
+  /** The decision in front, out of time: checked where that's free, else folded (with neither in the answer, its most
+   * passive action). You chose nothing, so it has no grade, no habit, no place in the review, and no total but its own. */
+  private timeUp(): void {
+    const t = this.timed;
+    if (!t || t.clock.since === null || this.clockUsed(t) < this.session.opts.clock! * 1000) return;
+    const at = this.yours(this.front.focus);
+    if (!at) return;
+    const options = optionsOf(at.on.data);
+    const i = aheadOption(options.map((a) => a.action));
+    const taken = decide(at.h, at.on.data, i >= 0 ? i : shownOrder(options)[0]!, at.on.provenance, at.sim, at.on.pfWhy);
+    this.ranOut += 1;
+    if ("error" in taken) {
+      // (it stays yours, with the clock stopped)
+      t.error = taken.error;
+      this.ranOut = CLOCK_HALT;
+      return;
+    }
+    const r = unpicked(taken, { timedOut: true });
+    this.acts(at, r);
+    this.commit(t, r.hand);
+    this.acted();
+  }
+
+  /** Your spot at `table`, with its answer in hand: null where a press there isn't taken (`choose`). */
+  private yours(table: number, key?: string, guard = this.guard): Yours | null {
+    const t = this.tables[table];
+    if (!t || table !== this.front.focus || this.guardLeft(guard) > 0) return null;
+    const h = t.hand;
+    const sim = simOf(h);
+    const need = this.needAt(h, this.mode, sim);
+    const answer = need.kind === "you" && (key ?? need.key) === need.key && this.asks(t) ? this.adv.get(need.key) : undefined;
+    return answer ? { table, t, h, sim, on: gradedOn(h, answer, sim) } : null;
+  }
+
+  /** Your decision at your spot, as the table and the session have it. */
+  private acts({ table, t, h, sim, on }: Yours, r: { decision: Decision }): void {
+    t.error = null;
+    t.last = r.decision;
+    t.lastRange = rangeAt(h, on.data, on.provenance, sim);
+    this.session = afterDecision(this.session, h, r.decision, this.many ? table + 1 : undefined);
+    this.begun = true;
+    this.saveNow = true;
   }
 
   /** Reveal, at one table: the answer already in hand is shown to you, so nothing is asked and no job changes. The hand
@@ -907,9 +1109,11 @@ export class Room {
     const t = this.tables[0]!;
     if (this.many || t.hand.revealed) return;
     const need = this.needAt(t.hand, this.mode);
-    if (need.kind !== "you" || !this.adv.has(need.key)) return;
+    if (need.kind !== "you" || !this.adv.has(need.key) || !this.asks(t)) return;
     t.hand = { ...t.hand, revealed: true };
     this.begun = true;
+    this.ranOut = 0;
+    this.watchClock();
     this.emit();
   }
 
@@ -963,6 +1167,7 @@ export class Room {
       t.lastRange = null;
       this.begun = true;
       this.saveNow = true;
+      this.ranOut = 0;
       this.commit(t, r);
       this.acted();
     }
@@ -1013,6 +1218,7 @@ export class Room {
   /** A table picked by a click or a tab: in front until you act there or pick another, also one not waiting for you. */
   pick(table: number): void {
     if (!this.tables[table] || table === this.front.focus) return;
+    this.ranOut = 0;
     this.front = { focus: table, focusAt: -Infinity, pin: true, next: false };
     this.pump();
   }
@@ -1022,6 +1228,7 @@ export class Room {
     const f = this.tables[this.front.focus];
     const q = queue(this.waiters).filter((i) => i !== this.front.focus);
     if (!f || !q.length) return;
+    this.ranOut = 0;
     if (f.waiting !== null) f.waiting = Math.max(this.now(), ...q.map((i) => this.tables[i]!.waiting!)) + 1e-3;
     this.front = { focus: q[0]!, focusAt: -Infinity, pin: false, next: false };
     this.pump();
@@ -1031,7 +1238,8 @@ export class Room {
    * no table said, above it, the last to finish anywhere, which is the one you've just seen go. */
   keep(table = this.many ? this.ended?.table : this.front.focus): void {
     const t = table === undefined ? undefined : this.tables[table];
-    const h = t?.hand.result ? t.hand : t?.finished;
+    // (a hand that went by without you has nothing of yours to keep)
+    const h = t?.hand.result && !this.passed(t.hand) ? t.hand : t?.finished;
     if (h) void this.keepHand(h);
   }
 
@@ -1068,6 +1276,7 @@ export class Room {
   }
 
   private advance(): void {
+    this.timeUp();
     this.takePending();
     const mode = this.mode;
     if (mode !== this.played) {
@@ -1088,6 +1297,7 @@ export class Room {
     this.front = refocus(this.front, this.waiters, this.now());
     for (const t of ready) this.usedAhead(t, t.turnKey!);
     this.watchGuard();
+    this.watchClock();
     const f = this.flight;
     const real = this.tables.flatMap((t, i) => this.wants(t, i, needs[i]!, mode));
     const late = !!f && this.now() - f.at >= SHORT * 1000;
@@ -1117,6 +1327,12 @@ export class Room {
     const pace = this.many ? 0 : this.pace;
     while (!t.spent) {
       const h = t.hand;
+      if (this.passed(h)) {
+        // (the next one by itself, at one table too, while there's someone to find a decision for)
+        if (t.hunted >= HUNT_MAX || this.dealtOut || this.pending || !this.active || document.visibilityState !== "visible" || this.paced(t, HUNT_PAUSE)) return;
+        this.deal(t);
+        continue;
+      }
       if (this.many && h.result) {
         // (a setup pending waits for the others' hands you're in, and starts every table at once)
         if (this.dealtOut || this.pending || this.paced(t, this.pause)) return;
@@ -1125,6 +1341,8 @@ export class Room {
       }
       const sim = simOf(h);
       const need = this.needAt(h, mode, sim);
+      // (a hand with no close decision yet isn't followed)
+      const unseen = !!this.session.opts.close && !acted(h);
       if (need.kind === "index") {
         if (this.libState === "idle" || this.libState === "loading") return;
         // (every deal comes through here, a redeal too; nothing's been played, so where the library can't deal it, it's any hand)
@@ -1133,7 +1351,7 @@ export class Room {
         // (a flop held on no line with you in it, off before a move)
         this.commit(t, h);
       } else if (need.kind === "deal") {
-        if (this.paced(t, pace)) return;
+        if (this.paced(t, unseen ? 0 : pace)) return;
         this.commit(t, dealNext(h, need.street));
         this.tell(t);
       } else if (need.kind === "opp") {
@@ -1141,7 +1359,7 @@ export class Room {
         const mv = asked ?? chartDraw(h, need.play!.seat, this.many ? this.charts : undefined);
         if (!mv) return;
         // (a drill's preflop, dealt again until it's the pot, goes by at once)
-        if (this.paced(t, seeking(h) ? 0 : pace)) return;
+        if (this.paced(t, seeking(h) || unseen ? 0 : pace)) return;
         this.moves.delete(need.key);
         const { move, fallback } = moveOf(h, mv, sim);
         if (fallback) {
@@ -1152,6 +1370,12 @@ export class Room {
         this.usedAhead(t, need.key);
         if (!asked) this.charted += 1;
         this.commit(t, withVillain(tallyRead(h, mv, need.street), move, sim));
+      } else if (need.kind === "you" && !this.asks(t)) {
+        const answer = this.adv.get(need.key);
+        if (!answer || this.paced(t, unseen ? 0 : pace)) return;
+        const played = this.playFor(t, h, answer, sim);
+        if (!played) return;
+        this.commit(t, played);
       } else return;
     }
   }
@@ -1181,7 +1405,7 @@ export class Room {
       t.turnAt = this.now();
       t.waiting = null;
     }
-    if (need.kind !== "you" || !this.adv.has(need.key)) {
+    if (need.kind !== "you" || !this.adv.has(need.key) || !this.asks(t)) {
       t.waiting = null;
       return false;
     }
@@ -1226,7 +1450,7 @@ export class Room {
   private aheads(real: readonly Job[], mode: SolveMode): Job[] {
     if (!this.looksAhead || !this.active || document.visibilityState !== "visible") return [];
     const waiting = this.tables.flatMap((t, table): Waiting[] => {
-      const answer = this.adv.get(t.turnKey ?? "");
+      const answer = this.asks(t) && this.adv.get(t.turnKey ?? "");
       return answer ? [{ table, hand: t.hand, answer }] : [];
     });
     return aheadJobs(waiting, {
@@ -1320,13 +1544,13 @@ export class Room {
 
   /** The ms left of the guard at the table in front: a press within it was meant for what was there before. A click or S
    * sets none, as you've looked; but an answer that's only now come in can still catch a press. */
-  private guardLeft(): number {
+  private guardLeft(guard = this.guard): number {
     const t = this.tables[this.front.focus];
     if (!this.many || !t || t.waiting === null) return 0;
-    return Math.max(this.front.focusAt, t.readyAt) + this.guard - this.now();
+    return Math.max(this.front.focusAt, t.readyAt) + guard - this.now();
   }
 
-  /** The views are told as it ends, or a guard's dimmed buttons would wait for the next event. */
+  /** The views are told as it ends, or a guarded button would go on saying it's disabled until the next event. */
   private watchGuard(): void {
     clearTimeout(this.guardTimer);
     const left = this.guardLeft();
@@ -1359,6 +1583,11 @@ export class Room {
     }
     const result = finish(h);
     this.put(t, { ...h, result });
+    if (this.passed(t.hand)) {
+      this.session = { ...this.session, passed: (this.session.passed ?? 0) + 1 };
+      t.hunted += 1;
+      return;
+    }
     this.session = afterHand(this.session, h, result);
     t.stats = addHandToPot(t.stats, gradesOf(h), this.session.opts.preflopOnly ? null : result.net);
     // (as the hand ends, with its tally, so these are the decisions `stats` counts)
@@ -1411,7 +1640,8 @@ export class Room {
 
   private deal(t: Table, reset = false): void {
     if (this.dealtOut) return;
-    this.dealt(t, following(t.hand, this.seed(), this.opts, reset, this.session.dealt));
+    this.dealt(t, following(t.hand, this.seed(), this.opts, reset || (this.resetStacks && !this.many), this.session.dealt));
+    if (!this.many) this.resetStacks = false;
     this.session = afterDeal(this.session);
     t.error = null;
   }
@@ -1831,7 +2061,7 @@ export class Room {
       const asked = need.kind === "you" || need.kind === "opp" ? need : null;
       return {
         hand: t.hand,
-        answer: asked?.kind === "you" ? (this.adv.get(asked.key) ?? null) : null,
+        answer: asked?.kind === "you" && this.asks(t) ? (this.adv.get(asked.key) ?? null) : null,
         failed: asked ? (this.failed.get(asked.key) ?? null) : null,
         error: t.error,
         last: t.last,
@@ -1841,6 +2071,8 @@ export class Room {
         stats: t.stats,
         sources: t.sources,
         lastHand: t.lastHand,
+        passing: !!this.session.opts.close && !acted(t.hand) && t.asks !== placeOf(t.hand) && t.hunted < HUNT_MAX && !t.spent && !t.error && !(asked && this.failed.has(asked.key)),
+        stalled: this.passed(t.hand) && t.hunted >= HUNT_MAX,
       };
     });
     return {
@@ -1858,9 +2090,10 @@ export class Room {
       recheck: { on: this.recheckOn, left: this.rechecks.length, ...(this.session.rechecked ?? NONE_RECHECKED), ...(this.recheckPaused ? { paused: true as const } : {}) },
       keptRead: this.keptRead,
       holding: this.holding,
-      underWay: this.keptRead === "waiting" || this.session.hands > 0 || this.tables.some((t) => t.hand.decisions.length > 0),
+      underWay: this.keptRead === "waiting" || this.session.hands > 0 || this.tables.some((t) => acted(t.hand)),
       pending: !!this.pending,
       pfSolve: this.pfStatus,
+      clock: this.session.opts.clock ? { limit: this.session.opts.clock, running: this.timed !== null, halted: this.ranOut >= CLOCK_HALT } : null,
     };
   }
 
@@ -1890,9 +2123,9 @@ export class Room {
   private record(): void {
     const s = this.session;
     const w = this.wrote;
-    if (!this.persist || (w && w.id === s.id && w.hands === s.hands && w.score === s.score)) return;
+    if (!this.persist || (w && w.id === s.id && w.hands === s.hands && w.score === s.score && w.mixes === s.mixes && w.timeouts === s.timeouts)) return;
     this.wrote = s;
-    if (s.hands || s.score.n) void putSession(toRecord(s, s.tables)).catch(() => {});
+    if (s.hands || s.score.n || s.mixes || s.timeouts) void putSession(toRecord(s, s.tables)).catch(() => {});
   }
 
   /** The doc as things stand: above one table only. */

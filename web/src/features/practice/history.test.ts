@@ -1,6 +1,8 @@
 // Practice hands written as hand histories (history.ts) and read back by the importer (hh/replay.ts): the same
 // seats, cards and moves, each move taken by the table as it was in Practice; only what the table showed is written.
 import { describe, expect, it } from "vitest";
+import { validHand } from "@/data/shapes";
+import { asideWords } from "@/features/analyze/analyze";
 import { statsOf } from "@/features/analyze/stats";
 import { finalSim, importHand } from "@/hh/replay";
 import { resultOf } from "@/hh/results";
@@ -282,6 +284,24 @@ describe("a decision after Reveal, in a hand kept", () => {
     const h = { ...base, hero: "SB", decisions: [dec("preflop", false), dec("flop", true)] } as unknown as PracticeHand;
     expect(revealedMoves(h)).toEqual(["flop|1"]);
     expect(practiceRecord(h, SESSION, AT).revealed).toEqual(["flop|1"]);
+  });
+
+  it("marks one answered by frequency too, with why, and Analyze says which is which", () => {
+    const base = played(newHand(2, 100, 0, 7), ...line);
+    const h = { ...base, hero: "SB", decisions: [{ ...dec("preflop", false), answered: { f: [1], n: 3 } }, dec("flop", true)] } as unknown as PracticeHand;
+    const rec = practiceRecord(h, SESSION, AT);
+    expect(rec).toMatchObject({ revealed: ["preflop|0", "flop|1"], ungraded: { "preflop|0": "mix" } });
+    expect(asideWords(rec)).toBe("One decision answered by frequency, one decision after Reveal: not graded.");
+    expect(validHand(rec as unknown as Record<string, unknown>)).toBe(true);
+    const late = practiceRecord({ ...h, decisions: [dec("preflop", false), { ...dec("flop", false), timedOut: true as const }] } as unknown as PracticeHand, SESSION, AT);
+    expect(late).toMatchObject({ revealed: ["flop|1"], ungraded: { "flop|1": "time" } });
+    const passed = practiceRecord({ ...h, decisions: [dec("preflop", false), { ...dec("flop", false), auto: true as const }] } as unknown as PracticeHand, SESSION, AT);
+    expect(passed).toMatchObject({ revealed: ["flop|1"], ungraded: { "flop|1": "auto" } });
+    expect(asideWords(late)).toBe("One decision out of time (checked or folded for you): not graded.");
+    // (a hand from a newer build, or one from before)
+    expect(asideWords({ revealed: ["flop|1"], ungraded: { "flop|1": "later" as never } })).toBe("One decision set aside: not graded.");
+    expect(asideWords({ revealed: ["flop|1", "turn|0"] })).toBe("2 decisions after Reveal: not graded.");
+    expect(asideWords({})).toBe("");
   });
 
   it("says nothing on a hand with none", () => {

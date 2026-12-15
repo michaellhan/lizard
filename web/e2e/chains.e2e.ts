@@ -57,7 +57,9 @@ test("Phase 5: a drill set up, played, graded with numbers, kept, opened in Stud
 });
 
 test("Phase 6: a session imported, a measured leak opened in Study, drilled, saved and resumed", async ({ page, problems }) => {
-  const one = hh("stars_6max_srp.txt");
+  // (the small blind on 32.4bb, not the file's 62.4: too short for a stored preflop game (docs/ACCURACY.md section 50), so
+  // the charts grade your open, by frequency, as the marks below take it)
+  const one = hh("stars_6max_srp.txt").replace("($62.40 in chips)", "($32.40 in chips)");
   const hands = Array.from({ length: 36 }, (_, i) => one.replace(/Hand #\d+/, `Hand #${880000 + i}`)).join("\n\n\n");
   await page.goto("/lizard/analyze/");
   await page.getByLabel("Paste hand histories").fill(hands);

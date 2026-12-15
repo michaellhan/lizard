@@ -76,6 +76,23 @@ describe("SelectMenu", () => {
     expect(picks).toEqual(["d"]);
   });
 
+  it("gives focus back as it closes, opened by the mouse, so the page's single keys work again; opened by a key, keeps it", () => {
+    render(<Picker />);
+    const sel = screen.getByRole("combobox", { name: "Street" });
+    // (dismissed, the choice it already had, and a new one)
+    for (const end of [() => fireEvent.keyDown(sel, { key: "Escape" }), () => fireEvent.mouseDown(sel), () => fireEvent.click(opt(/Turn/)), () => fireEvent.click(opt(/Flop/))]) {
+      fireEvent.mouseDown(sel);
+      expect(sel).toHaveFocus();
+      end();
+      expect(screen.queryByRole("listbox")).toBeNull();
+      expect(sel).not.toHaveFocus();
+    }
+    sel.focus();
+    fireEvent.keyDown(sel, { key: "ArrowDown" });
+    fireEvent.keyDown(sel, { key: "Escape" });
+    expect(sel).toHaveFocus();
+  });
+
   it("closes on a press elsewhere, and leaves a touch to the phone's own picker", () => {
     render(<Picker />);
     const sel = screen.getByRole("combobox", { name: "Street" });

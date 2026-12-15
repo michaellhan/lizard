@@ -235,7 +235,8 @@ async function newSession(page: Page, set: () => Promise<unknown>) {
 
 /** Plays check or call where it can, the first option where it can't, until `done` says stop; `hands` at most. */
 async function playPassively(page: Page, done: () => Promise<boolean>, moves = 60) {
-  const passive = options(page).filter({ hasText: /^\s*(check|call)/i }).first();
+  // (by its name: its text starts with the key drawn on it)
+  const passive = page.getByRole("group", { name: "Your options" }).getByRole("button", { name: /^(check|call)/ }).first();
   for (let i = 0; i < moves && !(await done()); i += 1) {
     await expect(options(page).first().or(nextHand(page))).toBeVisible({ timeout: 120_000 });
     if (await nextHand(page).isVisible()) await nextHand(page).click();
@@ -289,6 +290,8 @@ test("Session stats: a real session's figures in History, each way of grading ap
   await newSession(page, async () => {
     await page.getByLabel("Players").selectOption("2");
     await page.getByLabel("Stack in big blinds").fill("40");
+    // (heads-up at 40bb has a stored preflop solve, which would grade it by EV)
+    await page.getByLabel("Grade preflop by the preflop solve").uncheck();
   });
   // a chart's frequency before the flop and a live solve's EV after it, in the one session
   const score = page.getByText("Decisions graded", { exact: true }).first();
@@ -465,7 +468,8 @@ test("Filters in Study: a category and an equity bucket narrow the grid and the 
   // at a phone's width
   await page.setViewportSize({ width: 375, height: 812 });
   await expect(actions.getByText(`These numbers are over ${label} alone, not the whole range.`)).toBeVisible();
-  expect(await overflow(page), "sideways scroll at 375px, px").toBeLessThanOrEqual(0);
+  // (polled: the page can settle just after the resize; of 25 resizes 2 read 41px at once, and all read 0 half a second later)
+  await expect.poll(() => overflow(page), "sideways scroll at 375px, px").toBeLessThanOrEqual(0);
   await page.setViewportSize({ width: 1440, height: 900 });
 
   // a spot saved under a filter keeps the whole range, as a spot saved without one does
@@ -571,11 +575,14 @@ test("Leak drills on every street: turn and river decisions dealt from what Quic
   await expect(decision.getByText("Blunder", { exact: true })).toHaveCount(0);
   await expect(decision.getByRole("group", { name: "What graded it" })).toContainText(/can't condemn a line: this grade stops at Inaccuracy, short of a clear blunder/);
 
-  // a tournament hand's decision, in a spot of its own, is left out of what's dealt
+  // a tournament hand's decision is left out of what's dealt (put in a spot of its own: Quick can give it the cash hand's,
+  // whose decision is dealt and drilled above)
   const tour = hands.find((h) => h.tournament !== undefined)!;
   const theirs = decisions.find((d) => d.handId === tour.id && d.street !== "preflop" && d.mix?.length);
   if (theirs) {
-    await page.goto(`/lizard/analyze/?drill=${encodeURIComponent(`spot:${theirs.street[0]!.toUpperCase()}${theirs.street.slice(1)} · ${theirs.situation}`)}`);
+    const alone = "Tournament test spot";
+    await putStore(page, "decisions", [{ ...theirs, situation: alone }]);
+    await page.goto(`/lizard/analyze/?drill=${encodeURIComponent(`spot:${theirs.street[0]!.toUpperCase()}${theirs.street.slice(1)} · ${alone}`)}`);
     await expect(drill).toContainText(/None of this leak's decisions is graded with its mix\./);
   }
   await page.goto("/lizard/history/");

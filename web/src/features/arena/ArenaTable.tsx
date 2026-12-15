@@ -83,6 +83,8 @@ function Moves({ hand, send }: { hand: HandView; send: (m: ClientMessage) => voi
         </button>
         {lg.canRaise && lg.minTo < lg.allInTo && (
           <form
+            // (any size from the smallest raise up: the browser's check would refuse one off the arrows' half-blind steps)
+            noValidate
             className="flex items-center gap-1"
             onSubmit={(e) => {
               e.preventDefault();

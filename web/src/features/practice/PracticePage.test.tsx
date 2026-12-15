@@ -97,7 +97,7 @@ describe("PracticePage", () => {
     fireEvent.click(screen.getByRole("checkbox", { name: "Grade preflop by the preflop solve" }));
     fireEvent.click(screen.getByRole("button", { name: "New session" }));
     const options = await screen.findByRole("group", { name: "Your options" });
-    expect(within(options).getAllByRole("button").map((b) => b.textContent)).toEqual(["1fold", "2call", "3raise 2.5bb"]);
+    expect(within(options).getAllByRole("button").map((b) => b.textContent)).toEqual(["Ffold", "Ccall", "Rraise 2.5bb"]);
     expect(screen.getByRole("listitem", { name: "BTN/SB (you)" })).toHaveAttribute("aria-current", "true");
     fireEvent.click(within(options).getByRole("button", { name: "raise 2.5bb" }));
 
@@ -114,7 +114,7 @@ describe("PracticePage", () => {
 
     // the big blind calls and checks the flop; you bet, it folds
     const flop = await screen.findByRole("group", { name: "Your options" });
-    expect(within(flop).getAllByRole("button").map((b) => b.textContent)).toEqual(["1check", "2bet 33% (1.6bb)"]);
+    expect(within(flop).getAllByRole("button").map((b) => b.textContent)).toEqual(["Ccheck", "Bbet 33% (1.6bb)"]);
     expect(within(screen.getByRole("group", { name: "Board" })).getAllByRole("img")).toHaveLength(3);
     fireEvent.click(within(flop).getByRole("button", { name: "bet 33% (1.6bb)" }));
     last = screen.getByRole("region", { name: "Last decision" });
@@ -209,7 +209,7 @@ describe("PracticePage", () => {
     fireEvent.click(screen.getByRole("button", { name: "New session" }));
     // on the flop: the big blind checks, your spot is solved; nothing of your preflop was asked for advice or graded
     const options = await screen.findByRole("group", { name: "Your options" });
-    expect(within(options).getAllByRole("button").map((b) => b.textContent)).toEqual(["1check", "2bet 33% (1.6bb)"]);
+    expect(within(options).getAllByRole("button").map((b) => b.textContent)).toEqual(["Ccheck", "Bbet 33% (1.6bb)"]);
     expect(stub.calls.map((c) => c.replace(/([2-9TJQKA][shdc]){3}$/, "<flop>"))).toEqual(["play SB", "play BB", "play SB", "play BB", "play BB", "advise SB <flop>"]);
     expect(screen.getByText("Hand 1 · heads-up · 100bb")).toBeInTheDocument();
     fireEvent.click(within(options).getByRole("button", { name: "bet 33% (1.6bb)" }));
@@ -279,7 +279,7 @@ describe("PracticePage", () => {
     fireEvent.click(screen.getByRole("button", { name: "New session" }));
     // you raise, the big blind calls and checks the flop; you bet, it folds: 2.5bb won
     fireEvent.click(within(await screen.findByRole("group", { name: "Your options" })).getByRole("button", { name: "raise 2.5bb" }));
-    await waitFor(() => expect(within(screen.getByRole("group", { name: "Your options" })).getAllByRole("button").map((b) => b.textContent)).toEqual(["1check", "2bet 33% (1.6bb)"]));
+    await waitFor(() => expect(within(screen.getByRole("group", { name: "Your options" })).getAllByRole("button").map((b) => b.textContent)).toEqual(["Ccheck", "Bbet 33% (1.6bb)"]));
     expect(screen.getByText(/^Chips carried: your stack/)).toHaveTextContent("Chips carried: your stack 100bb");
     expect(screen.getByRole("button", { name: "Reset stacks" })).toBeDisabled();
     fireEvent.click(within(screen.getByRole("group", { name: "Your options" })).getByRole("button", { name: "bet 33% (1.6bb)" }));
@@ -307,7 +307,7 @@ describe("PracticePage", () => {
     expect(screen.queryByRole("region", { name: "Your decisions" })).toBeNull();
     // your raise (Best); the big blind calls and checks the flop; your check is in the mix but gives up 0.2bb
     fireEvent.click(within(await screen.findByRole("group", { name: "Your options" })).getByRole("button", { name: "raise 2.5bb" }));
-    await waitFor(() => expect(within(screen.getByRole("group", { name: "Your options" })).getAllByRole("button").map((b) => b.textContent)).toEqual(["1check", "2bet 33% (1.6bb)"]));
+    await waitFor(() => expect(within(screen.getByRole("group", { name: "Your options" })).getAllByRole("button").map((b) => b.textContent)).toEqual(["Ccheck", "Bbet 33% (1.6bb)"]));
     fireEvent.click(within(screen.getByRole("group", { name: "Your options" })).getByRole("button", { name: "check" }));
     const review = await screen.findByRole("region", { name: "Your decisions" });
     // folded to one quiet line until opened
@@ -452,7 +452,7 @@ describe("PracticePage", () => {
     stub.states = [];
     fireEvent.click(screen.getByRole("button", { name: "New session" }));
     fireEvent.click(within(await screen.findByRole("group", { name: "Your options" })).getByRole("button", { name: "raise 2.5bb" }));
-    await waitFor(() => expect(within(screen.getByRole("group", { name: "Your options" })).getAllByRole("button").map((b) => b.textContent)).toEqual(["1check", "2bet 33% (1.6bb)"]));
+    await waitFor(() => expect(within(screen.getByRole("group", { name: "Your options" })).getAllByRole("button").map((b) => b.textContent)).toEqual(["Ccheck", "Bbet 33% (1.6bb)"]));
     expect(screen.getByText(/^Hand 1 · heads-up/)).toHaveTextContent("Hand 1 · heads-up · 100bb · your sizes: flop bets 50%, raises 250%");
     // preflop's requests without them, the flop's with them
     const sizes = { flop: [50], raise: [250] };

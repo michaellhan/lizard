@@ -1,11 +1,15 @@
 """engine/pf_icm_stored.py: the stored tournament presets, answered by the worker's own path (Advisor.advise with study and
 preflop_solve, as Practice asks, never with "run") from their files: a node with pf_solve stored and done. Each file is
-its game's tree, the manifest, KEYS and ALL (the presets, the final-table set, the bounty, satellite and chip EV sets)
-agree, and the request each was stored for still reads as its key. Only the entries whose key is their game's key now
-(pf_icm.FLOP_MODEL_TAG in it: the flop model, class equity table and calibration) are answered from their files; one
-built on another is refused (its key isn't the game's), so a stale file never loads.
+its game's tree, the manifest, KEYS and ALL (the presets, the final-table set, the bounty, satellite and chip EV sets, the
+real final tables) agree, and the request each was stored for still reads as its key. Only the entries whose key is their
+game's key now (pf_icm.FLOP_MODEL_TAG in it: the flop model, class equity table and calibration) are answered from their
+files; one built on another is refused (its key isn't the game's), so a stale file never loads.
 
-Run: .venv/bin/python -m unittest scripts/engine/test_pf_icm_stored.py   (seconds)
+Building games and answering from the files runs in child processes (scripts/pf_icm/check_stored.py), a sample of the
+spots by default (every stage preset, every sixth spot of each set, each set's biggest game at every table size; about
+650 of 3,600) and every one with PF_ICM_STORED_ALL=1 (after a build). In one process the checks grew to 1.07 GB.
+
+Run: .venv/bin/python -m unittest scripts/engine/test_pf_icm_stored.py   (a few minutes: through heavy)
 """
 import collections
 import json
@@ -20,6 +24,7 @@ sys.path.insert(0, str(ROOT))
 
 sys.path.insert(0, str(ROOT / "scripts" / "pf_icm"))
 import build_stored as B  # noqa: E402
+import check_stored as CS  # noqa: E402
 from engine import pf_icm_stored as ST  # noqa: E402
 from engine import pf_icm_study as IS  # noqa: E402
 from gto import pf_study as PS  # noqa: E402
@@ -47,7 +52,10 @@ class Stored(unittest.TestCase):
     def test_manifest_keys_and_stages_agree(self):
         names = [s[0] for s in ST.ALL]
         self.assertEqual([e["name"] for e in MANIFEST], sorted((e["name"] for e in MANIFEST), key=names.index))
-        self.assertEqual(ST.KEYS, {e["key"]: e["name"] for e in MANIFEST})
+        self.assertEqual(ST.KEYS, {e["key"] for e in MANIFEST})
+        self.assertEqual(len(ST.KEYS), len(MANIFEST))
+        for e in MANIFEST[:3]:
+            self.assertEqual(ST.name_of(e["key"]), e["name"])
         for e in MANIFEST:
             s = ST.ALL[names.index(e["name"])]
             self.assertEqual(e["request"], ST.request(s), e["name"])
@@ -65,12 +73,27 @@ class Stored(unittest.TestCase):
     def test_the_sets(self):
         self.assertEqual(len(set(s[0] for s in ST.ALL)), len(ST.ALL))
         count = collections.Counter(ST.set_of(s[0]) for s in ST.ALL)
-        self.assertEqual(count, {"stage": 10, "final table": 490, "bounty": 36, "satellite": 117, "chips": 114})
-        bounty = [s for s in ST.ALL if ST.set_of(s[0]) == "bounty"]
-        for s in bounty:
+        self.assertEqual(count, {"stage": 10, "final table": 490 + 2534, "bounty": 36 + 186 + 19 + 26,
+                                 "satellite": 117, "chips": 114 + 63, "real table": 17})
+        for s in ST.BOUNTY_ORIGINAL + ST.BOUNTY_WIDE:
             r = ST.request(s)
             self.assertEqual(set(r["bounties"]["seats"].values()), {s[6]["each"]}, s[0])
             self.assertEqual(r["bounties"]["field"], s[6]["each"])
+        for s in ST.BOUNTY_HEADS:
+            b = ST.request(s)["bounties"]
+            self.assertEqual(b["format"], "pko")
+            self.assertGreater(len(set(b["seats"].values())), 1, s[0])          # (heads differ)
+            heads = sorted(b["seats"].values())
+            if s[6]["pattern"] == "stack":           # (b on average, more chips a bigger head)
+                self.assertAlmostEqual(sum(heads) / len(heads), s[6]["each"], delta=0.02 * s[6]["each"])
+                order = sorted(zip(s[2], b["seats"].values()))
+                self.assertEqual([h for _, h in order], sorted(h for _, h in order), s[0])
+            else:                                     # (one head 3b, the rest b)
+                self.assertEqual(heads, [s[6]["each"]] * (s[1] - 1) + [3 * s[6]["each"]], s[0])
+        for s in ST.MYSTERY_SET:
+            b = ST.request(s)["bounties"]
+            left = s[1] + (s[4][0] if s[4] else 0) - 1
+            self.assertEqual(b, {"format": "mystery", "pool": round(s[6]["each"] * left, 2), "left": left}, s[0])
         for s in ST.ALL:
             if ST.set_of(s[0]) == "chips":
                 self.assertEqual(ST.request(s)["payouts"], [1], s[0])
@@ -80,14 +103,45 @@ class Stored(unittest.TestCase):
                 self.assertEqual(set(pay), {1})
                 self.assertIn(len(pay), (s[1] - 1, s[1] - 2))
 
+    def test_the_real_tables_are_the_record(self):
+        """Each real final table's spot is its record's chips and money (realTables.json, whose figures and sources
+        realTables.test.ts checks): the button third from the end, stacks over the big blind to 0.01bb, the prizes as
+        they are, and a label that writes them as money."""
+        rec = json.loads(Path(ST.REAL_TABLES).read_text())
+        self.assertEqual(len(rec), len(ST.REAL_SET))
+        for t, s in zip(rec, ST.REAL_SET):
+            with self.subTest(t["id"]):
+                r, n, (sb, bb) = ST.request(s), len(t["seats"]), t["blinds"]
+                self.assertEqual((r["players"], r["payouts"]), (n, t["prizes"]))
+                stacks = {p: r.get("stacks", {}).get(p, r["stack"]) for p in SEATS[n]}
+                chips = dict(t["seats"])
+                seats = [x for x, _ in t["seats"]]
+                k = seats.index(t["button"])
+                for p, off in (("BTN", 0), ("SB", 1), ("BB", 2), (SEATS[n][0], 3)):
+                    self.assertAlmostEqual(stacks[p], chips[seats[(k + off) % n]] / bb, delta=0.005 + 1e-9)
+                self.assertAlmostEqual(sum(stacks.values()), sum(chips.values()) / bb, delta=0.005 * n + 1e-9)
+                a = t["ante"]
+                self.assertEqual(r["ante"], ST.stage_ante(n) if a["kind"] == "bb" else ST._cent(a["chips"] / bb))
+                spec, why = IS.spec_of(Advisor(), {**r, "bb": 1.0})
+                self.assertIsNone(why)
+                self.assertNotIn("e+", spec.label())
+                self.assertIn("/".join(f"{x:,.12g}" for x in t["prizes"][:3]), spec.label())
+
     def test_the_final_table_set_is_every_count_depth_shape_and_structure(self):
         ft = [s for s in ST.ALL if ST.set_of(s[0]).startswith("final")]
-        self.assertEqual(len(ft), len(ST.FT_PLAYERS) * len(ST.FT_DEPTHS)
+        self.assertEqual(len(ST.FINAL_TABLE_ORIGINAL), len(ST.FT_PLAYERS) * len(ST.FT_DEPTHS)
                          * (len(ST.FT_SHAPES) * len(ST.FT_PAYS) + len(ST.FT_MORE_SHAPES)))
+        # the wide set: every structure, table size, depth and shape, the original's spots once
+        self.assertEqual(len(ft), len(ST.FT_PAYS) * len(ST.FT_WIDE_DEPTHS)
+                         * sum(len(ST.ft_shapes(n)) for n in ST.FT_WIDE_PLAYERS))
         self.assertEqual(ST.ft_stacks(6, 20, "leader"), (16, 16, 16, 40, 16, 16))
         self.assertEqual(ST.ft_stacks(6, 20, "leader_bb"), (16, 16, 16, 16, 16, 40))
         self.assertEqual(ST.ft_stacks(6, 20, "short_btn"), (22.4, 22.4, 22.4, 8, 22.4, 22.4))
         self.assertEqual(ST.ft_stacks(3, 15, "short"), (19.5, 19.5, 6))
+        self.assertEqual(ST.ft_stacks(6, 20, "leader@HJ"), (16, 40, 16, 16, 16, 16))
+        self.assertEqual(ST.ft_stacks(6, 20, "ladder_down"), (32, 27.2, 22.4, 17.6, 12.8, 8))
+        self.assertEqual(ST.ft_stacks(2, 20, "short_btn"), (8, 32))           # (heads-up the small blind is the button)
+        self.assertEqual(len(ST.ft_shapes(9)), 2 * 9 + 3)
         for pk, (pay, _) in ST.FT_PAYS.items():       # (nine places, first first: the posted tables' first nine)
             self.assertEqual(len(pay), 9, pk)
             self.assertEqual(sorted(pay, reverse=True), list(pay), pk)
@@ -95,8 +149,9 @@ class Stored(unittest.TestCase):
             n, stacks = s[1], s[2]
             with self.subTest(s[0]):
                 self.assertEqual(len(stacks), n)
-                avg = next(d for d in ST.FT_DEPTHS if f", {d:g}bb average" in s[0])
+                avg = next(d for d in ST.FT_WIDE_DEPTHS if f", {d:g}bb average" in s[0])
                 self.assertLessEqual(abs(sum(stacks) - n * avg), 0.1 * n)    # chips kept, to the tenth a seat
+                self.assertGreaterEqual(min(stacks), 0.4 * avg - 0.1)
 
     def test_the_key_names_the_game_and_the_equity_table(self):
         """A file built on another game or class equity table is never loaded: its key isn't the game's."""
@@ -121,35 +176,21 @@ class Stored(unittest.TestCase):
             with self.subTest(e["name"]):
                 self.assertEqual("nobody cold 4bets" in e["label"], e["players"] >= 7)
 
-    def test_each_file_is_its_games_tree(self):
+    def test_each_file_is_its_games_tree_and_answered_as_practice_asks(self):
+        """In child processes (check_stored.py): each spot's game built from its request is its file's tree, its
+        distance from equilibrium the manifest's, and Practice's ask is answered from the file. A sample, or with
+        PF_ICM_STORED_ALL=1 every spot."""
         for e in CURRENT:
-            with self.subTest(e["name"]):
-                spec, why = IS.spec_of(Advisor(), {**e["request"], "bb": 1.0})
-                self.assertIsNone(why)
-                self.assertEqual(spec.key, e["key"])
-                blob = ST.read(spec.key)
-                self.assertIsNotNone(blob, f"engine/pf_icm/{spec.key}.bin is missing")
-                PS.unpack(spec.game(), blob)       # raises where the tree doesn't match
-                self.assertAlmostEqual(PS.stored_mbb(blob), e["mbb"], places=2)
-                # the 3-way pot's floor (ACCURACY 20.3): in prize equity under 4 (3.47 at most); in chips, and with
-                # bounties paid like chips, a short big blind's side pots raise it to 14.5 at most (ACCURACY 20.7)
-                floor = 15.0 if e["set"] in ("chips", "bounty") else 4.0
-                self.assertLess(e["mbb"], floor, "further from equilibrium than any measured floor")
-
-    def test_answered_from_the_file_as_practice_asks(self):
-        for e in CURRENT:
-            with self.subTest(e["name"]):
-                IS._HELD.clear()
-                first = SEATS[e["players"]][0]
-                a = ask(e["request"], first)
-                self.assertEqual(a.get("study"), "node", a)
-                self.assertTrue(a["pf_solve"]["stored"])
-                self.assertTrue(a["pf_solve"]["done"])
-                self.assertTrue(a["pf_icm"])
-                if e["set"] != "chips":
-                    self.assertTrue(a["notes"][0].startswith("tournament:"), a["notes"])
-                self.assertAlmostEqual(sum(x["freq"] for x in a["actions"]), 1.0, places=2)
-                self.assertEqual("pf_limits" in a, e["players"] >= 7, a.get("pf_limits"))
+            # the 3-way pot's floor (ACCURACY 20.3): in prize equity under 4 (3.47 at most); in chips, and with
+            # bounties paid like chips, a short big blind's side pots raise it to 14.5 at most (ACCURACY 20.7)
+            floor = 15.0 if e["set"] in ("chips", "bounty") else 4.0
+            self.assertLess(e["mbb"], floor, f"{e['name']}: further from equilibrium than any measured floor")
+        names = [e["name"] for e in CURRENT]
+        if not os.environ.get("PF_ICM_STORED_ALL"):
+            keep = set(CS.sample(CURRENT))
+            names = [n for n in names if n in keep]
+        bad = CS.run(names)
+        self.assertEqual(bad, {}, f"{len(bad)} of {len(names)} spots checked")
 
     def test_the_opponents_play_the_stored_mix_where_asked(self):
         """Practice's `pf_play`: an opponent's preflop move is drawn from the node's mix for its class, at the tree's sizes
@@ -172,6 +213,26 @@ class Stored(unittest.TestCase):
         self.assertFalse(Advisor().play(req, first, "AsKs", 1).get("pf_icm"))
         off = {**req, "pf_play": True, "preflop": [{"pos": first, "action": "raise", "to": 4.0}]}
         self.assertFalse(Advisor().play(off, SEATS[e["players"]][1], "AsKs", 1).get("pf_icm"))
+
+    def test_the_opponents_play_a_solve_run_here_once_it_is_finished(self):
+        """A spot no preset holds (W18 item 6): the chart's move while its solve hasn't run or is still running; drawn from
+        the solve once the worker has run it to its end."""
+        e = current("Sit & go bubble")
+        req = {**e["request"], "stacks": {**e["request"]["stacks"], "BTN": e["request"]["stacks"]["BTN"] - 0.5}}
+        spec, _ = IS.spec_of(Advisor(), {**req, "bb": 1.0, "street": "preflop", "board": ""})
+        self.assertNotIn(spec.key, ST.KEYS)
+        first = SEATS[e["players"]][0]
+        st = {**req, "bb": 1.0, "street": "preflop", "board": "", "preflop": [], "hero": "BB", "hole": "2c2d", "pf_play": True}
+        IS._HELD.clear()
+        self.assertFalse(Advisor().play(st, first, "AsKs", 1).get("pf_icm"))
+        s = IS.solve(spec, 0.05)
+        if not s.done:
+            self.assertFalse(Advisor().play(st, first, "AsKs", 1).get("pf_icm"))
+        while not s.done:
+            s.run(5.0)
+        m = Advisor().play(st, first, "AsKs", 1)
+        self.assertTrue(m.get("pf_icm"), m)
+        IS._HELD.clear()
 
     def test_a_jam_no_one_can_call_is_counted_apart(self):
         """CO's 23.75bb jam at the sit & go bubble (BB 17.75 behind the deepest left): the tree plays it to 17.75, and

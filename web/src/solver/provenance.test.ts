@@ -30,6 +30,16 @@ describe("provenance", () => {
     expect(sourceOf({})).toBe("unknown");
   });
 
+  it("gives a preflop solve's distance per hand dealt, where the solver's own leaves out the deals that share a card", () => {
+    const at = (players?: number) => provenanceOf({ study: "node", street: "preflop", ...(players ? { players } : {}), pf_solve: { done: true, stored: true, mbb: 0.92 } } as AdvisorResponse, ctx);
+    // (the chance every opponent's two cards miss yours, as the solver counts it: 0.9238 for each)
+    expect(at(2).mbbPerHand).toBeCloseTo(0.92 / 0.92383, 4);
+    expect(at(6).mbbPerHand).toBeCloseTo(0.92 / 0.67292, 4);
+    expect(describeProvenance(at(6))).toContain("1.37 mbb/hand from equilibrium");
+    expect(at(9).mbbPerHand).toBeCloseTo(0.92 / 0.53056, 3);
+    expect(at().mbbPerHand).toBe(0.92);
+  });
+
   it("names Lizard's preflop solver's model and, past 6 players, its tree's limits, never as solved", () => {
     const node: AdvisorResponse = {
       study: "node",

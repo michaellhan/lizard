@@ -92,7 +92,7 @@ describe("a live drill", () => {
     release(await answer(RIVER)());
 
     const opts = await options();
-    expect(within(opts).getAllByRole("button").map((b) => b.textContent?.replace(/^\d/, ""))).toEqual(["check", "bet 75% (7bb)"]);
+    expect(within(opts).getAllByRole("button").map((b) => b.textContent?.replace(/^(⇧?[A-Z]|\d)/, ""))).toEqual(["check", "bet 75% (7bb)"]);
     fireEvent.click(within(opts).getByRole("button", { name: /bet 75%/ }));
     const said = screen.getByRole("region", { name: "Answer" });
     expect(within(said).getByText("Blunder")).toBeInTheDocument();
@@ -134,7 +134,7 @@ describe("a live drill", () => {
     const opts = await options();
     expect(screen.getByRole("combobox", { name: "Decision" })).toHaveDisplayValue("BB checks the turn, faces a bet");
     expect(within(within(screen.getByRole("combobox", { name: "Decision" })).getByRole("group", { name: "Turn" })).getAllByRole("option").map((o) => o.textContent)).toEqual(["BB first to act on the turn", "BTN after BB checks the turn", "BB checks the turn, faces a bet", "BTN faces BB's turn bet"]);
-    expect(within(opts).getAllByRole("button").map((b) => b.textContent?.replace(/^\d/, ""))).toEqual(["fold", "call 4.13bb"]);
+    expect(within(opts).getAllByRole("button").map((b) => b.textContent?.replace(/^(⇧?[A-Z]|\d)/, ""))).toEqual(["fold", "call 4.13bb"]);
     expect(screen.getByRole("listitem", { current: "step" })).toHaveTextContent(/^Turnpot [\d.]+bb · BB checks, BTN bets 75% \([\d.]+bb\) · BB to act, [\d.]+bb to call · [\d.]+bb behind$/);
     expect(stub.asked[0]!.state.turn).toEqual([{ pos: "BB", action: "check" }, { pos: "BTN", action: "bet", to: expect.any(Number) }]);
     fireEvent.keyDown(window, { key: "2" });

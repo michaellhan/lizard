@@ -1,0 +1,798 @@
+[
+ {
+  "id": "wsop-main-2026",
+  "name": "WSOP Main Event 2026, 9 left",
+  "key": "icm9_7a39333e1805905a",
+  "nodes": 2807,
+  "mbb": 0.068,
+  "first_in": {
+   "UTG": 0.1228,
+   "UTG1": 0.127,
+   "UTG2": 0.1507,
+   "LJ": 0.1764,
+   "HJ": 0.212,
+   "CO": 0.276,
+   "BTN": 0.349,
+   "SB": 0.8669
+  },
+  "small_blind": {
+   "small_blind": 0.6667,
+   "antes": [
+    0.11,
+    0.11,
+    0.11,
+    0.11,
+    0.11,
+    0.11,
+    0.11,
+    0.11,
+    0.11
+   ],
+   "same_tree": true,
+   "nodes": 2807,
+   "own_mbb": 0.071,
+   "first_in": {
+    "UTG": 0.1222,
+    "UTG1": 0.129,
+    "UTG2": 0.1504,
+    "LJ": 0.1807,
+    "HJ": 0.2136,
+    "CO": 0.2796,
+    "BTN": 0.3652,
+    "SB": 0.9813
+   },
+   "stored_mbb": 0.76,
+   "first_in_points": {
+    "mean": 1.79,
+    "max": 11.44
+   },
+   "cpu_s": 59.9
+  },
+  "as_posted": {
+   "small_blind": 0.6667,
+   "antes": [
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "same_tree": false,
+   "nodes": 2809,
+   "own_mbb": 0.08,
+   "first_in": {
+    "UTG": 0.1223,
+    "UTG1": 0.1304,
+    "UTG2": 0.1513,
+    "LJ": 0.1797,
+    "HJ": 0.2144,
+    "CO": 0.2809,
+    "BTN": 0.3746,
+    "SB": 0.9765
+   },
+   "first_in_points": {
+    "mean": 1.88,
+    "max": 10.96
+   },
+   "cpu_s": 59.9
+  },
+  "peak_mb": 581
+ },
+ {
+  "id": "wsop-main-2025",
+  "name": "WSOP Main Event 2025, 9 left",
+  "key": "icm9_23251327ae96a4cf",
+  "nodes": 3525,
+  "mbb": 0.035,
+  "first_in": {
+   "UTG": 0.1127,
+   "UTG1": 0.1286,
+   "UTG2": 0.1476,
+   "LJ": 0.1712,
+   "HJ": 0.2147,
+   "CO": 0.2881,
+   "BTN": 0.4419,
+   "SB": 0.8643
+  },
+  "as_posted": {
+   "small_blind": 0.5,
+   "antes": [
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "same_tree": true,
+   "nodes": 3525,
+   "own_mbb": 0.042,
+   "first_in": {
+    "UTG": 0.113,
+    "UTG1": 0.1284,
+    "UTG2": 0.1479,
+    "LJ": 0.1708,
+    "HJ": 0.2145,
+    "CO": 0.2881,
+    "BTN": 0.4419,
+    "SB": 0.8671
+   },
+   "stored_mbb": 0.056,
+   "first_in_points": {
+    "mean": 0.05,
+    "max": 0.28
+   },
+   "cpu_s": 69.0
+  },
+  "peak_mb": 460
+ },
+ {
+  "id": "wsop-main-2024",
+  "name": "WSOP Main Event 2024, 9 left",
+  "key": "icm9_76cf14581777dcc6",
+  "nodes": 2770,
+  "mbb": 0.037,
+  "first_in": {
+   "UTG": 0.1147,
+   "UTG1": 0.1307,
+   "UTG2": 0.1621,
+   "LJ": 0.1511,
+   "HJ": 0.1955,
+   "CO": 0.287,
+   "BTN": 0.3573,
+   "SB": 0.7283
+  },
+  "as_posted": {
+   "small_blind": 0.5,
+   "antes": [
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "same_tree": false,
+   "nodes": 2786,
+   "own_mbb": 0.036,
+   "first_in": {
+    "UTG": 0.1147,
+    "UTG1": 0.131,
+    "UTG2": 0.1615,
+    "LJ": 0.1517,
+    "HJ": 0.1943,
+    "CO": 0.2877,
+    "BTN": 0.3585,
+    "SB": 0.7348
+   },
+   "first_in_points": {
+    "mean": 0.14,
+    "max": 0.65
+   },
+   "cpu_s": 76.8
+  },
+  "peak_mb": 414
+ },
+ {
+  "id": "wsop-main-2023",
+  "name": "WSOP Main Event 2023, 9 left",
+  "key": "icm9_cd29d5d6102f5b93",
+  "nodes": 3288,
+  "mbb": 0.048,
+  "first_in": {
+   "UTG": 0.1083,
+   "UTG1": 0.129,
+   "UTG2": 0.1458,
+   "LJ": 0.1726,
+   "HJ": 0.224,
+   "CO": 0.2814,
+   "BTN": 0.3627,
+   "SB": 0.8009
+  },
+  "as_posted": {
+   "small_blind": 0.5,
+   "antes": [
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "same_tree": true,
+   "nodes": 3288,
+   "own_mbb": 0.048,
+   "first_in": {
+    "UTG": 0.1087,
+    "UTG1": 0.1292,
+    "UTG2": 0.1463,
+    "LJ": 0.171,
+    "HJ": 0.2244,
+    "CO": 0.2822,
+    "BTN": 0.3639,
+    "SB": 0.8045
+   },
+   "stored_mbb": 0.072,
+   "first_in_points": {
+    "mean": 0.11,
+    "max": 0.36
+   },
+   "cpu_s": 90.5
+  },
+  "peak_mb": 491
+ },
+ {
+  "id": "wsop-main-2019",
+  "name": "WSOP Main Event 2019, 9 left",
+  "key": "icm9_5f5b74c3992d93fc",
+  "nodes": 2705,
+  "mbb": 0.104,
+  "first_in": {
+   "UTG": 0.1135,
+   "UTG1": 0.1197,
+   "UTG2": 0.1604,
+   "LJ": 0.1901,
+   "HJ": 0.1916,
+   "CO": 0.2861,
+   "BTN": 0.4655,
+   "SB": 0.8352
+  },
+  "as_posted": {
+   "small_blind": 0.5,
+   "antes": [
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "same_tree": true,
+   "nodes": 2705,
+   "own_mbb": 0.048,
+   "first_in": {
+    "UTG": 0.1136,
+    "UTG1": 0.1198,
+    "UTG2": 0.1604,
+    "LJ": 0.1905,
+    "HJ": 0.1934,
+    "CO": 0.2833,
+    "BTN": 0.4706,
+    "SB": 0.8391
+   },
+   "stored_mbb": 0.169,
+   "first_in_points": {
+    "mean": 0.18,
+    "max": 0.51
+   },
+   "cpu_s": 77.1
+  },
+  "peak_mb": 424
+ },
+ {
+  "id": "wsope-main-2025",
+  "name": "WSOP Europe Main Event 2025, 8 left",
+  "key": "icm8_5419329ca778b3e1",
+  "nodes": 1569,
+  "mbb": 0.154,
+  "first_in": {
+   "UTG": 0.1463,
+   "UTG1": 0.1755,
+   "LJ": 0.165,
+   "HJ": 0.2437,
+   "CO": 0.294,
+   "BTN": 0.4411,
+   "SB": 0.8462
+  },
+  "as_posted": {
+   "small_blind": 0.5,
+   "antes": [
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "same_tree": true,
+   "nodes": 1569,
+   "own_mbb": 0.136,
+   "first_in": {
+    "UTG": 0.1455,
+    "UTG1": 0.1742,
+    "LJ": 0.1638,
+    "HJ": 0.2428,
+    "CO": 0.2947,
+    "BTN": 0.4299,
+    "SB": 0.8461
+   },
+   "stored_mbb": 0.255,
+   "first_in_points": {
+    "mean": 0.23,
+    "max": 1.12
+   },
+   "cpu_s": 37.6
+  },
+  "peak_mb": 241
+ },
+ {
+  "id": "ept-paris-2026",
+  "name": "EPT Paris Main Event 2026, 7 left",
+  "key": "icm7_28be55746adb47c2",
+  "nodes": 1224,
+  "mbb": 0.045,
+  "first_in": {
+   "UTG": 0.1215,
+   "LJ": 0.2086,
+   "HJ": 0.1988,
+   "CO": 0.2595,
+   "BTN": 0.3863,
+   "SB": 0.8464
+  },
+  "small_blind": {
+   "small_blind": 0.6667,
+   "antes": [
+    0.14,
+    0.14,
+    0.14,
+    0.14,
+    0.14,
+    0.14,
+    0.14
+   ],
+   "same_tree": true,
+   "nodes": 1224,
+   "own_mbb": 0.046,
+   "first_in": {
+    "UTG": 0.1274,
+    "LJ": 0.2086,
+    "HJ": 0.2002,
+    "CO": 0.2712,
+    "BTN": 0.3876,
+    "SB": 0.9994
+   },
+   "stored_mbb": 1.076,
+   "first_in_points": {
+    "mean": 2.89,
+    "max": 15.3
+   },
+   "cpu_s": 27.0
+  },
+  "as_posted": {
+   "small_blind": 0.6667,
+   "antes": [
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "same_tree": true,
+   "nodes": 1224,
+   "own_mbb": 0.045,
+   "first_in": {
+    "UTG": 0.1276,
+    "LJ": 0.2087,
+    "HJ": 0.2022,
+    "CO": 0.2741,
+    "BTN": 0.3978,
+    "SB": 1.0
+   },
+   "stored_mbb": 1.176,
+   "first_in_points": {
+    "mean": 3.15,
+    "max": 15.36
+   },
+   "cpu_s": 31.6
+  },
+  "peak_mb": 198
+ },
+ {
+  "id": "ept-monte-carlo-2026",
+  "name": "EPT Monte Carlo Main Event 2026, 8 left",
+  "key": "icm8_701242b151a59367",
+  "nodes": 1482,
+  "mbb": 0.063,
+  "first_in": {
+   "UTG": 0.1334,
+   "UTG1": 0.1377,
+   "LJ": 0.2008,
+   "HJ": 0.1977,
+   "CO": 0.3051,
+   "BTN": 0.2979,
+   "SB": 0.8911
+  },
+  "small_blind": {
+   "small_blind": 0.4,
+   "antes": [
+    0.13,
+    0.13,
+    0.13,
+    0.13,
+    0.13,
+    0.13,
+    0.13,
+    0.13
+   ],
+   "same_tree": true,
+   "nodes": 1482,
+   "own_mbb": 0.043,
+   "first_in": {
+    "UTG": 0.1342,
+    "UTG1": 0.1318,
+    "LJ": 0.1996,
+    "HJ": 0.1925,
+    "CO": 0.2947,
+    "BTN": 0.2983,
+    "SB": 0.8009
+   },
+   "stored_mbb": 0.4,
+   "first_in_points": {
+    "mean": 1.63,
+    "max": 9.02
+   },
+   "cpu_s": 48.6
+  },
+  "as_posted": {
+   "small_blind": 0.4,
+   "antes": [
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "same_tree": true,
+   "nodes": 1482,
+   "own_mbb": 0.04,
+   "first_in": {
+    "UTG": 0.1327,
+    "UTG1": 0.1307,
+    "LJ": 0.2001,
+    "HJ": 0.1925,
+    "CO": 0.292,
+    "BTN": 0.2884,
+    "SB": 0.8008
+   },
+   "stored_mbb": 0.926,
+   "first_in_points": {
+    "mean": 1.81,
+    "max": 9.03
+   },
+   "cpu_s": 43.5
+  },
+  "peak_mb": 244
+ },
+ {
+  "id": "ept-prague-2026",
+  "name": "EPT Prague Main Event 2026, 5 left",
+  "key": "icm5_8f9e95248b0e3f59",
+  "nodes": 2429,
+  "mbb": 1.702,
+  "first_in": {
+   "HJ": 0.2076,
+   "CO": 0.3449,
+   "BTN": 0.4862,
+   "SB": 0.9173
+  },
+  "as_posted": {
+   "small_blind": 0.5,
+   "antes": [
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "same_tree": false,
+   "nodes": 2135,
+   "own_mbb": 1.782,
+   "first_in": {
+    "HJ": 0.2071,
+    "CO": 0.3426,
+    "BTN": 0.4888,
+    "SB": 0.9166
+   },
+   "first_in_points": {
+    "mean": 0.15,
+    "max": 0.26
+   },
+   "cpu_s": 45.1
+  },
+  "peak_mb": 224
+ },
+ {
+  "id": "ept-barcelona-2025",
+  "name": "EPT Barcelona Main Event 2025, 6 left",
+  "key": "icm6_77a26b867a69701b",
+  "nodes": 5869,
+  "mbb": 0.825,
+  "first_in": {
+   "UTG": 0.2087,
+   "HJ": 0.2459,
+   "CO": 0.3194,
+   "BTN": 0.4299,
+   "SB": 0.8671
+  },
+  "as_posted": {
+   "small_blind": 0.5,
+   "antes": [
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "same_tree": true,
+   "nodes": 5869,
+   "own_mbb": 0.806,
+   "first_in": {
+    "UTG": 0.2097,
+    "HJ": 0.2457,
+    "CO": 0.3171,
+    "BTN": 0.4299,
+    "SB": 0.8647
+   },
+   "stored_mbb": 0.871,
+   "first_in_points": {
+    "mean": 0.12,
+    "max": 0.24
+   },
+   "cpu_s": 126.2
+  },
+  "peak_mb": 514
+ },
+ {
+  "id": "ept-monte-carlo-2024",
+  "name": "EPT Monte Carlo Main Event 2024, 7 left",
+  "key": "icm7_adacef29ea8264cf",
+  "nodes": 794,
+  "mbb": 0.027,
+  "first_in": {
+   "UTG": 0.1555,
+   "LJ": 0.1833,
+   "HJ": 0.1977,
+   "CO": 0.2849,
+   "BTN": 0.3292,
+   "SB": 0.7439
+  },
+  "small_blind": {
+   "small_blind": 0.6667,
+   "antes": [
+    0.14,
+    0.14,
+    0.14,
+    0.14,
+    0.14,
+    0.14,
+    0.14
+   ],
+   "same_tree": true,
+   "nodes": 794,
+   "own_mbb": 0.035,
+   "first_in": {
+    "UTG": 0.156,
+    "LJ": 0.181,
+    "HJ": 0.1989,
+    "CO": 0.2859,
+    "BTN": 0.3215,
+    "SB": 0.9599
+   },
+   "stored_mbb": 1.215,
+   "first_in_points": {
+    "mean": 3.81,
+    "max": 21.6
+   },
+   "cpu_s": 16.7
+  },
+  "as_posted": {
+   "small_blind": 0.6667,
+   "antes": [
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "same_tree": true,
+   "nodes": 794,
+   "own_mbb": 0.031,
+   "first_in": {
+    "UTG": 0.1555,
+    "LJ": 0.181,
+    "HJ": 0.1985,
+    "CO": 0.2759,
+    "BTN": 0.3231,
+    "SB": 0.9614
+   },
+   "stored_mbb": 1.637,
+   "first_in_points": {
+    "mean": 3.93,
+    "max": 21.75
+   },
+   "cpu_s": 16.3
+  },
+  "peak_mb": 165
+ },
+ {
+  "id": "ept-barcelona-2024",
+  "name": "EPT Barcelona Main Event 2024, 6 left",
+  "key": "icm6_426ad2c7e5399ebc",
+  "nodes": 4186,
+  "mbb": 0.787,
+  "first_in": {
+   "UTG": 0.1994,
+   "HJ": 0.2448,
+   "CO": 0.3116,
+   "BTN": 0.3608,
+   "SB": 0.8384
+  },
+  "as_posted": {
+   "small_blind": 0.5,
+   "antes": [
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "same_tree": true,
+   "nodes": 4186,
+   "own_mbb": 0.834,
+   "first_in": {
+    "UTG": 0.2008,
+    "HJ": 0.2423,
+    "CO": 0.3171,
+    "BTN": 0.3668,
+    "SB": 0.8392
+   },
+   "stored_mbb": 0.857,
+   "first_in_points": {
+    "mean": 0.32,
+    "max": 0.6
+   },
+   "cpu_s": 111.8
+  },
+  "peak_mb": 418
+ },
+ {
+  "id": "ept-monte-carlo-2023",
+  "name": "EPT Monte Carlo Main Event 2023, 6 left",
+  "key": "icm6_2fbb3849cf5ccd35",
+  "nodes": 6236,
+  "mbb": 0.889,
+  "first_in": {
+   "UTG": 0.2081,
+   "HJ": 0.2645,
+   "CO": 0.3481,
+   "BTN": 0.4889,
+   "SB": 0.893
+  },
+  "as_posted": {
+   "small_blind": 0.5,
+   "antes": [
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "same_tree": false,
+   "nodes": 6088,
+   "own_mbb": 0.837,
+   "first_in": {
+    "UTG": 0.2021,
+    "HJ": 0.2481,
+    "CO": 0.3425,
+    "BTN": 0.4922,
+    "SB": 0.8914
+   },
+   "first_in_points": {
+    "mean": 0.66,
+    "max": 1.64
+   },
+   "cpu_s": 131.6
+  },
+  "peak_mb": 556
+ },
+ {
+  "id": "scoop-main-2020",
+  "name": "SCOOP 74-H Main Event 2020, 9 left",
+  "key": "icm9_12b2e0c0e1524f75",
+  "nodes": 3487,
+  "mbb": 0.038,
+  "first_in": {
+   "UTG": 0.108,
+   "UTG1": 0.1324,
+   "UTG2": 0.1426,
+   "LJ": 0.177,
+   "HJ": 0.2312,
+   "CO": 0.2967,
+   "BTN": 0.4463,
+   "SB": 0.8421
+  },
+  "peak_mb": 142
+ },
+ {
+  "id": "scoop-second-chance-2020",
+  "name": "SCOOP 96-H Main Event 2nd Chance 2020, 9 left",
+  "key": "icm9_fe7e841bee25553d",
+  "nodes": 3313,
+  "mbb": 0.034,
+  "first_in": {
+   "UTG": 0.1103,
+   "UTG1": 0.1203,
+   "UTG2": 0.1302,
+   "LJ": 0.173,
+   "HJ": 0.2235,
+   "CO": 0.2724,
+   "BTN": 0.3756,
+   "SB": 0.7664
+  },
+  "peak_mb": 141
+ },
+ {
+  "id": "scoop-sunday-hr-2020",
+  "name": "SCOOP 44-H Sunday High Roller 2020, 9 left",
+  "key": "icm9_ae3d21677ed299a3",
+  "nodes": 3188,
+  "mbb": 0.031,
+  "first_in": {
+   "UTG": 0.0865,
+   "UTG1": 0.1361,
+   "UTG2": 0.1671,
+   "LJ": 0.1585,
+   "HJ": 0.2228,
+   "CO": 0.2447,
+   "BTN": 0.4632,
+   "SB": 0.6882
+  },
+  "peak_mb": 139
+ },
+ {
+  "id": "stadium-series-2020",
+  "name": "Stadium Series High Grand Final 2020, 9 left",
+  "key": "icm9_7ef373f05a6cc019",
+  "nodes": 1918,
+  "mbb": 0.052,
+  "first_in": {
+   "UTG": 0.1175,
+   "UTG1": 0.1255,
+   "UTG2": 0.1487,
+   "LJ": 0.1977,
+   "HJ": 0.2,
+   "CO": 0.3347,
+   "BTN": 0.3143,
+   "SB": 0.7678
+  },
+  "peak_mb": 123
+ }
+]

@@ -6,9 +6,8 @@
 // the page's CSP, which doesn't allow compiling WebAssembly. The language data is kept in IndexedDB once fetched
 // (Tesseract.js's own cache), so a later read works offline.
 import type { Img } from "./image";
-import { linesOf, ocrScale, prepareForOcr, type TBlock } from "./ocrPrep";
-import type { Box } from "./glyph";
-import type { OcrLine } from "./numbers";
+import type { TBlock } from "./ocrPrep";
+import type { Ocr, OcrMode } from "./text";
 
 /** tesseract.js's version, the folder its files are served from (ocr.test.ts checks it against the installed one) */
 export const OCR_VERSION = "7.0.0";
@@ -54,28 +53,39 @@ function getWorker(progress?: OcrProgress): Promise<TWorker> {
       gzip: true,
       logger: (m: { status: string; progress: number }) => progress?.(m.status, m.progress),
     });
-    // sparse text (a table's words lie anywhere), and a local threshold (Sauvola): a global one lost text on the felt
-    // (its notes, "Estimating resolution as ...", to nowhere: they would print to the console as errors. A resolution
-    // given instead, 300, lost a tenth of the stacks on the synthetic sweep)
-    await w.setParameters({ tessedit_pageseg_mode: "11", preserve_interword_spaces: "1", thresholding_method: "2", debug_file: "/dev/null" });
+    await w.setParameters(OCR_PARAMS);
+    set = null;
     return w;
   })();
   worker.catch(() => (worker = null));
   return worker;
 }
 
-/** The picture's lines of text, the boxes in `cover` (cards, the dealer button) left out. */
-export async function readText(img: Img, cover: readonly Box[], progress?: OcrProgress): Promise<OcrLine[]> {
-  const w = await getWorker(progress);
-  const scale = ocrScale(img);
-  const prep = prepareForOcr(img, cover, scale);
-  const canvas = document.createElement("canvas");
-  canvas.width = prep.width;
-  canvas.height = prep.height;
-  canvas.getContext("2d")!.putImageData(new ImageData(new Uint8ClampedArray(prep.data), prep.width, prep.height), 0, 0);
-  const { data } = await w.recognize(canvas, {}, { blocks: true });
-  return linesOf(data.blocks, scale);
-}
+/** Tesseract's settings, the same here as in Node (the tests, the folder reader): a plain threshold, since the pictures it
+ * is given are dark on light already (ink.ts), and its notes ("Estimating resolution as ...") to nowhere, since they would
+ * print to the console as errors. */
+export const OCR_PARAMS = { preserve_interword_spaces: "1", thresholding_method: "0", debug_file: "/dev/null" } as const;
+/** Its layout for each kind of picture: one line of text, or text anywhere. */
+export const OCR_LAYOUT: Readonly<Record<OcrMode, string>> = { line: "7", sparse: "11" };
+let set: OcrMode | null = null;
+
+/** This browser's text reader, for text.ts: the worker starts at the first picture it is given. `progress` is told of the
+ * files loading (how far the reading itself is, read.ts says). */
+export const browserOcr =
+  (progress?: OcrProgress): Ocr =>
+  async (img: Img, mode: OcrMode) => {
+    const w = await getWorker((status, done) => status !== "recognizing text" && progress?.(status, done));
+    if (set !== mode) {
+      await w.setParameters({ tessedit_pageseg_mode: OCR_LAYOUT[mode] });
+      set = mode;
+    }
+    const canvas = document.createElement("canvas");
+    canvas.width = img.width;
+    canvas.height = img.height;
+    canvas.getContext("2d")!.putImageData(new ImageData(new Uint8ClampedArray(img.data), img.width, img.height), 0, 0);
+    const { data } = await w.recognize(canvas, {}, { blocks: true });
+    return data.blocks;
+  };
 
 /** Stop the worker (the page left): the next read starts it again. */
 export function stopOcr(): void {

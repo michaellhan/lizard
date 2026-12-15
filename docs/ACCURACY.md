@@ -81,7 +81,7 @@ Section 4 quotes both kinds of number and says which is which.
 | Where | Measure | Note |
 |---|---|---|
 | 3- and 4-way solves | Mean best-response gain of the players, % of the pot (`advisor.py:5423`) | There is no Nash guarantee with 3+ players. A small number means no single player gains much by deviating alone, not that the strategy is "the" equilibrium (`multiway_solver.py:1-10`) [V] |
-| Preflop game solve (Study) | mbb per hand per seat; stops near `TARGET_MBB = 1.5` (`pf_study.py:68`) | Measured in an abstract preflop game (one size per raise, 169 classes, postflop valued by a realization model) [V] |
+| Preflop game solve (Study) | mbb per hand per seat; stops near `TARGET_MBB = 1.5` (`pf_study.py:68`), in the solver's own count, which is under a per-dealt-hand figure (section 49) | Measured in an abstract preflop game (one size per raise, 169 classes, postflop valued by a realization model) [V] |
 | Preflop charts | Percentage points of fold/call/raise share against published spots | Not an equilibrium measure at all [V] |
 | Legacy badge | Under 3% "converged", under 10% "fair", above that "rough" (`advisor.py:200`, `help.js:147`) | LIZARD shows the number itself, with its source |
 
@@ -318,9 +318,9 @@ approximate (section 3). Preflop rake is one re-pricing rule fitted to one publi
 | ICM equity (`icm.py`) | Malmuth-Harville, exact by dynamic programming, O(2^n·n) [V] | Up to 12 players modelled (`icm.py:25`). Bigger fields become average-stack stand-ins with compressed payouts (`icm.py:166-195`). No future-game model (`README.md:4597`) [M] |
 | Heads-up postflop | Solved in prize equity (`HUPayoffs`, `advisor.py:8136-8150`) [V] | Every tournament flop is a live solve: the libraries are skipped under ICM (`advisor.py:4742, 4826-4827`) [V]. A split pays the mean of a win and a loss: 0.25% of the pot given up on a river built to chop (section 14.6) |
 | 3- and 4-way postflop | Solved with `MWPayoffs` [V] | Who wins when a player busts is averaged: 0.002-0.33% of the pot given up against the exact prize game on a 3-way river (`scripts/bench_mw_icm.py`) [M]. A chip-EV solve on a bubble gives up 3.3-5.5% [M] |
-| 5+ way pots | Betting rules, in chips [M] | Not ICM-aware |
-| Preflop | Push/fold solved in prize equity. Other spots: chip charts re-priced by a risk premium with `ICM_COMMIT = 1.0` (`advisor.py:226`), "judgment fit to the published shape" (`README.md:4599`) [V/M]. Lizard's Study (2026-11-11): a class-level preflop solve in prize equity on request, and six stored presets that Practice grades by, section 20 [M] | The charts' risk premium is heuristic. Upstream's preflop solver refuses tournaments (`pf_study.py:187-188`); Lizard's `engine/pf_icm_study.py` takes them in Study, and in Practice and Analyze for the six stored presets (section 20.5) [V] |
-| Bounties (KO, PKO, mystery) | Proportional model (`icm.py:13-17, 201`) [V] | A convention, not a derivation. Mystery bounties use the average envelope, with no variance [V] |
+| 5+ way pots | Flops and turns: betting rules, in chips [M]. Rivers: the N-player solve in prize equity, up to 5-way at Fast and 6-way at Accurate in the browser (section 44.4) [V] | The rules aren't ICM-aware, and say so. A session on a preflop solve's tree never reaches a 4+ way flop (section 44.4) |
+| Preflop | Push/fold solved in prize equity. Other spots: chip charts re-priced by a risk premium with `ICM_COMMIT = 1.0` (`advisor.py:226`), "judgment fit to the published shape" (`README.md:4599`) [V/M]. Lizard's Study (2026-11-11): a class-level preflop solve in prize equity on request, and six stored presets that Practice grades by, section 20 [M]. Since 2026-12-14, 3,595 stored spots (section 44.2) | The charts' risk premium is heuristic. Upstream's preflop solver refuses tournaments (`pf_study.py:187-188`); Lizard's `engine/pf_icm_study.py` takes them in Study, and in Practice and Analyze for the stored spots (section 20.5); since 2026-12-14 also for any other spot of 2 to 9 players restarting from its stacks, solved on demand in the browser where its box is ticked (section 44.5) [V]. A tournament played out, or a session with the box unticked, still plays the charts' risk premium away from the stored spots |
+| Bounties (KO, PKO, mystery) | Proportional model (`icm.py:13-17, 201`) [V] | A convention, not a derivation: exact if whoever busts a player is drawn in proportion to chips. Against random-pair dynamics (section 44.3) its strategies give up 0.1-6.8 mbb/hand a seat in KO and PKO, and 17-55 mbb/hand in mystery at 6 left [M]. Mystery bounties use the average envelope, with no variance [V] |
 
 ---
 
@@ -2170,7 +2170,7 @@ largest two-class shares and p95 gaps in the table. The 15-20% bucket is small (
 for 20% clearly enough to widen the tolerance; 15% stays. The over-30% bucket agrees well again. Those decisions come from the tables with one short seat (UTG 40, BB 60) while that seat
 is still in, and from the most uneven table (70/130/100/80/120/100). Many are likely opens with the far-off seat yet
 to act, which it barely changes. The script doesn't break this down, so that is a guess. A rule that weighed only the seats that can still change the decision might admit them.
-That isn't built.
+(Since 2026-12-15 one does, at 40bb and up: section 50.)
 
 Two more things the tables show:
 - With UTG at 200bb and the rest at 100bb, every decision falls in the 0-5% bucket, since UTG plays 100bb effective.
@@ -4955,10 +4955,10 @@ Practice's 7l (heads-up 33bb) 4.3 s.
 
 ### 41.7 Not established
 
-- **Site hands far from the charts' sizes.** A site's raise more than 10% off the solve's size (a 2.5bb small-blind raise
-  heads up, 16.7% off the solve's 3bb; a 9bb 3bet over a 2.5bb open, 20% off its 7.5bb) still goes to the charts at a
-  stored game and a solved one alike. The 10% is measured on three games with the charts' play and even play (41.5), not
-  on real site hands' mix of sizes.
+- **Site hands far from the charts' sizes.** A site's raise more than 10% off the solve's size (a 2.5bb small-blind
+  raise heads up, 16.7% off the solve's 3bb; a 9bb 3bet over a 2.5bb open, 20% off its 7.5bb) went to the charts at a
+  stored game and a solved one alike; since 2026-12-15 it's solved at its own sizes (section 46). The 10% is measured on
+  three games with the charts' play and even play (41.5), not on real site hands' mix of sizes.
 - **The model off the path** is measured for stability, not against a reference (41.2).
 - **Browser times** beyond the two tests above, and the 6-max game at its own stacks in a browser, are the engine's
   estimates, not measured.
@@ -5434,6 +5434,325 @@ The 56 solves, two convergence checks and two pilots took **10.9 CPU hours** in 
 
 They ran beside W17 and W18 under `heavy`, each process under 0.72 GB.
 
+## 44. Tournaments (W18): the stored set's memory, a wider set, the bounty model, multiway pots, on-demand solves, rooms' payouts and hand histories (2026-12-14)
+
+W18 of the third run (`docs/GAP_PLAN.md`). Every preflop here is `engine/pf_icm.py`'s class-level game on cal2
+(`pf_icm.FLOP_MODEL_TAG`), as W16's lz5 wasn't shipped (section 40). Sections 41 and 42 are W17's, 43
+W16b's.
+
+### 44.1 Memory: prizes priced in slices, the stored test in child processes
+
+**The Bubble game at 1.1 GB.** The first run's final report had the stored test peaking at 1.7 GB, over the 1 GB a
+process gets. The cause was `engine/pf_icm.py`'s `Prizes.values`: it handed every outcome of a node to upstream's
+`icm.Model.value_batch` at once, and upstream's `equities_batch` works 4,096 rows at a time. Over a 12-player model (the
+Bubble preset's 8 seats and a field of stand-ins) each of its (rows, finishing-order transitions) temporaries is about
+180 MB, 1.1 GB at once. `Prizes` now prices `ROWS` = 256 outcomes at a time, the same numbers row by row: the Bubble
+game's build went from 1.12 GB to 332 MB. No `solver/` change. **[M]**
+
+**The checks in child processes.** With that fixed, the test's per-spot checks (each file is its game's tree; each spot
+answered as Practice asks it) still grew to 1.07 GB in one process across spots. They now run in child processes
+(`scripts/pf_icm/check_stored.py`, 15 spots a child, 3 for 8- or 9-handed spots and spots with a field, and since
+2026-12-15 20,000 nodes at most): run with the order test below, the stored test on its sample, 0.91 GB at most in any
+process (`test_pf_icm_stored.py` alone was 1.7 GB). By default the test checks a sample (every stage preset,
+every sixth spot of each set, and each set's biggest game at every table size: about 650 of 3,600), and every spot with
+`PF_ICM_STORED_ALL=1`, after a build. **[M]**
+
+**The first-in order test too.** `test_pf_icm_order.py` reads every stored spot's file. In one process, over the 767
+spots of 2026-11-22, it grew to 1.39 GB (the 6-player sit & go alone took it from 0.17 to 0.65 GB; upstream's prize
+tables, cached for the process's life, did the rest). It now reads them in child processes in the same batches
+(`check_stored.py` `in_children`). Over the 3,595 spots built by 2026-12-15, a batch of 15 of the deepest 6-left spots
+(50bb, about 75,000 nodes) still reached 1.3 GB, as a child's memory grows with the distinct trees it reads. That's why
+a batch now also stops at 20,000 nodes (a limit of 30,000 still let one run reach 1.03 GB). Over every stored spot the
+order test's children peak at 0.84 GB, and the two tests' runs at 0.91 GB. **[M]**
+
+### 44.2 A wider stored set, and what it costs the site
+
+**How the spots were chosen.** GTO Wizard's final-table library has 70,000+ spots. Lizard's had 490 final-table spots
+(section 20.7). W18 widens it along every axis a final-table spot has, within about a day of the mini's CPU:
+
+| Set | Spots | What varies |
+|---|---|---|
+| Final table | 3,024 (490 before) | Players left 2 to 9; average stack 10, 15, 20, 25, 30, 40 or 50bb; four payout structures (Lizard's 9-paid final table, and the first nine places of WSOP Online's posted top 20%, 15% and 10% paid tables); and every shape `ft_shapes` has at that table: equal stacks, the chip leader (twice the average) in each seat, a short stack (0.4 of it) in each seat, and two ladders (1.6 times the average in the first seat falling to 0.4 in the big blind, and the reverse). Heads-up has equal stacks and the short stack in either seat. So each seat is, in turn, the stack that covers everyone and the stack everyone covers. 25bb is where open-jams start; 50bb is where 3-bets and 4-bets are played |
+| Bounty | 267 (36 before) | PKO 2.5 or 5 a head across the 105-spot final-table grid (3 to 9 left, 10-40bb, three shapes): 186 more. Unequal PKO heads: 19 spots (Bubble, Final-table bubble and Final table, heads grown with stacks; 6 and 9 left at 15 and 30bb, heads by stack, the short stack's head three times the rest, or the button's three times on equal stacks). Mystery: 26 spots (Final-table bubble, Final table, and 6 and 9 left at 15 and 30bb in three shapes, 2.5 or 5 an envelope) |
+| Satellite | 117 | as before |
+| Chip EV | 177 (114 before) | adds heads-up and the 25bb and 50bb depths |
+| Stages and formats | 10 | as before |
+
+The full grid is 3,595 spots (`engine/pf_icm_stored.py` `ALL`). Each is Lizard's own shape, not any site's. The web
+mirrors every set (`tournament.ts`; `pfIcmStored.test.ts` checks it equal to `engine/pf_icm/sets.json`), and the
+Tournaments page's picker offers each axis.
+
+**Unequal heads in Practice.** A Practice session's Bounties row takes each seat's head, and a mystery session its
+envelopes. Practice matches a stored spot by bounty format, each seat's head and the field's.
+
+**The build.** The 2,828 new spots are being built on the mini (`library-build/runs/w18-stored`, `build_stored.py all
+--missing --jobs 2` under `heavy`, 1,500 iterations each). They total 3.62 million nodes. From the first 373 spots built,
+that is about 6.5 bytes and 0.026 s of one core a node: an estimated 23.5 MB and 26 CPU hours. Built: all 2,828, none
+failed, from 2026-12-14 16:34 to 2026-12-15 03:39 on the mini (11 hours, two at a time):
+
+| Set (new spots) | Spots | CPU | Distance from equilibrium, mbb/hand a seat: median, most | Bytes |
+|---|---|---|---|---|
+| Final table | 2,534 | 18.9 h | 0.076, 1.54 | 21.4 MB |
+| Bounty | 231 | 2.4 h | 0.48, 12.5 | 1.5 MB |
+| Chip EV | 63 | 0.4 h | 0.28, 11.9 | 0.3 MB |
+| All new | 2,828 | 21.6 h | | 23.2 MB |
+
+3.62 million nodes, 6.4 bytes and 0.022 s of one core a node. The whole stored set is now 3,595 spots and 29.0 MB, a
+median of 0.12 mbb/hand a seat from equilibrium (the final-table set's median 0.09, most 3.4). The large distances are
+short-stack spots, as before W18: the worst new one is "Final table, 6 left, 30bb average, short stack in the big blind,
+mystery 5 an envelope" (12.5), and among the chip EV spots the 3-left 25bb short big blind (11.9); the bounty set's most,
+14.45, is one of the 36 from before. The slowest spot took 240 s (6 left, 40bb, short stack in the big blind, PKO).
+`build_stored.py index`: 3,595 stored games, all under their games' keys now; `pfIcmBuilt.json` is one run,
+`[[0,3594]]`. **[M]**
+
+**What it costs the site.**
+
+- **The first script: nothing.** `pfIcmBuilt.json`, which the page imports to know what's built, is now runs of indexes
+  into the set list (`{"model":"cal2","ranges":[[0,499],...]}`, 60 bytes; a list of names grew with every spot). It is
+  in Practice's chunk, as are the sets' names (`tournament.ts`). Built here with `vite build` (no `VITE_*` flags set),
+  the first script (`index-*.js`) is 361,321 bytes with all of W18 (item 6's on-demand hook included) and on main at
+  fc66157 (W17 merged) alike, byte for byte: W18 adds nothing to it. Item 6's code lands in Practice's, the scenarios'
+  and `pfGrade`'s chunks. That flagless build is over `scripts/postbuild.mjs`'s `FIRST_SCRIPT_MAX` (358,400) on main
+  too; the deploy's build, with its flags (`VITE_SYNC`, `VITE_EXPLAIN`, `VITE_ARENA`), is 350.2 kB live, and W18
+  doesn't change it. **[M]**
+- **The worker's bundle.** The stored keys moved from a dict in `engine/pf_icm_stored.py` (89 KB raw, 17.8 KB
+  compressed, with names) to `engine/pf_icm_keys.py`, written by `build_stored.py index`. At 3,595 keys that is about
+  79 KB raw and 40 KB compressed. Built: `solver.zip` went from 903,456 bytes with 767 keys to 932,884 with 3,595,
+  29.4 KB more, which a browser fetches once per version. **[M]**
+- **The files.** One `pf/<key>.bin` per spot, 8.2 KB on average. The worker fetches only the spot asked; nothing is
+  precached. The site grows by 23.2 MB (the tournament files 29.0 MB in all; `pf/` holds 4,349 files with the cash
+  grid's), well inside GitHub Pages' 1 GB. `manifest.json` lists every file: 53.0 KB before, 154.8 KB now. It is
+  fetched when the solver starts, with `no-cache` (a 304 once a browser has it); nothing reads its file list.
+
+### 44.3 The bounty model: proportional against who busts whom
+
+**The question.** Upstream's `icm.py` gives each player the bounty money still in play (every head, or a mystery's
+envelopes left) in proportion to its chips: s_i / T x P. A bust pays its cash: KO the whole head, PKO half (the other
+half onto the winner's head), mystery an envelope. That is exact when whoever busts a player is drawn in proportion to
+chips. Then every unit on any head is worth s_i / T to player i, whoever's head it is on, and a PKO's half added to the
+winner's head is worth the winner's chip share of it. Real elimination odds aren't proportional: a short stack is busted
+more often by the stacks that cover it. So how far off is it?
+
+**The measurement** (`scripts/pf_icm/bounty_models.py`). It models a tournament's dynamics by Monte Carlo. Two of the
+players left, drawn at random, play a fair all-in for the smaller stack ("allin"), or a fair bet of a tenth of the
+average stack ("small"), until one is left. The other tables' players get stacks drawn around their average (gamma(2),
+one draw a game). Each bust pays by its format's own rules: KO the whole head, PKO half in cash and half onto the
+winner's head, mystery an envelope of the average left. The winner collects its own head. Under both dynamics a player's
+chance of winning is its chip share, as in the proportional model. What differs is who busts whom, and so whose head is
+worth what to whom.
+
+- `start`: each seat's future bounty money by each model, at the stored bounty spots' start states.
+- `solve`: the spot re-solved with its terminals' bounty money from the dynamics. It reports the strategy distance and
+  the proportional strategy's EV loss in the dynamics' game, each against the noise of two dynamics solves with
+  different random numbers.
+
+**The start states** (all 128 stored bounty spots, 10,000 games each; 68 distinct starts, as the depths share them).
+Each seat's future bounty money by the dynamics against proportional, the largest seat's gap as a share of the pool:
+
+| Format | Spots | All-in dynamics: median, most | Small-bet dynamics: median, most | Monte Carlo error |
+|---|---|---|---|---|
+| PKO | 98 | 0.82%, 3.44% | 0.52%, 3.67% | about 0.3% |
+| KO | 4 | 0.44%, 2.73% | 4.11%, 5.71% (2 spots) | about 0.1% |
+| Mystery | 26 | 1.62%, 6.62% | 0.81%, 6.54% | about 0.2% |
+
+At equal stacks the gaps are within the Monte Carlo error. Where a gap is over 1.5% of the pool (46 of the 121 spots
+run under both dynamics) the two dynamics agree on its direction (cosine 0.96): a stack that covers the table gets less
+than its chips' share. At 6 left with the chip leader on twice the average, proportional gives the leader 4.17 of a
+12.5 mystery pool; the all-in dynamics give 3.34, 20% less, and every other seat a little more. That's the dynamics'
+assumption showing: a random pair plays, 50/50, so a big stack busts players no more often than any other seat does. The
+proportional model assumes the opposite, that whoever busts a player is drawn in proportion to chips. Real tournaments
+lie somewhere between (big stacks are in more all-ins, and win more of them when they cover), and nothing here measures
+where.
+
+**The spots re-solved** (11 spots: the same tree and flop model, 1,500 iterations, every outcome's bounty money from the
+all-in dynamics, 64,000 games a state at 3 left and 16,000 at 5 to 9). "Loss" is what the proportional strategy gives up
+in the dynamics' game, mbb/hand a seat (what a best response gains against it, less the dynamics solve's own distance
+from equilibrium). "Moved" is the share of the mix that changes, weighted by reach. Noise is the same comparison between
+two dynamics solves with different random numbers.
+
+| Spot | Loss, mbb/hand (noise) | Moved (noise) |
+|---|---|---|
+| 3 left, 15bb, equal, PKO 2.5 | 2.80 (0.03) | 3.8% (1.2%) |
+| 3 left, 15bb, chip leader on the button, PKO 2.5 | 0.91 (0.11) | 2.8% (1.6%) |
+| 3 left, 15bb, short stack in the big blind, PKO 5 | 0.09 (0.51) | 1.4% (1.2%) |
+| Final-table bubble, KO 2.5 | 1.79 (0.28) | 2.7% (1.1%) |
+| Final-table bubble, PKO 2.5, heads by stack | 0.55 (0.45) | 1.6% (1.7%) |
+| 6 left, 15bb, equal, PKO 2.5 | 6.79 (0.41) | 2.2% (0.8%) |
+| 6 left, 15bb, chip leader on the button, PKO 2.5, heads by stack | 2.30 (0.32) | 1.9% (0.8%) |
+| 6 left, 15bb, short stack in the big blind, PKO 2.5, its head 3 times the rest | 1.75 (0.18) | 2.3% (1.2%) |
+| 9 left, 15bb, chip leader on the button, PKO 2.5, heads by stack | 2.85 (0.39) | 0.8% (0.4%) |
+| 6 left, 15bb, equal, mystery 2.5 | 17.18 (0.11) | 4.0% (0.6%) |
+| 6 left, 30bb, chip leader on the button, mystery 5 | 55.28 (0.02) | 15.0% (2.7%) |
+
+- **KO and PKO:** 0.1 to 6.8 mbb/hand, the mix 0.8% to 3.8% moved; two of the nine are within noise. For scale, the
+  proportional solves' own distance from equilibrium at these spots is 0.08-2.4 mbb/hand (9.3 at the 3-left short
+  stack).
+- **Mystery:** 17 and 55 mbb/hand, the mix 4% and 15% moved. In a KO or PKO, part of the money (the winner's own head,
+  and in a PKO the halves added to it) goes to whoever wins, a chance that is the chip share under both models. A
+  mystery pays all of its pool on busts, which is exactly what the two models disagree on. And 5 an envelope against a
+  30bb table is a big share of the money. The chip leader's own strategy barely changes (5 mbb); the other seats' does
+  (54-92 mbb), as their share of the envelopes is what moved.
+
+**What's shipped, and why.** Proportional stays. It is the convention the engine and upstream use, it is exact under its
+own assumption, and the browser can price it per outcome at no cost. The dynamics are not a sounder model, only the
+opposite assumption. They take 50-130 s of Monte Carlo a spot natively (over 1,000 states at 16,000 games each), too
+slow for an on-demand browser solve. Shipping them would also swap one unmeasured assumption for another. The measured
+sizes are the bounty model's uncertainty: small for KO and PKO, large for mystery at 6 left. FEATURE_MATRIX's KO / PKO
+and Mystery rows say so. 46 minutes of one mini core (code f2fff2f; `library-build/runs/w18-bounty/start.jsonl`,
+`solve3.jsonl`, `solve6.jsonl`). **[M]**
+
+### 44.4 Multiway pots in a tournament: what's solved in prize equity
+
+The ICM row's note said "5+ way pots play chips". In the code (`solver/gto/advisor.py` `_multiway_solve`) every
+multiway solve a tournament reaches pays each outcome in prize equity (`icm.MWPayoffs`, `mcfg.icm`). What isn't solved
+falls to the betting rules (`_multiway`), which play in chips, with the note "tournament: the betting rules play this
+multiway pot in chips". With the browser worker's settings (`solver/gto/static/worker.js`: Fast and Accurate solve
+3-way pots on every street, `mw_nway_max` 5 at Fast and 6 at Accurate, `mw4_quick_flop` None):
+
+| Pot | Flop | Turn | River |
+|---|---|---|---|
+| 3-way | prize-equity solve (quick too: `MW_QUICK_FLOP`) | prize-equity solve | prize-equity solve |
+| 4-way | prize-equity solve at Fast and Accurate (`_mw4_applies`); rules at quick | prize-equity solve | prize-equity solve (N-player) |
+| 5-way | rules, in chips | rules, in chips | prize-equity solve (N-player) |
+| 6-way | rules, in chips | rules, in chips | Accurate: prize-equity solve; Fast: rules |
+| 7+ way | rules, in chips | rules, in chips | rules, in chips |
+
+Study refuses where the rules would answer ("Study can't solve this 5-way spot: it solves at most 4-way pots before the
+river").
+
+**Checked natively** (6-max 20bb, 50/30/20, CO opens to 2, BTN and BB call, Kh8d3c, with the worker's settings): quick
+solved it with the 3-player CFR, 141 iterations, 0.15% of the pot from equilibrium, "the 3-way solve pays every outcome
+in prize equity (ICM)"; Fast 219 iterations, 0.10%. The ICM row's older note, that a quick 3-way flop is played by
+rules in chips, is out of date. **[M]**
+
+**How often 4+ see a flop** in Practice's tournament sessions, natively, 2,000 hands at each of the 10 stage presets
+(every seat's move drawn as Practice draws the opponents': the charts' in a chart-played session, the solve's on the
+stored tree with `pf_play`). A flop "with betting after it" has two or more players with chips behind; an all-in before
+the flop is run out, so its rules never play.
+
+| Stage | Charts: 4+ way flops with betting after (of 2,000) | Solve: 4+ way flops | 3-way flops with betting after, charts / solve |
+|---|---|---|---|
+| Final-table bubble | 3 (all 4-way) | 0 | 21 / 115 |
+| Three left, Heads-up | 0 | 0 | 55 / 61, 0 / 0 |
+| Sit & go bubble, 6 players, Double or nothing | 0 | 0 | 11 / 25, 39 / 135, 24 / 95 |
+| Early | 17 (all 4-way) | 0 | 194 / 0 |
+| Bubble | 46 (4-way 19, 5-way 11, 6-way 15, 7-way 1) | 0 | 122 / 1 |
+| Final table | 16 (4-way 13, 5-way 3) | 0 | 59 / 3 |
+| Sit & go, 9 players | 3 (all 4-way) | 0 | 62 / 0 |
+| All 20,000 hands | 85 (0.43%); 5+ way 30 (0.15%) | 0 | 587 / 435 |
+
+On the solve's tree at most 3 see a flop (2 from 7-handed: `test_pf_icm.py`
+`test_no_showdown_over_three_with_unequal_stacks`), so a session played on a solve, stored or solved on demand (44.5),
+never reaches a 4+ way flop. A 5+ way flop or turn, the one place the rules play in chips, came in 0.15% of
+chart-played hands (1.35% at the Bubble preset, 8 players at 20bb). **[M]** (script: the scratch `flops2.py` run of
+2026-12-14, Practice's own `newHand` and opponents' draws, natively)
+
+**What closing the rest would take.** A 5-way flop or turn solved in prize equity is a solver change (the 4-player
+bucketed solve is the biggest that runs before the river, and a 5-way flop is past the browser's time and memory). That
+is not feasible in W18 without patching `solver/`. It is left as an edge case. It arises only in chart-played sessions
+(a tournament played out, whose stacks move from hand to hand, or a session whose solve box is unticked) and Analyze
+imports, and it is labelled as rules on its badge.
+
+### 44.5 A tournament spot's preflop solved on demand in Practice and Analyze
+
+Before W18, Practice's tournament preflop away from the stored spots played and graded by the chart plus a heuristic
+risk premium. Now the actual spot is solved in the browser, on W17's on-demand path (section 41: `grading/pfDemand.ts`,
+the `lizard-pf` store, the `pf:<key>:solved` stamp). The worker sends a tournament's request to `engine/pf_icm_study.py`,
+which answers the same requests as the cash solver ("pf_unsolved", then "preflop_solve" `run` chunks, `export`, `load`)
+and solves the spot in prize equity: every outcome paid by Malmuth-Harville ICM, with the field and the bounties.
+
+- **Practice** (`practice.ts`). A tournament session whose hands restart from its stacks, set to a spot no stored solve
+  is of, offers the box "Grade preflop by the preflop solve (solved in this browser first)", unticked by default as the
+  cash one is. Ticked, the room starts the solve beside the table. Until it finishes, the charts (with the risk premium)
+  play and grade the preflop, and the status line says how far it is. Once it's done, your preflop decisions are graded
+  by the solve's EVs, your options are the solve's own (`pfOptions`), and the opponents' preflop moves are drawn from it
+  (`pf_play`). A chip EV session at stacks the cash grid doesn't store is solved on the tournament tree for chips (one
+  prize, winner takes all: `chipTree`), as the stored chip EV set is. Not offered: a tournament played out (its stacks
+  move from hand to hand, so every hand would be its own solve), your own postflop sizes, and a spot the solve can't take
+  (`tournaments/pfIcmOnDemand.ts` `icmDemandRefusal`: 2 to 9 players, no straddle, every stack 1.5 to 250bb, said before
+  anything's asked). A tree past the browser's cap is refused by the worker in its own words.
+- **Analyze** (`grading.ts` `pfSolvable`, `chipTreeOf`). A Practice hand that kept its prizes, at a spot no stored
+  solve is of, is solved within the run's budget as Practice solves it (the same game key, so a solve Practice kept in
+  this browser is handed back, not run again). A chip EV Practice hand now keeps that it was one (`setup.chipEv`), and is
+  graded as Practice grades it: a stored chip EV spot or an on-demand solve on the tournament tree for chips, or the cash
+  grid at equal stacks it stores. Before, Analyze graded no chip EV hand by a solve: it said the hand's prizes weren't
+  kept, though FEATURE_MATRIX's chipEV row said Analyze graded the stored chip EV spots. A site's tournament hand keeps no
+  prizes, so it stays with the chart.
+- **The grade** (`pfGrade.ts` `readNode`). A finished solve run in this browser grades a tournament decision as a stored
+  one does. Before, a tournament's grade took only a stored preset's node. Its badge says "run in this browser" and
+  "every outcome paid in prize equity".
+
+Tests: `pfGrade.test.ts` ("solves a tournament's spot no stored solve is of in this browser, played on its tree", the
+words and refusals in "is said in words…", and a finished tournament solve grading), `grading.test.ts` ("is solved in
+prize equity in this browser where no stored solve is of it, as Practice solves it", and "in chip EV is graded as
+Practice grades it"), `pfIcmOnDemand.test.ts`, and the
+e2e `qa.e2e.ts` 7m (3 players at 21bb, the button at 13bb, 50/30/20: solved in the browser, decisions graded by it with
+"run in this browser" and "prize equity" on the badge, no stored file fetched, the solve kept in `lizard-pf` under its
+`icm3_…` key). **[V]**
+
+**How long.** Estimates from `pf_icm_study.estimate_seconds` (browser base 0.21 s per 1,000 node-seats an iteration;
+equal stacks, an ante of a big blind's share, ICM prizes):
+
+| Players | 10bb | 15bb | 20bb | 30bb | 50bb |
+|---|---|---|---|---|---|
+| 2 | under 1 s | under 1 s | under 1 s | under 1 s | under 1 s |
+| 3 | 1-2 s | 1-2 s | 1-2 s | 1-2 s | 1-2 s |
+| 4 | 4 s | 4 s | 5 s | 5 s | 11 s |
+| 5 | 13 s | 13 s | 20 s | 22 s | 21 s |
+| 6 | 15 s | 15 s | 25 s | 33 s | 76 s |
+| 7 | 30 s | 30 s | 32 s | 32 s | 22 s |
+| 8 | 22 s | 22 s | 23 s | 25 s | 39 s |
+| 9 | 37 s | 37 s | 39 s | 44 s | 66 s |
+
+At 100bb with no ante: 2 players under 1 s, 3 players 3 s, 4 players 21 s, 5 players 45 s, 6 players 180 s, 9 players
+122 s (6 players at 100bb is 11,024 nodes a seat, just under the cap of 11,666). None is over the worker's
+`BROWSER_WORK` cap, and none past Practice's 20 minutes (`room.ts` `PRACTICE_PF_MAX_S`). From 7 players the tree is the
+7-to-9-handed one (nobody cold 4-bets or cold-calls a 3-bet), which is why 7 can be quicker than 6. The stored builds'
+native times run 2-3 times the estimate, since they go to 1,500 iterations. The e2e's 3-player spot solved, played and
+graded within its 7 s. **[M]**
+
+`pf_icm_study.play` (the opponents' moves under `pf_play`) now draws from a finished solve run in this browser, as well
+as from a stored one. While a solve is still running it plays the chart's move. Test:
+`test_pf_icm_stored.py` `test_the_opponents_play_a_solve_run_here_once_it_is_finished`. **[V]**
+
+### 44.6 Rooms' posted payouts and tournament hand histories
+
+**Rooms** (`web/src/features/tournaments/roomPayouts.ts`). Each table comes from the room's public page, with its link
+and the date read. Five rooms join the four of 2026-11-17 (WSOP Online, BetMGM Poker, PlayNow), read 2026-12-14:
+
+- Crown Melbourne: the VPC 2026 terms' Annexure C, with 6-handed, 8-handed, 9-handed and Main Event schedules by
+  entrants; also the general tournament terms' approximate guide (clause 6.2.1).
+- Caesars Windsor: its March 2020 tournament prize structure.
+- RunGood Poker Series: the PLO ring event (2023 Kansas City) by entrants.
+- PokerStars Spin & Go, 888poker BLAST and partypoker SPINS Overdrive: their posted splits by multiplier.
+
+Where a posted table has a slip, it is kept as posted and the page says what's off:
+
+- Crown's 9-handed bands overlap at 1,240-9,999 entrants.
+- In Crown's Main Event table at 920-984 entrants, places 88-89 pay more than place 87.
+- Caesars' 351-400 column adds up to 100.10%.
+- PokerStars' 12,000x split adds up to 99.99%.
+
+`roomPayouts.test.ts` checks every table adds up to 100% except exactly those slips, that each schedule's bands are
+contiguous, and the lookups. Rooms looked for and left out (no standard table, or the page couldn't be read) are listed
+in the file's header. **[V]**
+
+**Hand histories** (`web/src/features/tournaments/tournamentFile.ts` `readTableFile`). A tournament hand history pasted
+into Solve's Payouts, or imported there, sets the table up from the file's last hand that reads as a tournament hand:
+
+- each seat's stack in big blinds and the ante;
+- each seat's bounty, as PokerStars ("(N in chips, $X bounty)") and Winamax ("(N, X€ bounty)") write it;
+- PKO when a bounty grows in the file ("bounty increases by");
+- the players left, bounded by the busts at the table. "X finished the tournament in Nth place" in an earlier hand
+  bounds it from above (at most the best such place, less one). The read hand's own busts bound it from below.
+
+The other tables are set to the most players there can be, and the page says to type fewer if you know. The bounties are set in the file's money, and the page says to type the payouts in the same money (the model weighs one against the other), not as percentages. What no file
+holds is said on the page: the exact players left, the other tables' stacks, the payouts (a summary file or the room's
+table gives those), and whether it's KO or PKO when no bounty grows in the file. partypoker's "Total number of players :
+5/8" is this table's seats, not the tournament's. Tests: `tournamentFile.test.ts` (a PokerStars bounty file, a
+2-hand PKO, Winamax bounties, cash and non-hand text refused) and `SolvePage.test.tsx` (the paste sets players, stacks,
+PKO, bounties and the other tables). **[V]**
+
 ## 45. The rake a flop pot pays, measured, and the preflop models rescored with it (2026-12-14)
 
 Section 43.6 left one candidate inside Lizard's own game for what lz4's flop corrections absorb: the rake charge. The
@@ -5540,37 +5859,240 @@ put in) / the pot after rake. Then compare those with section 43's exact shares.
 
 The work took 3.1 CPU hours: 2.8 for the raked solves, 0.3 for the seven preflop solves.
 
-## 47. Heads-up preflop on flop values solved at its own ranges, iterated (2026-12-15, interim)
+## 46. A site hand's own raise sizes: the preflop game solved at them (2026-12-15)
 
-Research only: no model, stored game, `web/` or grade changed. **Interim:** one full run is finished (the `preflop`
-project's game, on the quick flop tree alone). The two-level run of that game and the runs against the published
-solutions and on Lizard's own heads-up game were still solving on the mini when this was written, so nothing here says
-yet how far the method is from the published references. **[M]** unless marked.
+41.5 left a hand with a raise more than 10% off the solve's size to the charts. W19 grades it by EV too: the preflop
+game is solved in this browser at the hand's own sizes (`grading/pfLineSizes.ts`, `pfPlan.ts`, `pfDemand.ts`;
+`engine/pf_solve.py` `at` and `limpers`). The model is the same class-level one (sections 40 and 41), so the EVs are as
+approximate as any stored game's.
+
+### 46.1 Which game a hand asks for
+
+**The line, raise by raise.** The walk follows the hand up to your decision, your own move included, on the solver's
+tree. Every raise is at one of nine levels, as the charts' rule tells them apart: an open, the small blind's open, a
+raise over limpers (from a blind or not), a 3bet (from a blind or not, and the big blind's over the small blind's
+raise), a 4bet, a 5bet. For each level on the line:
+
+| The hand's raise | The game's size at that level |
+|---|---|
+| within 10% of the charts' | the charts' (so the stored games are read as before) |
+| farther off | the nearest point of a grid, where it's within 10% of one |
+| all-in | all-in (the stack may be up to 10% off the game's, 46.4) |
+| past the sizes the solver takes (below) | none: the charts grade it, and the reason gives the sizes |
+
+A level no raise of the line is at stays the charts'. A size is a multiple of the bet faced plus the other callers' and
+limpers' chips, so a squeeze or a raise over limpers is measured as the charts measure it. The solver takes opens and
+raises over limpers of 2 to 5 times (a blind's over limpers to 6), 3bets of 2 to 5 (a blind's 2.5 to 6), 4bets and 5bets
+of 1.8 to 3.5, the limits Study's own sizes had. A 6bet is all-in in its tree.
+
+**The grid** is 2.1, 2.5, 3, 3.5, 4.1, 5 for opens and 3bets, 2.5, 3, 3.5, 4, 4.8, 5.8 for a blind's 3bet (and 2.1 over
+limpers), 1.9, 2.3, 2.75, 3.3 for 4bets and 5bets. Its steps are about a sixth, so any size within the limits is within
+10% of a point: the tolerance 41.5 measured is what lets hands share a solve.
+
+**Limps.** The seats that limped may limp in the game and nobody else may (`limpers`): a tree where every seat may is
+four to eight times the size. Where you face a limp, your own over-limp is in it too.
+
+**Which hands share a game, and in what order** (`pfPlan.ts`). The run grades every hand with what's stored first. The
+decisions left waiting are then grouped by table (stacks, ante, straddle), and from 5 players those whose sizes don't
+contradict each other share a game, the longest lines placed first; at 2 to 4 players each line has its own (46.3).
+Games this browser kept from before go first, then those that answer the most decisions for a guess at their time. The
+engine's own estimate then decides whether a game fits what's left of the budget.
+
+**A last check.** The solve's node is still held to the hand as at a stored game: each raise within 10% of the tree's,
+the chips in the pot as far off at most, or by what the walk calls the same size (0.05bb). A hand that fails it stays
+with the charts.
+
+**One size a level.** Where your own raise is off the charts' size, your only raise there is that one, so the grade says
+whether to raise to it, call or fold, not what another size would have made. The note under the grade says so.
+
+### 46.2 Do the games converge at unusual sizes [M]
+
+`scripts/pf/own_sizes.py --part converge`, on the mini, one process: each game solved as the worker solves it, to 1.5
+mbb/hand a seat (the stall rule; at most 2,000 iterations), as the stored games' own check is (40, 41.1). These are the
+solver's own count, as the stored files' are; per hand dealt (section 49), which the app shows, heads-up figures are 1.08
+times as much, 6-max ones 1.49 and 9-max ones 1.88, and the 1.5 target is 1.6, 2.2 and 2.8.
+
+| Game | Nodes | Iterations | mbb/hand a seat, the solver's count | Native s (estimate) |
+|---|---:|---:|---:|---:|
+| Heads-up 100bb, charts' sizes | 25 | 2,000 | 0.075 | 0.7 |
+| ... open 2.1bb / open 5bb / 3bet all-in | 19-25 | 2,000 | 0.064 / 0.048 / 0.020 | 0.6-0.7 |
+| ... open 2.5bb, 3bet 5x, 4bet 1.9x | 28 | 2,000 | 0.140 | 0.8 |
+| Heads-up 40bb, open 2.5bb, 3bet 4.1x | 19 | 2,000 | 0.028 | 0.6 |
+| 6-max 100bb, charts' sizes | 5,091 | 700 | 1.353 | 39 (48) |
+| ... opens 2.1bb | 7,440 | 1,300 | 1.585, stalled | 108 (70) |
+| ... opens 3bb, 3bets 3.5x | 4,113 | 800 | 1.343 | 36 (38) |
+| ... opens 5bb | 2,524 | 700 | 1.285 | 19 (24) |
+| ... 3bets 2.5x, 4bets 1.9x | 14,161 | 700 | 1.285 | 111 (132) |
+| ... 3bets 5x (blinds 5.8x), 4bets 3.3x | 14,143 | 700 | 1.455 | 111 (132) |
+| ... 3bets all-in | 2,385 | 900 | 1.499 | 22 (22) |
+| ... CO and SB may limp, raises over limpers 5x / 5.8x | 5,395 | 700 | 1.423 | 42 (50) |
+| ... UTG may limp | 8,784 | 1,000 | 1.426 | 138 (82) |
+| 6-max 40bb, opens 3.5bb, blind 3bets 4x | 2,282 | 400 | 1.108 | 9 (21) |
+| 6-max 150bb, opens 3bb | 7,810 | 600 | 1.490 | 53 (73) |
+| 9-max 100bb, opens 3bb, 3bets 3.5x | 2,639 | 400 | 1.216 | 22 (38) |
+| ... opens 3bb, three to a flop | 10,787 | 400 | 1.090 | 90 (156) |
+
+Every game but one gets to the target the stored games are held to. Opens of 2.1bb at 6-max stall a little above it:
+1.59 here, 1.53 to 1.66 in the thirteen such games of 46.4's 60 hands (the 33 others there: 1.50 at most), 1.62 to 1.96
+in 46.3's three (that worst one is 2.9 per hand dealt). The grade's label gives each game's own number, per hand dealt.
+They also take about twice the iterations, so 1.5 times the engine's estimate here and 2 to 5 on the mini when busy;
+`pfPlan.ts` orders games by a guess that allows for it.
+
+### 46.3 Does the grid, or sharing a game, change a grade [M]
+
+`scripts/pf/own_sizes.py --part grid`. Seven games, each with every level of raise at a size of its own and none on the
+grid (opens of 2.2 to 3.8bb, 3bets of 2.7 to 5.3x, 4bets of 2.0 to 3.0x): heads-up 100bb three times and 50bb, 6-max
+100bb three times. Hands are dealt and played on that game's tree as 41.5's were (3,000 a game and way of playing
+heads-up, 2,000 at 6-max; the hero by the charts, and every option evenly), and each of the hero's decisions is graded
+on the game it was played in (the truth) and on three others: the **grid** game, what this hand alone asks for; a
+**shared** one, the same but with a level or two that the line leaves open at another hand's size, the far end of the
+grid (a 5x 3bet where the truth's is 2.7x); and the **stored** one at the charts' sizes, all there was before. Both ways
+of playing pooled:
+
+| The grade reads | Farthest raise of the line | Decisions (HU / 6-max) | Same verdict | Two grades or more apart | Mistake+ where the played game says OK | Mean \|loss difference\| (% of pot) |
+|---|---|---:|---:|---:|---:|---:|
+| the grid game | same sizes | 11,087 / 3,910 | 90.4 / 97.8 | 0.52 / 0.15 | 0.08 / 0.15 | 0.88 / 0.21 |
+|  | within 10% | 12,985 / 8,041 | 85.8 / 93.3 | 0.89 / 0.24 | 0.22 / 0.10 | 0.73 / 0.94 |
+| a shared game | same sizes | 11,050 / 3,910 | 80.6 / 96.8 | 3.85 / 0.51 | 1.67 / 0.18 | 1.66 / 0.53 |
+|  | within 10% | 11,795 / 7,031 | 81.2 / 92.2 | 1.64 / 0.48 | 0.70 / 0.16 | 1.08 / 1.21 |
+| the stored game | same sizes | 11,078 / 3,910 | 83.2 / 95.6 | 1.72 / 0.61 | 0.69 / 0.28 | 1.47 / 0.52 |
+|  | within 10% | 2,664 / none | 83.4 | 2.18 | 0.60 | 0.80 |
+|  | past 10% | 10,344 / 8,014 | 76.5 / 84.5 | 4.87 / 2.61 | 1.78 / 0.74 | 1.67 / 2.25 |
+
+- **The grid reads as 41.5's 10% does.** A hand graded off its grid game gets a verdict two grades or more apart on
+  0.2-0.9% of decisions and a false Mistake on 0.1-0.2% (41.5's within-10% rows, one size moved at a time: up to 0.68%
+  and 0.21%). The stored game read past 10% gives 2.6-4.9% and 0.7-1.8%, five to eleven times as many. That's the
+  difference this section buys.
+- **Sharing costs little at 6-max and too much heads-up.** With the open levels at sizes as far off as the grid goes,
+  6-max verdicts two grades apart go from 0.24% to 0.48%; heads-up from 0.89% to 1.64%, and from 0.52% to 3.85% on lines
+  whose own sizes are right. Heads-up games solve in a second, so **2 to 4 players don't share**: each line has its own
+  sizes and the charts' at the rest (`pfPlan.ts` `SHARE_FROM`). From 5 players lines do share, and the pair in the table
+  is the worst case: a game shared at sizes next to each other moves less.
+- **A rare line compounds.** 35 heads-up and 10 six-max decisions had a raise past 10% of the grid's after two or three
+  moved sizes; the grade leaves those to the charts, as it does on a stored game.
+- **All-in at a stack near the game's.** A site's all-in is the stack, and the stored depths are read within 10%, so a
+  93bb jam is read on the 100bb game as its jam (until now the chip check refused it). Measured by `--part allin`: 1,150
+  decisions facing a jam at 93bb (835 heads-up, 315 at 6-max, a 3bet or a 4bet all-in), graded on the 93bb game and on
+  the 100bb one: the same verdict on 96-100%, none two grades apart, no false Mistake, 0.01-0.52% of the pot between the
+  EVs lost.
+
+### 46.4 Coverage [M]
+
+Four sets. **The sample hands** are Analyze's own (41.4's 10 preflop decisions). **The other three are generated**, as
+the repo holds no real session: `scripts/qa/site_hands.py` (seeded) deals hands whose folds, calls and raises are the
+charts' (plus a weak player's limps) and whose raise sizes are each seat's own habit: small (2-2.3bb opens), the charts'
+own, 3bb, or a weak player's 2 to 5bb, with 3bets and 4bets to match. 40% of the other seats' stacks are 100bb, the rest
+35 to 230bb. Those shares are assumptions meant to look like a small-stakes site. Graded on the built site in headless
+Chromium by `scripts/qa/pf_import_browser.mjs`, the page's own path, with "Solve preflop games" off and at its default
+15 minutes (the 9-max set's budget run natively on the mini instead, `--pf-analyze --equal`, its 15 minutes by the
+engine's estimates):
+
+| Hands | Preflop decisions | By EV, stored solves alone | By EV now, 15-minute budget | at sizes of the hand's own | Games solved, in all |
+|---|---:|---:|---:|---:|---:|
+| Analyze's samples (8) | 10 | 4 | 9 | 3 | 5 of 5 |
+| Heads-up (80) | 85 | 37 (44%) | **85 (100%)** | 48 | 11 of 11 |
+| 6-max (300) | 310 | 80 (26%) | 144 (46%) | 64 | 8 of 168 |
+| 9-max (120) | 125 | 22 (18%) | 47 (38%) | 25 | 10 of 85 |
+
+- **The samples** were 6 of 10 after W17, so the three decisions past 10% are the gain. The last is the limped 4-way
+  pot, which the tree doesn't hold. All ten verdicts are Best before and after.
+- **Heads-up** every decision is by EV, and the 48 gained are all the raise sizes' (a 2.5bb small-blind open against the
+  charts' 3bb): the gap as 41.7 named it, closed.
+- **6-max and 9-max sessions are held back by stacks now, not by sizes.** Of the 6-max set's 230 decisions no stored
+  game answers, 79 are at one stack or near it, off the stored games for a raise size or a limp: the plan puts them in
+  18 games, and the 15 minutes solved seven of them, for 65 decisions. The other 150 are for a stack more than 15% from
+  any one depth: each is a game of its own, a minute or two for one decision (the run solved one). Of those 66, 64 came
+  out graded by EV; the other two are lines the solve rarely plays, which their grades say (50.6). (One more has no trained answer.) At 9-max it's 30
+  decisions in 14 games, and 71 in 71. Solved natively with no limit, 12 of the 14 take it to 49 of 125 in 598 s
+  (0.80-1.45 mbb/hand a seat by the solver's count); the other two have limpers and need more memory than a browser tab
+  can hold (46.6), and are refused so.
+- **With no time limit**, the 6-max set's first 60 hands (63 decisions, `--pf-analyze`, natively on the mini) go from 9
+  by EV to **62**: 31 is all W17 could reach (9 stored, 22 solved at the charts' sizes), and 31 more are at the hands'
+  own sizes. The last is a line the solve rarely plays, whose EVs the grade doesn't take. That's 46 games, 43 of them
+  for one decision each, and 2.8 hours on a busy mini: about 220 s a game, 876 s the longest (stacks to 220bb, opens of
+  2.1bb). Of the 62 verdicts, 59 are the ones before; 3 went from the charts' Best to Correct.
+- **What the plan saves.** The 6-max set's two fullest games (opens of 3bb, and of 2.1bb with a 2.5bb small-blind open)
+  answer 48 of the 79 decisions that need a game at one stack.
+
+A longer budget ("1 hour" beside Grade) or the next run carries on where one stopped, and the games kept in this browser
+(the last 40) answer at once.
+
+### 46.5 Time in a browser [M]
+
+The same runs, on the real worker (Pyodide, Chromium 159 headless), this Mac with other jobs on it:
+
+| Import | First run, all of it | Games solved | Seconds a game | Asked again, grades forgotten, games kept |
+|---|---:|---:|---|---:|
+| Samples | 409 s | 5 | 1.5 heads-up, 68-132 at 6-max | 6 s |
+| Heads-up, 80 hands | 22 s | 11 | 1.2-1.7 | 6 s |
+| 6-max, 300 hands | 897 s (the budget) | 8 | 41-65 at opens of 3bb and up, 240 at 2.1bb, 250 with a 1.9x 4bet | |
+
+The page's estimate was near on most games (within 15% on six of the 6-max run's eight) and short by half for opens of
+2.1bb (it said 2 minutes, it took 4), so a run can start a game it has no time to finish; it stops there at the budget
+and its decisions wait for the next run. With no games to solve the same imports grade in 5 to 17 s. The 9-max set
+wasn't timed in a browser.
+
+### 46.6 What the charts still grade
+
+Each with its reason in words on the grade. The first three are said before any solve is spent (`pfLineSizes.ts`), and
+marked so a run doesn't ask again (`pfSolve` "sized"):
+
+- a raise past the sizes the solver takes by more than 10% (a 12bb open, a 1.5x 4bet), or one that leaves so little
+  behind that no size short of all-in is near it;
+- a fourth player in a limped or single-raised pot, a third in a 3bet one; at 7 to 9 players, a call or a 4bet of a 3bet
+  by a seat that hadn't put a chip in; a limp over a straddle; a 6bet that isn't all-in;
+- an all-in more than 10% off the game's stack;
+- a game the browser has no room for (the engine's own limit, 41.1): a 9-max game with limpers and a 3-way flop is
+  estimated at 2.4 to 5.5 GB against the 2 GB a browser tab can hold;
+- a game the run's budget doesn't reach: "solved in this browser when its turn comes", and the next run takes it up.
+
+### 46.7 Not established
+
+- **The size itself isn't graded.** Where your raise is off the charts' size, the game has that raise only, so whether
+  another size would have made more is unsaid. A second size at a level would make the tree larger; that isn't measured.
+- **No real session was used.** The repo holds none; the three sets are generated (46.4), and their players' sizes,
+  limps and stacks are assumptions. The share of hands a real import gets by EV will differ.
+- **The other players' sizes after yours** are the charts' (or another hand's, where a game is shared): your opponents'
+  real habits aren't in the game.
+- **Games with limpers** are measured for convergence only. What a limp does to the class-level model's flop values
+  isn't checked against any reference (nor is it for Study's limp trees).
+- **Unequal stacks, not raise sizes, were what cost coverage** after this (46.4): each such hand was its own game.
+  Section 50 is what came of it.
+- **The model is the class-level one** at any size: these are its EVs, not a full solve's.
+
+## 47. Heads-up preflop on flop values solved at its own ranges, iterated (W20, 2026-12-15)
+
+Research only: no model, stored game, `web/` or grade changed. **[M]** unless marked.
+
+**Answer.** Solved at its own ranges and iterated, heads-up 100bb settles, and it lands 2.6 points from SolvePoker's
+published solve where lz4 is 7.4 off. It took 39 rounds: at 23, the plan, it missed the settling bar. One clause of the bar
+is missed as written (47.7, item 2).
 
 ### 47.1 Method
 
 `scripts/pf/hu_fixed_point.py` (its header has the commands): take a preflop strategy, solve each of its flop pots on a
 subset of flops at the ranges it brings there, read every class's share of the pot off the solved roots (every class is
 in every solve, so nothing is extrapolated), solve preflop on those values, step toward the answer, repeat. Steps are
-0.5 for 12 rounds, then 4 / (round - 4), fixed beforehand. The test of convergence is what either seat could win by
-changing its preflop play, on values solved at the strategy's own ranges; "held out" picks the reply on 7/8 of the flops
-and pays it on the other 1/8.
+0.5 for 12 rounds, then 4 / (round - 4), fixed beforehand. The test is what either seat could win by changing its preflop
+play, on values solved at the strategy's own ranges. "Held out" picks the reply on 7/8 of the flops and pays it on the
+other 1/8; at an equilibrium it is zero or a little below.
 
 - **The game is its own code** (`hu_game.py`) and matches the engine's heads-up game in tree, chips, values and strategy,
-  raked and not. So the class-level heads-up game itself isn't what is wrong.
+  raked and not. So the class-level heads-up game itself isn't what is wrong with lz5.
 - **Two flop trees.** A quick one on every flop (64 turn buckets, 32 river strength buckets: 1-2 CPU s, under 140 MB) and,
-  in some rounds, the difference a finer one makes (every river dealt) on 12-24 flops. Chosen on the checks of 47.2, before
-  any convergence result.
-- **Side finding, not changed:** `pf_engine`'s and `pf_game`'s `values()` and `exploitability()` count deals that share a
-  card as worth 0, so their mbb/hand is 0.92 of a per-dealt-hand number heads-up and 0.67 at 6-max. EVs by decision are
-  unaffected.
+  in the two-level runs, the difference a finer one makes (every river dealt) on 12-24 flops in some rounds. Chosen on
+  checks against the solve of 47.2, before any convergence result.
+- **Runs**, all from lz4's strategy but the one named: the `preflop` project's game (quick tree; quick tree from that
+  project's own strategy; two-level), Lizard's own game (two-level), SolvePoker's game (quick tree), and a published Pio
+  game with no limp (two-level). Rounds 0-22 ran on the mini (64 flops, then 32 a round, then 96), rounds 23-38 on Modal
+  (96 a round, the last on 96 that no round after 22 had used).
+- The finer tree's ranges were capped at 1,150 combos from round 8 on, after one solve took 1,030 MB.
 
-### 47.2 Against an independent full solve
+### 47.2 Against an independent full solve: the flop values
 
 The owner's `preflop` project solved heads-up 100bb (5% rake capped at 0.5bb) with another postflop solver and another
-iteration (its round 20 read here; read only).
-
-**The flop values agree.** At its ranges, its own 50-flop values beside ours on 96 other flops plus 16 on the finer tree:
+iteration (its round 20; read only). At its ranges, its own 50-flop values beside ours on 96 other flops plus 16 on the
+finer tree:
 
 | Pot | SB's share, theirs / ours | BB's share | By class (RMS), SB / BB | Flop samples' error, SB / BB |
 |---|---:|---:|---:|---:|
@@ -5581,69 +6103,416 @@ iteration (its round 20 read here; read only).
 | 3bet | 0.483 / 0.483 | 0.495 / 0.493 | 0.014 / 0.012 | 0.017 / 0.015 |
 | 4bet | 0.668 / 0.667 | 0.326 / 0.322 | 0.006 / 0.013 | 0.012 / 0.012 |
 
-**The strategies don't.** Totals, percent (fold / call or limp / raise):
+The flop values agree, to about the flop samples' error.
 
-| Decision | `preflop` project, round 20 | Ours (quick tree) | lz4 |
-|---|---|---|---|
-| SB first in | 10.8 / 39.0 / 50.2 | 11.8 / 22.9 / 65.2 | 10.8 / 30.3 / 58.9 |
-| BB facing the open | 41.8 / 31.3 / 26.9 | 41.6 / 33.3 / 25.1 | 33.2 / 46.1 / 20.7 |
-| BB after a limp (check / raise) | 56.7 / 43.3 | 57.0 / 43.0 | 60.9 / 39.1 |
-| SB facing the raise of a limp | 39.0 / 56.5 / 4.5 | 45.5 / 52.7 / 1.8 | 54.7 / 44.2 / 1.1 |
-| SB facing a 3bet | 50.7 / 39.4 / 9.8 | 57.5 / 31.6 / 10.8 | 62.9 / 24.0 / 13.1 |
+### 47.3 Does it settle
 
-Their strategy isn't at a fixed point. Against its own opponent it can be beaten for 368 + 55 mbb/hand (SB + BB) on its
-own files, and for 302 ± 18 + 41 ± 3 held out on our flops; ours for 19.5 ± 1.6 + 10.1 ± 1.1. Their preflop solve holds
-each hand's flop value fixed while the ranges move, and takes the full step. **Not yet shown:** that our iteration,
-started from their strategy, ends where ours does (queued).
+What each seat's strategy can be beaten for, held out, mbb/hand (SB + BB); and how much of a seat's play loses more than
+two standard errors of the values:
 
-### 47.3 Does it converge
+| Run | lz4's strategy | Round 22 | Round 38 | Play past 2 errors, round 22 | Round 38 |
+|---|---:|---:|---:|---:|---:|
+| `preflop`'s game, quick | 264 + 192 | 19.5 + 10.1 | 1.5 ± 1.0 + 2.3 ± 0.8 | 12.2 / 7.8% | 2.1 / 1.1% |
+| the same, from their strategy | (theirs: 289 + 46) | 16.8 + 9.5 | 4.9 ± 1.5 + 2.7 ± 0.7 | 12.6 / 6.0% | 2.3 / 1.8% |
+| the same, two-level | 264 + 202 | 13.5 + 10.0 | 2.3 ± 1.0 - 1.0 ± 0.5 | 6.6 / 5.7% | 1.8 / 1.9% |
+| Lizard's own game, two-level | 353 + 177 | 14.9 + 9.1 | -1.3 ± 1.1 - 0.3 ± 0.8 | 8.7 / 4.5% | 1.3 / 1.4% |
+| SolvePoker's, quick | 374 + 247 | 14.5 + 8.1 | 2.6 ± 1.1 + 2.3 ± 0.6 | 11.4 / 6.2% | 2.1 / 1.6% |
+| Pio's, two-level (not continued) | 129 + 260 | 6.9 + 1.5 | - | 1.2 / 3.4% | - |
 
-On that game from lz4's strategy, 23 rounds (64 flops, then 32 a round, 96 in the last), quick tree, held out, mbb/hand:
-264 + 192 at lz4's strategy, 59-80 + 38-56 through rounds 4-13 (half steps overshoot and swing), 35 + 23 at round 14,
-20 + 8 at round 19, 15 + 5 at round 21, **19.5 + 10.1 at round 22**.
+- **The first miss.** The plan was 23 rounds. After them every game where the SB may limp missed the bar: 9-13% of the
+  SB's play lost more than two standard errors in four runs and 6.6% in the fifth, and rare spots still moved 2 to 6 points a
+  round. Sixteen more rounds at the same rules, and how they would be judged, were written into GAP_PLAN before they ran.
+- **Then it settled.** In the last three rounds no spot's total moved more than 0.8 points in any of the five.
+- The step is 0.12 by then, so small moves are partly by construction. Over the last eight rounds together the totals first
+  in moved 0.7 to 2.2 points, and the rarest lines up to 3.0.
+- **What the flops leave open.** The last round's 96 flops in two halves: each half's strategy loses 5 to 16 mbb/hand a
+  seat on the other's values; the totals first in differ by 1 to 4 points, and by hand by 21 to 35. EV losses differ by
+  0.007-0.022bb first in and facing the open, 0.035-0.054bb facing a 3bet; the whole sample's error is about half that.
+  So totals and EVs are measured, but which near-indifferent hand takes which play isn't.
 
-- Over the last three rounds no decision's total moved more than 2.0 points a round. The SB's limp still drifts down
-  by about a point a round (26.0% at round 18, 22.9% at round 22).
-- What is left is **not** all inside the values' error: of the 21.5 + 11.9 mbb lost in sample, 13.4 + 7.2 is plays that
-  lose more than two standard errors (12% of the SB's play and 8% of the BB's, by about 0.1bb each).
-- The last round's 96 flops in two halves: each half's strategy loses 4-6 mbb/hand a seat on the other's values, and the
-  two differ by 17 points by hand first in but 1.3 in the totals. EV losses differ by 0.005-0.07bb by decision.
+### 47.4 Against that project's strategy
 
-### 47.4 lz4 against it, on that game
+Totals, percent (fold / call or limp / raise):
 
-lz4's strategy can be beaten for 264 ± 9 + 192 ± 14 mbb/hand, but gives up only 2.8 + 4.8 more than the fixed point's own
-play against the fixed point. The EV losses it would show are off by 0.075bb on average over the plays either makes a
-tenth of the time (0.028 first in, 0.085 BB facing the open, 0.28 SB facing a 3bet), past the app's noise allowance for 9.5%
-of them; 7.5% are good plays it calls worse than the noise allows, 1.7% the reverse.
+| Decision | `preflop` project, round 20 | Ours, quick | Ours, from their strategy | Ours, two-level | lz4 |
+|---|---|---|---|---|---|
+| SB first in | 10.8 / 39.0 / 50.2 | 13.5 / 17.3 / 69.2 | 13.3 / 17.4 / 69.3 | 10.5 / 24.6 / 65.0 | 10.8 / 30.3 / 58.9 |
+| BB facing the open | 41.8 / 31.3 / 26.9 | 42.1 / 31.4 / 26.5 | 42.1 / 31.5 / 26.4 | 40.2 / 34.0 / 25.8 | 33.2 / 46.1 / 20.7 |
+| BB after a limp (check / raise) | 56.7 / 43.3 | 55.1 / 44.9 | 55.4 / 44.6 | 56.3 / 43.7 | 60.9 / 39.1 |
+| SB facing the raise of a limp | 39.0 / 56.5 / 4.5 | 43.5 / 54.8 / 1.7 | 43.5 / 54.5 / 2.0 | 43.9 / 53.1 / 3.0 | 54.7 / 44.2 / 1.1 |
+| SB facing a 3bet | 50.7 / 39.4 / 9.8 | 57.0 / 32.1 / 10.8 | 57.2 / 32.0 / 10.8 | 56.9 / 32.0 / 11.1 | 62.9 / 24.0 / 13.1 |
 
-### 47.5 What went wrong with lz5, seen heads-up
+- **Why theirs differs: it isn't at a fixed point.** It can be beaten for 368 + 55 mbb/hand on its own files and 302 ± 18 +
+  41 ± 3 held out on our flops; the average of its last rounds, which its charts use, for 194 + 40 in sample. Our
+  iteration started from it ends where the run from lz4 does, within 0.3 points on every line above and 0.006bb in EV. Its
+  preflop solve holds each hand's flop value fixed while the ranges move, and takes the full step.
+- **What each gives up** against the other's opponent, in place of that side's own play: theirs gives up 6.9 ± 0.7 (SB) +
+  2.6 ± 0.5 (BB) mbb/hand against ours (2.8 ± 1.5 + 2.3 ± 0.6 against the two-level run), more than the samples' error. Ours
+  gains 78 ± 3 + 10 ± 1 on theirs.
+- **The limp is the soft spot.** The two-level run limps 24.6% where the quick one limps 17.3%, for the same game on the same
+  flops. The two give up 1 to 2.4 mbb/hand against each other and their EV losses are 0.013bb apart, so limping and
+  raising are nearly equal for many hands, and the flop tree decides which. The two-level figure is the better one.
 
-lz5 took values solved at other ranges, spread them over class pairs and solved preflop once. The same recipe here, from
-values at lz4's ranges: the spread values miss by 0.02-0.09 of the pot by class at the fixed point's ranges, a reply picked
-on them gives up 50 + 27 mbb/hand, and the one-step strategy plays 0 / 43.6 / 56.4 first in (49 points from the fixed point
-by hand) and gives up 18 + 24 mbb/hand against it. Iterating removes that error. It doesn't answer 40.7, where values at the
-solve's own ranges paid the aggressor still more; only a fixed point beside a published solution can (queued).
+### 47.5 Against the published solutions
 
-### 47.6 What 6-max 100bb would cost
+Largest miss at a spot, points, averaged over the solution's spots:
 
-Timed on the mini at lz4's ranges, 5% rake capped at 4bb. 621 heads-up flop nodes (15 single-raised, 141 3bet, 465
-4bet; 67 of them hold 99% of the hands) and 20 three-way ones (1.2% of hands), which this two-player method can't solve
-and would stay on lz4's values.
-
-| Step | CPU s a solve | Peak memory | CPU hours |
+| Solution | Ours | lz4 | One step (47.6) |
 |---|---:|---:|---:|
-| Quick tree: 64 flops, 21 rounds of 32, 96 last (832 a node) | 0.9-1.9 | 135 MB | about 208 |
-| Finer tree's difference: 60 flops a node in all | 20 single-raised, 9 3bet, 3 4bet | 645 MB | about 55 |
-| Preflop solves and the flop estimator | | | about 15 (a guess) |
+| SolvePoker, 7 spots (5% rake, 2bb cap; round 38) | **2.6** (round 22: 2.9) | 7.4 | 14.3 |
+| Pio, 5 spots (no rake, no limp; round 22) | 7.2 | 13.3 | **5.9** |
 
-About **280 CPU hours**: 4.7 days in one `heavy` slot at the 2.5 cores three workers got here, 2.3 in two. Twice the
-middle rounds, if it settles as slowly as 47.3, makes it about 450 (7.5 days in one slot). The ten other stored 6-max
-depths (20-200bb) have 3,479 nodes, 5.6 times as many: about 1,570 CPU hours, for one rake. Tournament depths 10-50bb, by
-node count: 441 nodes 6-max, 534 8-max, 758 9-max, 0.7-1.2 times the 100bb game each. Depths in between would be read off
-solved ones.
+- SolvePoker first in: 13.8 / 17.1 / 69.2, ours 12.9 / 19.0 / 68.1. Its largest miss is the BB facing a 4bet, 6.9.
+- Pio's first three spots miss by 0.9, 3.9 and 1.7 (lz4: 0.9, 6.7 and 10.8). Facing a 4bet and an all-in it misses by 17 and
+  12 (lz4 35 and 13), where few hands arrive.
+- **Caveat.** SolvePoker's run used the quick tree alone. If the finer tree moves its limp as it does in 47.4 (7 points
+  up), the two-level answer would sit further from SolvePoker first in, still nearer than lz4 over the seven spots unless the
+  others move as well. Not measured.
 
-### 47.7 Where this leaves the decision
+### 47.6 What went wrong with lz5, seen heads-up
 
-Not established yet, so **no 6-max run is recommended on this alone**. Open: the two-level run, the two starts, the
-published solutions, Lizard's own heads-up game. Runs: `library-build/runs/w20-hu` on the mini (`an/` has each finished
-run's analysis).
+lz5 took values solved at other ranges, spread them over class pairs and solved preflop once. The same recipe from values at
+lz4's ranges never folds first in, on every game with a limp, and gives up 16-28 + 19-34 mbb/hand against the fixed point.
+On SolvePoker's game it is 14.3 points off, worse than lz4, as lz5 is at 6-max; iterated, 2.6. So the failure is the single
+step at ranges the solve doesn't bring. 40.7 found that values at the solve's own ranges pay the aggressor still more and
+took that to mean iterating would move away from the published solves. Heads-up it moves toward them, because the ranges
+move in answer. On Pio's game the one step is slightly nearer over the five spots (5.9 against 7.2), by the two rarest;
+facing the 3bet it is 8.5 off where the fixed point is 1.7.
+
+### 47.7 The bar (GAP_PLAN, set before the pilot reported)
+
+1. **Settles: met at round 38, missed at round 22.** At most 0.8 points a round (bar 2) and 2.3% of play past two errors
+   (bar 5%).
+2. **The independent solve: first half met through its named cause, second half missed as written.** Totals differ by up to
+   22 points, traced to their solve not being at a fixed point (started from it, ours leaves it). But "what either strategy
+   gives up under the other's values is within the flop samples' error" isn't so: theirs gives up 6.9 ± 0.7 + 2.6 ± 0.5. It
+   has the same cause, which the clause doesn't provide for. Ours gives up nothing under theirs, and the flop values
+   themselves agree (47.2).
+3. **Published solutions: met.** Nearer than lz4 on both, with 47.5's caveat.
+4. **A reason to expect better than lz5: met.** 47.6. It is a heads-up result: three-way flops and folded seats' cards have no
+   part in it.
+5. **Cost: met.** 47.8.
+
+### 47.8 lz4 on Lizard's own heads-up game, and what 6-max would cost
+
+lz4's strategy can be beaten for 353 ± 18 + 177 ± 18 mbb/hand, but gives up only 3.1 + 6.3 against the fixed point's play.
+First in it plays 6.8 / 39.2 / 54.0 and the fixed point 6.5 / 42.5 / 51.0; the BB facing the open 34.8 / 48.2 / 17.0 and
+43.0 / 36.4 / 20.6. The EV losses the app would show are off by 0.063bb on average over the plays either makes a tenth of the
+time (0.030 first in, 0.075 facing the open, 0.30 facing a 3bet), past the app's noise allowance for 9.9%: 7.7% are good plays
+it calls worse than the noise allows, 0.8% the reverse.
+
+**6-max 100bb**, 5% rake capped at 3bb, under lz4 (`sixc.py` in the run folder):
+
+| | Charts' raise sizes (what Practice and Analyze grade with) | The tree's own sizes (Study) |
+|---|---:|---:|
+| Heads-up flop nodes: single-raised / 3bet / 4bet | 15 / 141 / 118 | 15 / 141 / 465 |
+| Nodes holding 99% / 99.9% of those hands | 67 / 129 | 72 / 152 |
+| Three-way nodes: share of deals, of flops | 20: 1.0%, 3.8% | 20: 1.1%, 4.1% |
+| lz4 on the 26 published spots | 2.85 points, 10 out | 2.08 points, 6 out |
+
+Flops by reach (96 for the 99%, 24 for the next 0.9%, 8 for the rest) take 9,080 solves a round against 26,304 at 96 each,
+with the same error at every common decision, since a pot's error counts by how often it comes up. A rare pot's own
+values are 3.5 times noisier in a round, and the last strategy averages about 14 rounds of different flops.
+
+Modal's processors took 1.0-1.65 CPU s a quick solve here and the mini 1.25-2.0; a finer 6-max solve took 20 CPU s
+(single-raised), 9 (3bet) and 3 (4bet) on the mini, at most 645 MB. For 39 rounds of the charts' game that is about 115 CPU
+hours, under $10 on Modal at its listed price (an estimate: no 6-max solve has been timed there).
+
+**Runs:** `library-build/runs/w20-hu` on the mini: `ext/` all 39 rounds, `an2/` their analysis (`an2/sides3.txt` for 47.4),
+`an/` the 23-round analysis.
+
+## 48. Real final tables (W23): what's in, what was left out, and the engine's blinds and antes against the ones posted (2026-12-15)
+
+The Tournaments page lists 17 real tournaments' last tables, each opening in Study or Practice with the preflop of its
+first hand stored in prize equity. The record is `web/src/features/tournaments/realTables.json`, in chips and money as the
+pages give them. `realTables.ts` and `engine/pf_icm_stored.py` (`REAL_SET`) each turn it into big blinds.
+
+### 48.1 The rule and the tables
+
+**The rule, the same for every table.** A table is in only if all of these hold. Nothing is assumed for one that misses.
+
+1. Its live report gives every seat's chips in seat order, the blinds and ante, and the prizes of the places left.
+2. The report's first hands, or a plain statement, put the button in one seat for hand 1, and nothing in them contradicts
+   it. The positions used are in the record (`hands`).
+3. The chips add up to the entries' starting stacks within 0.5%.
+
+The seats are positions; no player is named. The prizes are the ones posted, whatever a deal paid later (deals were made at
+EPT Prague 2026, Barcelona 2025 and 2024, Monte Carlo 2023, SCOOP 74-H and the Stadium Series). Every page is
+PokerNews's live report of the day, read 2026-12-15, and the page links it. **[V]**
+
+| Table | Left | Average (shortest to deepest), bb | Blinds, ante | Source | Nodes | mbb/hand a seat |
+|---|---|---|---|---|---|---|
+| WSOP Main Event 2026 | 9 | 41 (15 to 129) | 1M/1.5M, BB ante | [day 9](https://www.pokernews.com/tours/wsop/2026-wsop/2026-wsop-main-event/day9/?rsort=1) | 2,807 | 0.07 |
+| WSOP Main Event 2025 | 9 | 40.6 (14.8 to 67.6) | 800k/1.6M, BB ante | [day 9](https://www.pokernews.com/tours/wsop/2025-wsop/event-81-10000-wsop-main-event/day9/?rsort=1) | 3,525 | 0.04 |
+| WSOP Main Event 2024 | 9 | 42.1 (11.4 to 89.8) | 800k/1.6M, BB ante | [day 9](https://www.pokernews.com/tours/wsop/2024-wsop/event-81-10000-wsop-main-event/day9/?rsort=1) | 2,770 | 0.04 |
+| WSOP Main Event 2023 | 9 | 55.8 (16.5 to 120) | 600k/1.2M, BB ante | [day 9](https://www.pokernews.com/tours/wsop/2023-wsop/main-event/day9/?rsort=1) | 3,288 | 0.05 |
+| WSOP Main Event 2019 | 9 | 57.2 (20.1 to 177) | 500k/1M, BB ante | [day 8](https://www.pokernews.com/tours/wsop/2019-wsop/main-event/day8/?rsort=1) | 2,705 | 0.10 |
+| WSOP Europe Main Event 2025 | 8 | 33 (6 to 53.6) | 125k/250k, BB ante | [day 5](https://www.pokernews.com/tours/wsope/2025-wsop-europe/event-14-10350-main-event/day5/?rsort=1) | 1,569 | 0.15 |
+| EPT Paris Main Event 2026 | 7 | 42.1 (13 to 150) | 100k/150k, BB ante | [day 6](https://www.pokernews.com/tours/ept/2026-pokerstars-ept-paris/5300-main-event/day6/?rsort=1) | 1,224 | 0.04 |
+| EPT Monte Carlo Main Event 2026 | 8 | 30.3 (18.4 to 58) | 50k/125k, BB ante | [day 6](https://www.pokernews.com/tours/ept/2026-pokerstars-ept-monte-carlo/5-300-main-event/day6/?rsort=1) | 1,482 | 0.06 |
+| EPT Prague Main Event 2026 | 5 | 79 (17.4 to 203) | 50k/100k, BB ante | [day 6](https://www.pokernews.com/tours/ept/2026-pokerstars-ept-prague/5300-ept-main-event/day6/?rsort=1) | 2,429 | 1.70 |
+| EPT Barcelona Main Event 2025 | 6 | 40.9 (30.5 to 58.9) | 125k/250k, BB ante | [day 7](https://www.pokernews.com/tours/ept/2025-pokerstars-ept-barcelona/5-300-main-event/day7/?rsort=1) | 5,869 | 0.82 |
+| EPT Monte Carlo Main Event 2024 | 7 | 34.5 (12.7 to 76.7) | 100k/150k, BB ante | [day 6](https://www.pokernews.com/tours/ept/2024-pokerstars-ept-monte-carlo/5-300-ept-main-event/day6/?rsort=1) | 794 | 0.03 |
+| EPT Barcelona Main Event 2024 | 6 | 39.5 (21.1 to 60.6) | 125k/250k, BB ante | [day 7](https://www.pokernews.com/tours/ept/2024-pokerstars-ept-barcelona/5-300-ept-main-event/day7/?rsort=1) | 4,186 | 0.79 |
+| EPT Monte Carlo Main Event 2023 | 6 | 54.9 (34.2 to 82.7) | 50k/100k, BB ante | [day 6](https://www.pokernews.com/tours/ept/2023-pokerstars-ept-monte-carlo/5-300-ept-main-event/day6/?rsort=1) | 6,236 | 0.89 |
+| SCOOP 74-H Main Event 2020 | 9 | 56.4 (15.3 to 128) | 150k/300k, 37,500 each | [day 4](https://www.pokernews.com/tours/scoop/2020-pokerstars-scoop/74-h-main-event/day4/?rsort=1) | 3,487 | 0.04 |
+| SCOOP 96-H Main Event 2nd Chance 2020 | 9 | 51.7 (14.8 to 104) | 125k/250k, 32,500 each | [day 3](https://www.pokernews.com/tours/scoop/2020-pokerstars-scoop/scoop-96-h/day3/?rsort=1) | 3,313 | 0.03 |
+| SCOOP 44-H Sunday High Roller 2020 | 9 | 52.4 (13 to 121) | 70k/140k, 17,500 each | [day 2](https://www.pokernews.com/tours/scoop/2020-pokerstars-scoop/44-h/day2/?rsort=1&page=4) | 3,188 | 0.03 |
+| Stadium Series High Grand Final 2020 | 9 | 53.9 (14.2 to 169) | 250k/500k, 62,500 each | [day 3](https://www.pokernews.com/tours/pokerstars-stadium-series/2020-pokerstars-stadium-series/stadium-series-grand-final-high-5200-nlhe-8-max-5/day3/?rsort=1) | 1,918 | 0.05 |
+
+Nodes and distance from equilibrium are the stored solve's (48.2). A BB ante is one big blind, put in by the big blind. The
+9-left tables start at the final table's first hand; the WSOP Europe and EPT ones at the last day's first hand,
+with the players left that the table shows.
+
+The chips on each table are within 0.13% of entries times the starting stack. That stack is stated on the pages for nine
+of the live events, and is the round number the count gives for WSOP 2026 and 2023, EPT Monte Carlo 2026 and 2024 and the
+four online. The button rests on one reported position at EPT Monte Carlo 2024, SCOOP 96-H and the Stadium Series, on both
+blinds of one hand at EPT Prague 2026, and is stated at SCOOP 74-H. The others have two or more that agree.
+`realTables.test.ts` checks each table against a second copy of its figures typed from the pages, its chips against its
+field, its button against every position reported, and its source; `test_pf_icm_stored.py` checks the engine's spot against
+the record. **[V]**
+
+**Left out.**
+
+| Why | Tables |
+|---|---|
+| The report doesn't fix the button of hand 1 | EPT Paris 2024 and 2023, Prague 2025, 2024 and 2023, Barcelona 2022; WSOP Europe 2026, 2024 and 2023; WSOP Paradise 2025 and 2024; WSOP Main Event 2015; SCOOP 2020 17-H, 24-H, 52-H, 57-H, 79-H and 105-H |
+| Its reported positions, or two published seat orders, contradict each other | PSPC 2023; SCOOP 2020 74-M |
+| The stacks add up to 1.5% more than the chips in play | WSOP Main Event 2021 |
+| The last day began with 10 left, over the engine's 9 | WSOP Main Event 2022 |
+| No seat-by-seat chip table was found | WSOP Main Event 2018, 2017 and 2014; EPT Barcelona 2023; SCOOP 2020 74-L, 2021, 2022 and 2025; WCOOP 2026; WSOP Online 2020; GGPoker Super MILLION$ 2020 and 2021; WPT Online 2021; partypoker MILLIONS Online 2021 |
+| Blinds or button not all published | The WPT tables looked at |
+| Not at its final table on the day read | WSOP Paradise 2026's Super Main Event |
+| Not looked into | Bounty (PKO) events; Omaha isn't this game |
+
+None of the 17 was refused by the engine: 5 to 9 players, stacks of 6 to 203bb, antes of 0.11 to 0.2bb a seat.
+
+### 48.2 The stored solves
+
+Built on the mini (`library-build/runs/w23-real`, frozen at 683bba43, `build_stored.py all --missing --set real --jobs 2`
+under `heavy`, 1,500 iterations each): all 17, none failed, 50,790 nodes, 31 minutes of solving, 324 KB. They sit
+0.05 mbb/hand a seat from equilibrium at the median and 1.70 at most (EPT Prague 2026, 5 left; its worst seat 6.0). These
+are the solver's own count, as every such figure in this section is: per hand dealt they are more by section 49's factor for
+the number of players, 1.37 at 5 (so Prague's is 2.3) to 1.88 at 9. The
+stored set is now 3,612 spots and 29.4 MB, all under their games' keys (`pfIcmBuilt.json` `[[0,3611]]`). **[M]**
+
+The model is the stored tournament solves' own (the calibrated class-level model in prize equity, sections 20 and 44), with
+its errors: approximate, and labelled so. Prizes are kept in the event's money, as scaling every prize by the same factor
+changes nothing (a table's prizes times 12,345.67 gave the same stored bytes). Other spots at these tables are solved on
+demand, as any tournament's.
+
+### 48.3 The blinds and antes as posted
+
+The stored game differs from the table in two ways. A big-blind ante is taken as each seat's share of 1bb, as every
+tournament spot here is, where the big blind alone put it in. And the small blind is always 0.5bb, where four of the tables
+had another: 0.67bb at WSOP 2026, EPT Paris 2026 and EPT Monte Carlo 2024, 0.4bb at EPT Monte Carlo 2026. The page says both,
+the second beside the table it's about. `scripts/pf_icm/real_as_posted.py` solves each of the 13 tables with a big-blind
+ante as it was posted, 1,500 iterations as the stored ones, and the four also with only the small blind changed.
+
+**The shared ante changes next to nothing.** At the nine tables whose small blind was half the big one:
+
+| Table (small blind 0.5bb) | First-in shares moved, points: mean, most | Stored strategy from equilibrium in its own game, and in the one posted, mbb/hand a seat |
+|---|---|---|
+| WSOP Main Event 2025 | 0.05, 0.28 | 0.04, 0.06 |
+| WSOP Main Event 2024 | 0.14, 0.65 | 0.04, another tree |
+| WSOP Main Event 2023 | 0.11, 0.36 | 0.05, 0.07 |
+| WSOP Main Event 2019 | 0.18, 0.51 | 0.10, 0.17 |
+| WSOP Europe Main Event 2025 | 0.23, 1.12 | 0.15, 0.26 |
+| EPT Prague Main Event 2026 | 0.15, 0.26 | 1.70, another tree |
+| EPT Barcelona Main Event 2025 | 0.12, 0.24 | 0.82, 0.87 |
+| EPT Barcelona Main Event 2024 | 0.32, 0.60 | 0.79, 0.86 |
+| EPT Monte Carlo Main Event 2023 | 0.66, 1.64 | 0.89, another tree |
+
+The most any seat's first-in share moves is 1.6 points (EPT Monte Carlo 2023), and the stored strategy gives up at most 0.10
+mbb/hand a seat more in the posted game than in its own. An ante is dead money whoever puts it in; what's left is the big
+blind having 1bb less behind and the others their share more. At four of the 13 that moves a raise size across the line where it
+becomes a jam, so the two trees differ (by 2 to 294 nodes) and only the shares are compared. **[M]**
+
+**Another small blind changes the small blind's own range.** At the four:
+
+| Table | Small blind | Its first-in share: stored, as posted | The other seats moved, points: mean, most | Stored strategy from equilibrium in the game posted, mbb/hand a seat |
+|---|---|---|---|---|
+| WSOP Main Event 2026 | 0.67bb | 86.7%, 97.7% | 0.58, 2.56 | another tree; 0.76 with only the small blind changed |
+| EPT Paris Main Event 2026 | 0.67bb | 84.6%, 100.0% | 0.71, 1.46 | 1.18 |
+| EPT Monte Carlo Main Event 2026 | 0.40bb | 89.1%, 80.1% | 0.60, 1.31 | 0.93 |
+| EPT Monte Carlo Main Event 2024 | 0.67bb | 74.4%, 96.1% | 0.36, 0.90 | 1.64 |
+
+The small blind plays 11 to 22 points fewer hands first in than it should where it posted 0.67bb, and 9 points more where it
+posted 0.4bb. The other seats move by about half a point on average. The page says which way beside each of the four.
+Modelling it would take a small blind in the request, the key and the page's setup, for four tables; left undone. **[M]**
+
+The four online tables had an ante from every seat, as the engine plays it; three of them 0.125bb, played as 0.13bb (antes are
+kept to 0.01bb), said beside them and not measured.
+
+**Found on the way: an ante paid by the big blind alone was priced wrongly.** `engine/pf_icm.py`'s `outcome` split a pot by each
+seat's chips in, ante included. With equal antes that's right. With the whole ante in the big blind's chips it made a side
+pot of it, which came back to the big blind at every flop and showdown. At the one table the first run finished (WSOP 2026)
+the seats before the blinds opened 2 to 7 points less for it. The ante is now dead money in the main pot where the seats' antes
+differ; where they're equal the code is as it was. Nothing shipped was affected: `pf_icm_study.spec_of` gives every seat the
+same ante, in every stored spot and every spot solved on demand. `test_pf_icm.py`
+(`test_an_ante_is_dead_money_whoever_puts_it_in`) holds the two ways to put the same antes in to the same solve, to 1e-9.
+
+**Runs.** On the mini, `library-build/runs/`: `w23-real` (the stored solves; its as-posted half was stopped, as it priced the ante
+wrongly) and `w23-posted` (frozen at b2938a17: 17 games, 18 minutes of one core, 0.58 GB at most).
+
+## 49. The preflop solves' distance from equilibrium, per hand dealt (2026-12-15)
+
+**[M]** `pf_game.py`'s `exploitability()` and `values()` add a seat's gain over every pair of classes with the deals that share
+a card worth 0, and don't divide by the share of deals left: 1,225 of 1,326 for each opponent (checked on the engine's own
+root reaches: 0.92383 heads-up, 0.67292 at 6-max). So each figure is that share of the gain per hand dealt:
+
+| Players | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| The solver's figure is this share of the true one | 0.924 | 0.853 | 0.788 | 0.728 | 0.673 | 0.622 | 0.574 | 0.531 |
+| Multiply by | 1.08 | 1.17 | 1.27 | 1.37 | 1.49 | 1.61 | 1.74 | 1.88 |
+
+- **The app** shows the distance per hand dealt since this date (`provenance.ts` `perHandDealt`: the badge, the solve's
+  progress, its target). Before it, 6-max games were shown a third too close to equilibrium.
+- **This document's** "mbb/hand a seat" figures for preflop solves (tournaments' too) are the solver's own, as are
+  `TARGET_MBB` and the stored files' headers: 1.5 there is 2.23 per hand dealt at 6-max.
+- **Unchanged:** every stored strategy, every EV and frequency, and every grade. An EV at a decision is already divided by
+  the deals it counts. Comparisons between models at one number of players keep their order.
+- An answer saved before this date keeps the figure it was saved with.
+
+## 50. Preflop grades at unequal stacks: the seats still to act, and the seats that folded first (W24, 2026-12-15)
+
+After W19 half of a 6-max import's preflop decisions still each asked for a game of their own, because some seat's stack
+was more than 15% from any one depth (46.4). A stack counts for less when its seat hasn't played yet, and for almost
+nothing once it has folded. This section measures both and says what's shipped.
+
+### 50.1 What a decision is read at now
+
+In order (`web/src/features/analyze/grading.ts` `pfDepthAt`, `web/src/grading/pfTable.ts`), each stack taken as no deeper
+than the deepest other still in:
+
+1. **Every seat still in within 15% of one depth:** the stored game at that depth, as before (18.12).
+2. **Else, with no ante and no straddle, at 40bb or more:** the depth nearest what you can play for, which is your stack or,
+   if less, the deepest of the seats that put chips in by choice (first in, the deepest of the seats still to act).
+   - You, and each of those seats as far as it can play with you, are within 15% of it, and none of them has over twice it.
+   - Every seat still to act has 40% of it to 2.5 times it.
+3. **Else the hand's own game,** solved in this browser at its own stacks.
+
+With raises off the charts' sizes, 1 and 2 are solved in this browser at that depth and those sizes (section 46).
+
+**The seats that folded first are left out.** At 6 players or fewer, with no ante or straddle, a hand folded to the cutoff
+is the 4-max game of the four seats left: same blinds, positions and sizes, and a tree about a tenth of the size. Three
+seats are kept at least. A game solved at the hand's own stacks does this only where four seats or fewer are left (50.4).
+
+**What the grade says.** A grade read by rule 2 names each seat read at a stack it doesn't have: "read against the stored
+100bb game, the nearest your stacks: you have 100bb effective, and the SB (62.4bb, still to act) is read there as if at
+100bb". One with seats left out adds "read at the 3-handed game left after the UTG, the HJ and the CO folded first,
+without the little their folds say of the cards left". Neither is called a solve of the hand's own stacks. A chart grade
+kept from before because "the stacks are too far" is asked again once.
+
+### 50.2 How it was measured [M]
+
+`scripts/pf/own_stacks.py`. Tables are drawn as 46.4's sets draw stacks (40% at 100bb, the rest 35 to 230bb), and some with
+one or two seats at 8 to 35bb besides. Each is solved at its own stacks as the browser solves it (1.5 mbb/hand a seat by
+the solver's count). 6,000 hands a table are played on that game, the other seats by the charts, the hero in half of them
+by the charts and in half every option evenly. Each decision is graded on that game and on the one it would be read at.
+
+| Tables | Site-like 6-max | 6-max with short stacks | Site-like 9-max | Decisions | Used for |
+|---|---:|---:|---:|---:|---|
+| Choose (seed 20261216) | 16 | 6 | 4 | 156,089 | picking the rule |
+| Confirm (seed 20261217) | 36 | 12 | 16 | 384,167 | checking it |
+
+Rules 1 to 3 and their limits were fixed on the first set before the second was opened. On the second, two parts missed
+the bar and were taken out (50.4); nothing was loosened or tuned on it. **The bar:** two grades or more apart on at most 1%
+of decisions, and a false Mistake (Mistake or worse where the hand's own game says Correct or better) on about 0.25% at
+most, on each kind of table.
+
+### 50.3 What's shipped [M]
+
+Choose set / confirm set, as the page reads them:
+
+| Read | Tables | Decisions | Same verdict | Two grades or more apart | False Mistake | Mean \|loss difference\| (% of pot) |
+|---|---|---:|---:|---:|---:|---:|
+| 1. Every seat near one depth | all | 49,312 / 132,116 | 96.6 / 96.7 | 0.08 / 0.11 | 0.03 / 0.05 | 0.42 / 0.42 |
+| | site-like 6-max | 40,118 / 100,491 | 97.0 / 97.2 | 0.05 / 0.07 | 0.02 / 0.03 | 0.40 / 0.38 |
+| | 6-max with short stacks | 6,044 / 14,928 | 94.6 / 94.7 | 0.15 / 0.18 | 0.03 / 0.11 | 0.45 / 0.52 |
+| | site-like 9-max | 3,150 / 16,697 | 95.6 / 95.4 | 0.35 / 0.26 | 0.25 / 0.12 | 0.69 / 0.51 |
+| **2. Seats still to act at other stacks** | all | 60,017 / 170,762 | 97.1 / 96.9 | **0.15 / 0.16** | **0.04 / 0.07** | 0.41 / 0.51 |
+| | site-like 6-max | 42,074 / 101,273 | 97.5 / 97.3 | 0.10 / 0.10 | 0.03 / 0.04 | 0.34 / 0.37 |
+| | 6-max with short stacks | 4,080 / 9,976 | 96.0 / 97.5 | 0.05 / 0.09 | 0.05 / 0.06 | 0.44 / 0.44 |
+| | site-like 9-max | 13,863 / 59,513 | 96.1 / 96.1 | 0.35 / 0.28 | 0.08 / 0.12 | 0.61 / 0.74 |
+| | first in | 38,466 / 107,720 | 98.1 / 97.9 | 0.06 / 0.03 | 0.00 / 0.00 | 0.21 / 0.23 |
+| | facing a raise or a limp | 21,551 / 63,042 | 95.2 / 95.2 | 0.31 / 0.39 | 0.13 / 0.18 | 0.77 / 0.97 |
+| **3. Own stacks, three or four seats left** | all | 12,997 / 20,111 | 98.5 / 98.0 | **0.05 / 0.06** | **0.04 / 0.02** | 0.25 / 0.32 |
+| | site-like 6-max | 4,925 / 4,885 | 98.5 / 98.3 | 0.06 / 0.02 | 0.06 / 0.02 | 0.35 / 0.49 |
+| | 6-max with short stacks | 8,072 / 15,226 | 98.5 / 97.9 | 0.04 / 0.07 | 0.02 / 0.02 | 0.19 / 0.26 |
+
+- **Rule 2 reads about as closely as rule 1 does,** and within 46.3's grid (0.15 to 0.24% two grades apart at 6-max). Of the
+  confirm tables with over 200 decisions of it, the worst has 0.43% two grades apart; the worst four are 9-max.
+- **Most of what's left is the solves themselves.** On the confirm set each hand's own game was also run on to 5,000
+  iterations. Against that, rule 2 is two grades off on 0.09% and the hand's own game as the browser stops it on 0.10%. So
+  a nearer read would gain little. (Both run on from one start, so a fault they share doesn't show.)
+- The games read couldn't grade 0.4 to 1.8% of these decisions: under rule 1 mostly a raise or an all-in over 10% off the
+  game's, under rule 2 mostly a move the solve never learned. Those get the charts or a game at their own sizes, as before.
+
+### 50.4 What was tried and left out [M]
+
+| Tried | Decisions | Same verdict | Two grades or more apart | False Mistake | Why it's out |
+|---|---:|---:|---:|---:|---|
+| **You short (under 40bb), others deeper**, 6-max with short stacks | 3,101 / 8,408 | 95.6 / 90.7 | 0.29 / **1.25** | 0.06 / **0.48** | passed on 6 tables, missed on 12 |
+| ... facing a raise or a limp | 1,275 / 4,199 | 94.3 / 90.5 | 0.55 / 0.83 | 0.08 / **0.55** | |
+| ... first in | 1,826 / 4,209 | 96.5 / 90.9 | 0.11 / **1.66** | 0.05 / **0.40** | |
+| **Own stacks, five seats left**, 6-max with short stacks | 9,464 / 19,115 | 96.8 / 96.4 | 0.10 / 0.41 | 0.03 / **0.33** | false Mistakes, below |
+| ... site-like 6-max | 25,418 / 57,272 | 97.7 / 97.7 | 0.06 / 0.05 | 0.02 / 0.02 | passes; splitting it off now would be choosing on the confirm set |
+| **9-max, the seats that folded first left out**, own stacks, three to eight seats left | 17,867 / 71,779 | 87.6-95.0 / 88.0-94.6 | 0.60-**1.57** / 0.87-**1.72** | 0.16-**0.67** / 0.15-**0.51** | misses on both sets |
+| ... at the stored depth, rule 2 | 10,127 / 45,012 | 93.2 / 93.2 | 0.86 / 0.94 | 0.29 / 0.34 | |
+
+- **A short stack facing deeper ones keeps its own game.** This is the line a small local test had at 2.0%. Six tables made
+  it look fine and twelve didn't, so it isn't read at a stored depth. Nor is anyone else where the pot can be played for
+  under 40bb only, unless every seat is within 15%.
+- **Five seats left, short and deep stacks together.** In 3 of the 18 short-stack tables' 5-max games (all on the confirm
+  set) one seat never 3bets after an open, not even with aces; on one, aces make 2.9bb by the 3bet and 5.9bb by the call.
+  Ace-king's 3bet is a Blunder there and Best in the hand's own 6-max game. Running one of them on from 200 to 2,000
+  iterations didn't bring the 3bet back. So with one fold out the whole 6-max game is solved.
+- **Some games at a hand's own stacks have that fault too, and had it before this section.** In 3 of the 18 short-stack
+  tables' own 6-max games the seat after a UTG open never 3bets, and gets a Mistake or worse for it with queens, kings,
+  aces or ace-king suited. None of the 52 site-like 6-max tables showed it, nor any stored game read here. The check for
+  untrained moves (18.9) misses it, since it asks that the strongest hand lose 0.5bb against folding, and aces still win a
+  little. It isn't fixed here. Until it is, a good 3bet at a table with a stack under 35bb can be graded a Blunder.
+- **7 to 9 players** keep every seat, folded or not.
+- Tried on the choose set alone, never opened on the other: seats still to act under 40% of the depth (30 to 40%: 0.94% two
+  apart facing a raise, 1.25% at 9-max; 20 to 30%: 2.36%), over 2.5 times it (0.52% first in, 0.28% false Mistakes), and
+  a seat in the pot at 2 to 2.5 times it (0.75%, 0.34%).
+
+### 50.5 Coverage [M]
+
+46.4's three generated sets, imported on the built site in headless Chromium on the Mac mini
+(`scripts/qa/pf_import_browser.mjs`), at the default 15 minutes: main before this change, then with it, one after the other.
+
+| Hands | Preflop decisions | By EV before | By EV now | Decisions that need a game of their own stacks, before → now | Games solved | Read with a seat as if at the depth | Seats that folded first left out | Run time |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| 6-max (300 hands) | 310 | 146 (47%) | **247 (80%)** | 150 → 31 | 9 of 168 → 39 of 86 | 101 | 83 | 914 → 939 s |
+| 9-max (120) | 125 | 62 (50%) | **111 (89%)** | 71 → 18 | 25 of 85 → 27 of 38 | 51 | 0 | 883 → 871 s |
+| Heads-up (80) | 85 | 85 (100%) | **85 (100%)** | 0 → 0 | 11 of 11 → 11 of 11 | 0 | 0 | 20 → 18 s |
+
+- **Most of a 6-max or 9-max import is graded by EV in one default run now.** The decisions that need a game of their own
+  are counted with the page's own rule on the same hands.
+- The mini was running other jobs, more of them during the 6-max runs, so the counts move with its load. 46.4's 47 of 125
+  at 9-max was its 15 minutes by estimated times; the browser here got further in its own.
+- **What still waits** is mostly games for one decision each, at the hand's own stacks or sizes. The next run goes on with
+  them.
+- **Two 9-max games ran out of the browser's memory** after a dozen others, which left Python's own error in the grade's
+  reason and kept later runs from trying them again. The reason is in words now and the next run asks again
+  (`grading/pfDemand.ts`); whether a fresh tab has room for them wasn't tried.
+
+### 50.6 The two of 46.4's 66 that weren't graded by EV
+
+Asked again natively (`library-build/runs/w24-stacks`): 64 of the 66 by EV again, and the same two not. In one the hijack
+calls a 3bb UTG open and then another call comes behind; the other faces the hijack's raise to 14.58bb. Both are lines the
+solve rarely plays, whose EVs it calls rough, and a rough EV isn't graded against. The grade already says so in its reason
+("This is a line the solve rarely plays, so its EVs here are rough"), so nothing was added.
+
+### 50.7 Not established
+
+- **The stacks are generated**, as 46.4's are: the shares of short and deep seats are assumptions, and a real import's
+  error and coverage will differ with them. Only 18 tables had stacks under 35bb.
+- **3 to 5 and 7 to 8 players** weren't measured. They're taken to behave as 6-max and 9-max do.
+- **Antes and straddles** weren't measured either, so those hands keep rule 1 alone and every seat.
+- **The truth is one class-level solve** a table. Where two solves settle on different answers, the one at the
+  hand's own stacks is taken as right, the 3 short-stack tables with the 3bet fault (50.4) included.
+- **These errors add to the others**: a raise read within 10% of the solve's size (41.5), a shared game's sizes (46.3), the
+  class-level model itself.

@@ -192,12 +192,14 @@ export interface HandRecord {
    * they're in the history but not in your stats or grades */
   playedFor?: "preflop";
   /** your decisions Practice's Reveal showed you the answer to first, each "street|index in that street's line": they're
-   * in the history, and in no grade */
+   * in the history, and in no grade. The ones set aside for another reason are here too, and in `ungraded` with why */
   revealed?: string[];
+  ungraded?: Record<string, SetAside>;
   /** a Practice hand's rake and own sizes, as its Study line has them: a history doesn't carry them. An imported hand has
    * none, so its line is never taken for a raked game's. A tournament's prizes left in prize equity (`tournament`), as its
-   * answers were asked, so Analyze asks them so too. */
-  setup?: Pick<SpotSetup, "sizes" | "rake" | "rakeCap"> & { pfSizes?: true; pfOptions?: true; tournament?: TournamentSetup };
+   * answers were asked, so Analyze asks them so too; `chipEv`, a tournament played in chip EV (W18), whose preflop
+   * Analyze grades as Practice does (grading.ts `chipTreeOf`). */
+  setup?: Pick<SpotSetup, "sizes" | "rake" | "rakeCap"> & { pfSizes?: true; pfOptions?: true; tournament?: TournamentSetup; chipEv?: true };
   tournament?: string;
   text: string;
   /** your tags and note on the hand, and when you last changed them (none until you do) */
@@ -208,6 +210,11 @@ export interface HandRecord {
   importName: string;
   importedAt: number;
 }
+
+/** Why a Practice decision isn't graded, other than Reveal: drawn from the frequencies you gave for it ("mix"), or made
+ * for you as your time ran out ("time") or it wasn't a close decision ("auto"). The last two were never your moves, so
+ * your stats leave them out too. */
+export type SetAside = "mix" | "time" | "auto";
 
 /** One of your graded decisions in an imported hand. */
 export interface DecisionRecord {
@@ -269,8 +276,10 @@ export interface DecisionRecord {
   /** ...in a game no stored solve answers, where the run's solve on demand (grading/pfDemand.ts) was had: "later", its
    * time budget ran out or was off, so a run that solves asks it again; "tried", the solve couldn't grade it for another
    * reason (too big, the worker refused, a line off its tree), so it isn't asked again. None on a grade from before
-   * 2026-12-14, which a run that solves asks again too (features/analyze/grading.ts answeredIds) */
-  pfSolve?: "later" | "tried";
+   * 2026-12-14, which a run that solves asks again too (features/analyze/grading.ts answeredIds). "sized" (since
+   * 2026-12-15, a site's hand): nor at the hand's own raise sizes (grading/pfLineSizes.ts), so a size refusal without it
+   * is asked again once */
+  pfSolve?: "later" | "tried" | "sized";
   /** a site's preflop decision the preflop solve graded at other stacks than the table's: the stored game's depth it was read
    * against, in bb (features/analyze/grading.ts pfDepthAt; `note` says so in words) */
   pfDepth?: number;
