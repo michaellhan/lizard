@@ -100,7 +100,8 @@ export const levelWords = (t: RealTable): string =>
 export function realTableDiffers(t: RealTable): string | null {
   const [sb, bb] = t.blinds;
   const out: string[] = [];
-  if (sb * 2 !== bb) out.push(`The small blind was ${chipWords(sb)}, ${cent(sb / bb)}bb; Lizard's solver always posts 0.5bb`);
+  // (which way, for all four: ACCURACY 48.3. The other seats move by half a point of hands on average)
+  if (sb * 2 !== bb) out.push(`The small blind was ${chipWords(sb)}, ${cent(sb / bb)}bb; Lizard's solver always posts 0.5bb, so the small blind plays ${sb * 2 > bb ? "fewer" : "more"} hands here than it should`);
   const a = t.ante.chips / bb;
   if (t.ante.kind === "each" && cent(a) !== a) out.push(`The ante was ${a}bb a seat, played as ${presetAnte(realTableSpot(t))}bb`);
   return out.length ? `${out.join(". ")}.` : null;

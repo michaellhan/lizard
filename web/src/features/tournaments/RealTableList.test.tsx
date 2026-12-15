@@ -42,7 +42,7 @@ describe("the real final tables' list", () => {
     show();
     const r = row("WSOP Main Event 2026, 9 left");
     expect(r).toHaveTextContent("9 left, 41bb average (15 to 129bb), at 1M/1.5M, 1.5M big-blind ante.");
-    expect(r).toHaveTextContent("The small blind was 1M, 0.67bb; Lizard's solver always posts 0.5bb.");
+    expect(r).toHaveTextContent("The small blind was 1M, 0.67bb; Lizard's solver always posts 0.5bb, so the small blind plays fewer hands here than it should.");
     expect(r).toHaveTextContent("The button was seat 6 in the first hand, from the positions the report gives in hands 2, 3 and 5.");
     expect(within(r).getByRole("table", { name: /^Stacks/, hidden: true })).toHaveTextContent("UTG129.33194,000,000");
     expect(within(r).getByRole("table", { name: /^Prizes/, hidden: true })).toHaveTextContent("1st$10,000,0002nd$6,000,0003rd$3,750,0004th$2,750,000");
