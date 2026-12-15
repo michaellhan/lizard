@@ -1,4 +1,4 @@
-"""Heads-up preflop on solved flop values at its own ranges (scripts/pf/hu_game.py, hu_fixed_point.py, flop_sample.py;
+"""Heads-up preflop on solved flop values at its own ranges (scripts/pf/hu_game.py, hu_fixed_point.py, hu_other.py, flop_sample.py;
 W20, docs/ACCURACY.md section 47).
 
 - The independent preflop game: class sums equal combo sums (card removal, folds, equities); the engine's heads-up game
@@ -10,6 +10,7 @@ W20, docs/ACCURACY.md section 47).
   same numbers.
 - The flop estimator: exact when every flop is sampled, unbiased with an honest error on a subset, far less noisy than
   the plain mean.
+- The reader of the preflop project's heads-up solve, on files in its format.
 - One real flop solve: the shares add up to the pot over the two ranges, and a class's share doesn't depend on its own
   weight.
 
@@ -30,6 +31,7 @@ import gto.native  # noqa: E402,F401
 import flop_sample as FS  # noqa: E402
 import hu_fixed_point as F  # noqa: E402
 import hu_game as H  # noqa: E402
+import hu_other as O  # noqa: E402
 from gto import flop_library as fl  # noqa: E402
 from gto.pf_classes import CLASS_INDEX, CLASS_OF, COMPAT, push_fold  # noqa: E402
 
@@ -70,6 +72,13 @@ class PreflopGame(unittest.TestCase):
         # pf_game counts hand pairs that share a card as dealt and worth nothing: its values are 1225/1326 of a hand's
         self.assertAlmostEqual(e.values()[0] * 1326 / 1225, g.value(prof, 0, pairs=pairs), delta=0.0005)
         self.assertLess(H.distance(g, mine, prof)["r3"], 4.0)
+        raked = H.SPECS["preflop"]                                        # with rake, and a limped pot's fourth raise all-in
+        prof, e = F.lz4_profile(raked, 800)
+        g = H.Game(raked)
+        pairs = F.lz4_pairs(g, e)
+        self.assertLess(sum(g.gains(prof, pairs=pairs)), 0.004)
+        for p in (0, 1):
+            self.assertAlmostEqual(e.values()[p] * 1326 / 1225, g.value(prof, p, pairs=pairs), delta=0.0005)
 
     def test_jam_or_fold(self):
         spec = H.Spec("jam", open=(10.0,), limp=None, stack=10.0)
@@ -305,6 +314,54 @@ class FlopSample(unittest.TestCase):
         z = err / np.maximum(e["se"][0], 1e-9)
         self.assertLess(np.sqrt(np.mean(z ** 2)), 1.8)                    # (the stated error is about the real one)
         self.assertLess(abs(np.mean(err)), 0.02)
+
+
+class OtherSolve(unittest.TestCase):
+    """The reader of the preflop project's solve (hu_other.py), on files made here in its format."""
+
+    def test_round_trip(self):
+        g = H.Game(H.SPECS["preflop"])
+        rng = np.random.default_rng(7)
+        prof = {n.key: rng.uniform(0.05, 1, (len(n.names), K)) for n in g.decs}
+        prof = {k: x / x.sum(0) for k, x in prof.items()}
+        word = {"call": {"sb_open": "limp", "bb_vs_limp": "check"}}
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "s.txt")
+            with open(p, "w") as f:
+                for node, key in O.NODES.items():
+                    n = g.nodes[key]
+                    for a, act in enumerate(n.names):
+                        for c, x in zip(H.CLASSES, prof[key][a]):
+                            f.write(f"{node} {word.get(act, {}).get(node, act)} {c} {x:.9f}\n")
+            back = O.strategy(p, g)
+            for k in prof:
+                np.testing.assert_allclose(back[k], prof[k], atol=1e-7)
+            m, v = rng.uniform(1, 2, (2, K)), rng.normal(0, 3, (2, K))
+            rows = [x[O.ORDER] for q in (0, 1) for x in (m[q], m[q] * v[q])]
+            p = os.path.join(d, "f.txt")
+            with open(p, "w") as f:
+                f.write("0.45 12.5\n" + " ".join(f"{x:.12e}" for r in rows for x in r) + "\n")
+            m2, v2, e = O.read_flop(p)
+            np.testing.assert_allclose(m2, m)
+            np.testing.assert_allclose(v2, v, atol=1e-9)
+            self.assertEqual(e, 0.45)
+        self.assertEqual(sorted(O.ORDER), list(range(K)))
+
+    def test_flops(self):
+        a, b = O.flops_of(0), O.flops_of(12)
+        every = set(map(tuple, fl.all_flops()))
+        self.assertEqual((len(a), len(b)), (50, 50))
+        self.assertTrue(set(a) | set(b) <= every)
+        self.assertNotEqual(a, b)
+
+    def test_loses_is_the_gain_of_the_best_reply(self):
+        g = H.Game(H.SPECS["lizard"])
+        lz, e = F.lz4_profile(g.spec, 300)
+        pairs, reach = F.lz4_pairs(g, e), g.reaches(lz)
+        avg = {k: np.stack([H.at_ranges(pairs[k][p], reach[k][1 - p]) for p in (0, 1)]) for k in pairs}
+        np.testing.assert_allclose(O.loses(g, lz, lz, avg), [1000 * x for x in g.gains(lz, avg)], atol=1e-9)
+        reply = g.best_reply(lz, 0, avg)
+        self.assertAlmostEqual(O.loses(g, reply, lz, avg)[0], 0.0, places=6)
 
 
 class RealFlop(unittest.TestCase):

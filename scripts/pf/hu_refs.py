@@ -31,9 +31,9 @@ REFS = {
     # RangeConverter (rangeconverter.com/articles/poker-charts-heads-up-100bb-500z-no-limit-texas-holdem, updated
     # November 2026): 5% rake capped at 0.3bb, solver not named, hands rounded to 50%, no limp shown. Close to no rake, so
     # it stands beside "pio25" at a slightly smaller 3bet (10bb) and 4bet (23bb): how far two published solves of nearly
-    # the same game are apart.
+    # the same game are apart. The small blind's lines are on the page; the big blind's is in its PDF only.
     "rangeconverter": {
-        "spec": None, "rake": (0.05, 0.3), "date": "2023-07-17, updated 2026-11",
+        "spec": None, "rake": (0.05, 0.3), "date": "updated 2026-11",
         "": (20.4, 79.6), "r": (26.3, 50.0, 23.7), "r-r": (54.8, 35.9, 9.3),
     },
 }

@@ -269,6 +269,8 @@ def lz4_game(spec: H.Spec, iters: int = 1500):
     o, l = spec.open, spec.limp or (3.5, 10.5)
     sizes = (("sb_open", o[0]), ("bvb_3bet", o[1] / o[0]), ("four_x", o[2] / o[1]), ("iso", l[0]),
              ("limp_3bet", l[1] / l[0]))
+    if len(l) == 3:                                                        # (over a limp and a raise: all-in next)
+        sizes += (("jam_frac", l[1] * o[2] / o[1] / spec.stack - 0.01),)
     ps = P.Spec(2, (spec.stack + spec.ante,), ante=spec.ante, rake=spec.rake, sizes=sizes)
     root, pos = ps.build()
     if not spec.limp:
@@ -296,7 +298,8 @@ def lz4_profile(spec: H.Spec, iters: int = 1500):
 
 
 def lz4_pairs(game: H.Game, e) -> dict:
-    """lz4's flop shares by class pair, {flop key: (S0, S1)}, read off the engine's game `e` (lz4_profile's)."""
+    """lz4's flop shares by class pair, {flop key: (S0, S1)}, read off the engine's game `e` (lz4_profile's): of the whole
+    pot, so after the rake the engine takes off it."""
     by_inv = {tuple(np.round(n.inv, 6)): n.key for n in game.flops}
     m, out = e._model(round(game.spec.stack + game.spec.ante, 1)), {}
     for nd in e.nodes_all:
@@ -304,7 +307,9 @@ def lz4_pairs(game: H.Game, e) -> dict:
             a = 0 if nd.n_raises == 0 else nd.aggressor
             key = getattr(m, "limp_key", (1, True)) if nd.n_raises == 0 else (min(nd.n_raises, 3), a == 0)
             S = m.share(tuple(key) + (e.positions[a], e.positions[1 - a]))
-            out[by_inv[tuple(np.round(nd.inv, 6))]] = (S, 1 - S.T) if a == 0 else (1 - S.T, S)
+            pot = float(sum(nd.inv))
+            left = e._pe(pot, game.spec.stack + game.spec.ante - float(max(nd.inv))) / pot
+            out[by_inv[tuple(np.round(nd.inv, 6))]] = tuple(left * x for x in ((S, 1 - S.T) if a == 0 else (1 - S.T, S)))
     return out
 
 
