@@ -118,24 +118,26 @@ export function RealTableList({ onSetUp }: { onSetUp: (st: StagePreset) => void 
   const built = REAL_TABLE_SET.filter((st) => STORED.has(st)).length;
   const years = REAL_TABLES.map((t) => t.year);
   return (
-    <details className="min-w-0 space-y-2 panel px-4 py-3">
+    <details className="min-w-0 panel px-4 py-3">
       <summary className="cursor-pointer font-medium">
         Real final tables
         <span className="text-sm font-normal text-muted">
           : {REAL_TABLES.length} from {Math.min(...years)} to {Math.max(...years)}, {built === REAL_TABLES.length ? "each" : built} with its preflop stored
         </span>
       </summary>
-      <p className="text-xs text-muted">
-        Each event&rsquo;s last table as PokerNews&rsquo;s live report published it (read {READ.join(", ")}): every seat&rsquo;s chips, the blinds and ante, and the posted prizes, whatever a deal paid later. Stacks are in big blinds at that blind level. Seats are positions; the source says who sat where.
-      </p>
-      <p className="text-xs text-muted">
-        Preflop is solved in prize equity on the calibrated class-level model (approximate), a big-blind ante taken as each seat&rsquo;s share of 1bb. Flops are solved live.
-      </p>
-      <ul aria-label="Real final tables" className="divide-y divide-border text-sm">
-        {REAL_TABLES.map((t, i) => (
-          <Row key={t.id} t={t} st={REAL_TABLE_SET[i]!} onSetUp={onSetUp} />
-        ))}
-      </ul>
+      <div className="mt-2 space-y-2">
+        <p className="text-xs text-muted">
+          Each event&rsquo;s last table as PokerNews&rsquo;s live report published it (read {READ.join(", ")}): every seat&rsquo;s chips, the blinds and ante, and the posted prizes, whatever a deal paid later. Stacks are in big blinds at that blind level. Seats are positions; the source says who sat where.
+        </p>
+        <p className="text-xs text-muted">
+          Preflop is solved in prize equity on the calibrated class-level model (approximate), a big-blind ante taken as each seat&rsquo;s share of 1bb. Flops are solved live.
+        </p>
+        <ul aria-label="Real final tables" className="divide-y divide-border text-sm">
+          {REAL_TABLES.map((t, i) => (
+            <Row key={t.id} t={t} st={REAL_TABLE_SET[i]!} onSetUp={onSetUp} />
+          ))}
+        </ul>
+      </div>
     </details>
   );
 }

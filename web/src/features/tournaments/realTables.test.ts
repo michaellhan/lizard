@@ -103,7 +103,7 @@ describe("the real final tables", () => {
     const said = REAL_TABLES.filter((t) => /small blind/.test(realTableDiffers(t) ?? "")).map((t) => t.id);
     expect(said).toEqual(["wsop-main-2026", "ept-paris-2026", "ept-monte-carlo-2026", "ept-monte-carlo-2024"]);
     expect(realTableDiffers(realTableById("wsop-main-2026")!.table)).toBe("The small blind was 1M, 0.67bb; Lizard's solver always posts 0.5bb.");
-    expect(realTableDiffers(realTableById("ept-monte-carlo-2026")!.table)).toContain("50,000, 0.4bb");
+    expect(realTableDiffers(realTableById("ept-monte-carlo-2026")!.table)).toContain("50k, 0.4bb");
     expect(realTableDiffers(realTableById("scoop-main-2020")!.table)).toBe("The ante was 0.125bb a seat, played as 0.13bb.");
     expect(realTableDiffers(realTableById("wsop-main-2025")!.table)).toBeNull();
   });

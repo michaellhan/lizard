@@ -81,10 +81,10 @@ const BY_ID = new Map(REAL_TABLES.map((t, i) => [t.id, { table: t, spot: REAL_TA
 /** A real table by its id (a link's), or undefined. */
 export const realTableById = (id: string | null | undefined) => (id ? BY_ID.get(id) : undefined);
 
-/** Chips in short ("1.6M", "125k", "37,500"). */
+/** Chips in short ("1.6M", "125k", "50k", "37,500"). */
 export function chipWords(x: number): string {
   if (x >= 1e6 && x % 1e4 === 0) return `${x / 1e6}M`;
-  return x >= 1e5 && x % 1e3 === 0 ? `${x / 1e3}k` : x.toLocaleString("en-US");
+  return x >= 1e4 && x % 1e3 === 0 ? `${x / 1e3}k` : x.toLocaleString("en-US");
 }
 
 /** Money as the pages write it, whole where it is. */
