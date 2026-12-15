@@ -41,6 +41,7 @@ import { assumedWords, bestResponse, type Exploit, type ReadTally } from "./expl
 import { drawFit, HAND_DRAWS, handLabel, isHandKey } from "./handFilter";
 import { worthPlaying } from "./live";
 import { flopsLike, type TextureFilter } from "./texture";
+import type { PlayWays, Roll } from "./ways";
 import { depthsWords, nearestDepth, nearestOf, PF_DEPTHS, PF_DEPTHS_WORDS, PF_PLAYERS, PF_STORED_RAKE, PF_STRADDLE_PLAYERS, pfForcedOf, pfGradeDepths, pfGradeSizes, pfStoredAnte } from "@/solver/pfStored";
 import { PF_ICM_PRESETS, pfIcmStage, PF_ICM_WORDS } from "./pfIcmStored";
 import { icmDemandRefusal } from "@/features/tournaments/pfIcmOnDemand";
@@ -71,6 +72,8 @@ export interface Decision {
   quick?: QuickRead;
   /** the re-check at Fast couldn't grade your move (why, in words): the grade above is still Quick's, and it isn't asked again */
   recheckFailed?: string;
+  /** the random number you had for it, in a session with one (ways.ts). The grade never reads it */
+  roll?: Roll;
 }
 
 /** What Quick said of a decision that was then re-checked at Fast (recheck.ts): its verdict, the action it named best, the
@@ -295,8 +298,8 @@ export interface HandOptions {
   rakeCap?: number;
 }
 
-/** A session's kind of game, which most sessions don't set. */
-export interface GameOptions {
+/** A session's kind of game, which most sessions don't set, and how its decisions are put to you (ways.ts). */
+export interface GameOptions extends PlayWays {
   /** the push/fold mode: the setup's stack is PUSH_FOLD_MAX or less */
   pushFold?: boolean;
   /** a tournament: each seat's chips and what the answers are in */
@@ -941,6 +944,12 @@ export function decide(
     ...(pfWhy ? { pfWhy } : {}),
   };
   return { hand: withDecision(h, sim, m, decision), decision };
+}
+
+/** A decision just taken (`decide`) with more kept of it, the same in the hand's own list. */
+export function noted(r: { hand: PracticeHand; decision: Decision }, more: Partial<Decision>): { hand: PracticeHand; decision: Decision } {
+  const decision = { ...r.decision, ...more };
+  return { hand: { ...r.hand, decisions: [...r.hand.decisions.slice(0, -1), decision] }, decision };
 }
 
 /** A move with no answer to grade against (the solve failed): recorded, not graded. */

@@ -10,6 +10,7 @@ import { PRIZE_UNIT } from "@/solver/provenance";
 import { playedByRead } from "./exploit";
 import { carries, othersPlay, playsOn, simOf, type Decision, type GameOptions, type HandOptions, type HandResult, type PracticeHand, type SessionOptions } from "./practice";
 import { reviewed, withReviewed, type Reviewed } from "./review";
+import { rollTally, waysOf, type RollTally } from "./ways";
 
 export interface PracticeSession {
   id: string;
@@ -42,6 +43,8 @@ export interface PracticeSession {
    * many Fast couldn't grade. Kept with the session, so a reload doesn't count only what's still in Review (none: nothing
    * re-checked yet) */
   rechecked?: Rechecked;
+  /** with a random number (ways.ts): the decisions that had one, and how many went the way it pointed. No grade is in it */
+  rolls?: RollTally;
 }
 
 export interface Rechecked {
@@ -91,8 +94,10 @@ export const atTables = (s: PracticeSession, n: number): PracticeSession => (n >
  * One not graded isn't counted, and one made after Reveal is only noted as that. */
 export function afterDecision(s: PracticeSession, h: PracticeHand, d: Decision, table?: number): PracticeSession {
   if (!d.grade) return d.revealed ? { ...s, revealed: (s.revealed ?? 0) + 1 } : s;
+  const rolls = rollTally(s.rolls, d);
   return {
     ...s,
+    ...(rolls ? { rolls } : {}),
     score: addScore(s.score, d.grade),
     sources: addSource(s.sources, d.provenance?.source),
     cells: addCell(s.cells, d.street, d.provenance?.source, d.grade, versionOf(d.provenance), { seat: h.hero, pot: handPot(h.lines.preflop, simOf(h)) }),
@@ -116,8 +121,11 @@ export function afterRecheck(s: PracticeSession, h: PracticeHand, was: Decision,
   const cells = dropCell(s.cells, was.street, was.provenance?.source, was.grade, versionOf(was.provenance), at);
   const tally = s.byPot[at.pot];
   const r = s.rechecked ?? NONE_RECHECKED;
+  // (Fast's mix lays the numbers out again, so the same number can point elsewhere)
+  const [hit, hits] = [rollTally(undefined, was)?.hit ?? 0, rollTally(undefined, now)?.hit ?? 0];
   return {
     ...s,
+    ...(s.rolls && hit !== hits ? { rolls: { ...s.rolls, hit: s.rolls.hit + hits - hit } } : {}),
     rechecked: { ...r, done: r.done + 1, changed: r.changed + (was.grade.verdict !== now.grade.verdict ? 1 : 0) },
     score: regradeScore(s.score, was.grade, now.grade, o.place),
     sources: less ? addSource(less, now.provenance?.source) : s.sources,
@@ -193,6 +201,8 @@ export const toRecord = (s: PracticeSession, tables = 1): SessionRecord => ({
     ...(s.opts.sizes ? { sizes: s.opts.sizes } : {}),
     ...(s.opts.rake ? { rake: s.opts.rake, ...(s.opts.rakeCap ? { rakeCap: s.opts.rakeCap } : {}) } : {}),
     ...(s.revealed ? { revealed: s.revealed } : {}),
+    ...waysOf(s.opts),
+    ...(s.rolls ? { rolls: s.rolls } : {}),
     byPot: s.byPot,
     sources: s.sources,
     cells: s.cells ?? {},

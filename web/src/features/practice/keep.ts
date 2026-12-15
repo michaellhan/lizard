@@ -18,6 +18,7 @@ import type { PracticeSession } from "./session";
 import { isExploit } from "./exploit";
 import { isHandKey } from "./handFilter";
 import { isTextureFilter } from "./texture";
+import { readWays } from "./ways";
 
 export const KEPT_KEY = "practice.tables.v1";
 export const MAX_TABLES = 4;
@@ -107,6 +108,9 @@ const isGame = (x: unknown): x is HandTournament =>
 const isQuickRead = (x: unknown) =>
   isObj(x) && GRADE_RULES.some((r) => r.verdict === x.verdict) && isBool(x.ok) && isStr(x.best) && isBool(x.byEv) && isNum(x.loss) && isNum(x.lossPct) && isSource(x.source) && opt(x.capped, (c) => c === true);
 
+/** A decision's random number (ways.ts). */
+const isRoll = (x: unknown) => isObj(x) && isCount(x.n) && x.n >= 1 && x.n <= 100 && (x.to === "high" || x.to === "low");
+
 /** A decision as it was taken. A graded one must say what graded it: no number is shown without its source. One made
  * after Reveal has no grade, and keeps the answer that was seen with that answer's source. */
 const isDecision = (x: unknown): x is Decision =>
@@ -123,6 +127,7 @@ const isDecision = (x: unknown): x is Decision =>
   // (a re-check's: Quick's read beside a grade that's Fast's, so only on a graded one; or why Fast couldn't grade it)
   opt(x.quick, (q) => x.grade !== null && isQuickRead(q)) &&
   opt(x.recheckFailed, isStr) &&
+  opt(x.roll, isRoll) &&
   (x.grade === null ? x.provenance === null || ((x.revealed === true || x.offProfile === true) && isProvenance(x.provenance)) : x.revealed === undefined && isGrade(x.grade) && isProvenance(x.provenance));
 
 const isHand = (x: unknown): x is PracticeHand =>
@@ -217,7 +222,8 @@ const isOpts = (x: unknown) =>
   opt(x.exploit, isExploit) &&
   opt(x.pfSolve, isBool) &&
   opt(x.pfSizes, isBool) &&
-  opt(x.opponents, (o) => o === "gto" || o === "live" || o === "loose");
+  opt(x.opponents, (o) => o === "gto" || o === "live" || o === "loose") &&
+  readWays(x) !== null;
 /** Your spot and its cards, and a decision that was graded: the list draws every entry's grade, and one not graded never goes in. */
 const isReviewed = (x: unknown) =>
   isObj(x) && isCount(x.n) && opt(x.table, isCount) && isStr(x.seat) && isCount(x.players) && isCards(x.hole) && x.hole.length === 2 && isCards(x.board) && isStr(x.line) && isDecision(x.d) && x.d.grade !== null && opt(x.state, isObj) && opt(x.dealtTo, isHandKey);
@@ -242,6 +248,7 @@ const isSession = (x: unknown): x is PracticeSession =>
   opt(x.cells, isCells) &&
   isList(x.review, isReviewed) &&
   opt(x.revealed, isCount) &&
+  opt(x.rolls, (r) => isObj(r) && isCount(r.n) && isCount(r.hit) && r.hit <= r.n) &&
   opt(x.rechecked, (r) => isObj(r) && [r.done, r.changed, r.failed].every(isCount) && (r.changed as number) <= (r.done as number));
 
 /** A place in the doc: a hand of another game is as lost as one that won't replay, since the table deals on from it. */

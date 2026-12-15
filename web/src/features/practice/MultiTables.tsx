@@ -13,7 +13,7 @@ import { GRADE_WAYS, sourcesText, WAY_WORDS, wayFigures } from "@/features/histo
 import { seatLabel, seatsOf } from "@/poker/seats";
 import { useSettings } from "@/state/settings";
 import { MAX_TABLES } from "./keep";
-import { DecisionView, FallbackMoves, fmt, KeepHand, optionLabel, RangeView, ReviewMistakes, signed, useHandKeys } from "./PracticeParts";
+import { DecisionView, FallbackMoves, fmt, KeepHand, optionLabel, RangeView, ReviewMistakes, signed, useHandKeys, YourNumber } from "./PracticeParts";
 import { PlayingCard } from "@/components/PlayingCard";
 import { KeyCap } from "./HintReveal";
 import { isNextKey, keyHints, optionFromKey, shownOrder } from "./keys";
@@ -23,6 +23,7 @@ import { optionsAt } from "./pfGrade";
 import { flopsNote, seatOf, seatsFor, spotOf, type Room, type RoomSnapshot, type RoomTable, type Spot } from "./room";
 import { keyOf, type PracticeSession } from "./session";
 import { resultLine, Spinner, stateOf, TableTile, verdictLine, type TableState } from "./TableTile";
+import { rollAt } from "./ways";
 
 const CONTROL = "rounded border border-border bg-surface-2 px-1.5 py-1";
 
@@ -205,6 +206,7 @@ function Dock({ room, snap, state, head }: { room: Room; snap: RoomSnapshot; sta
   const seat = seatLabel(h.hero, h.players);
   const moving = ph.kind === "villain" || ph.kind === "auto" ? ph : null;
   const ready = t.answer;
+  const { rng } = snap.session.opts;
   const key = t.turnKey ?? "";
   const options = optionsAt(h, ready, sim);
   const order = shownOrder(options);
@@ -215,7 +217,7 @@ function Dock({ room, snap, state, head }: { room: Room; snap: RoomSnapshot; sta
   // (where the spot is, as a next one at the same table can be ready at once, and a line that hasn't changed isn't read out;
   // and a table behind yours, as one you've picked stays in front while it thinks)
   const said = ready
-    ? `Table ${focus + 1}: your turn, ${sim.current}, pot ${fmt(sim.pot)}bb`
+    ? `Table ${focus + 1}: your turn, ${sim.current}, pot ${fmt(sim.pot)}bb${rng ? `, your number ${rollAt(h)}` : ""}`
     : [state.tone === "fail" ? `Table ${focus + 1}: ${state.text.replace(/\.$/, "")}` : "", next === undefined ? "" : `Table ${next + 1}: your turn`].filter(Boolean).join(". ");
   return (
     <>
@@ -241,6 +243,7 @@ function Dock({ room, snap, state, head }: { room: Room; snap: RoomSnapshot; sta
         </div>
         {ready && (
           <>
+            {rng && <YourNumber n={rollAt(h)} to={rng} />}
             {/* (the guard shows on nothing: it's over before you'd read it, and dimming each new spot read as a fault) */}
             <div role="group" aria-label="Your options" aria-disabled={guarded || undefined} className="flex flex-wrap gap-2">
               {order.map((k, i) => [options[k]!, k, i] as const).map(([a, k, i]) => (

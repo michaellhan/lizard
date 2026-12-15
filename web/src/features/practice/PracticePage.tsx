@@ -28,7 +28,7 @@ import { DrillsPanel } from "./DrillsPanel";
 import { MultiTables, TablesBar } from "./MultiTables";
 import { handHint, HINT_SOURCE } from "./hint";
 import { HintReveal, Kbd, KeyCap, REVEAL_NOTE, RevealedMix } from "./HintReveal";
-import { AheadLine, AskAhead, Carried, DecisionView, FallbackMoves, fmt, HandLine, KeepHand, optionLabel, PlayedOut, ReviewMistakes, RunText, ScoreStrip, SeatView, SpotRange, useHandKeys, type RangeLook } from "./PracticeParts";
+import { AheadLine, AskAhead, Carried, DecisionView, FallbackMoves, fmt, HandLine, KeepHand, optionLabel, PlayedOut, ReviewMistakes, RunText, ScoreStrip, SeatView, SpotRange, useHandKeys, YourNumber, type RangeLook } from "./PracticeParts";
 import { gradedOn, optionsAt } from "./pfGrade";
 import { aheadOption, isNextKey, keyHints, optionFromKey, shownOrder } from "./keys";
 import { KeysHelp } from "./KeysHelp";
@@ -41,6 +41,7 @@ import { SetupForm } from "./SetupForm";
 import { assumedWords, readWords } from "./exploit";
 import { answering } from "./TableTile";
 import { useHandSounds } from "./sounds";
+import { rollAt, waysWords } from "./ways";
 
 export { optionLabel };
 
@@ -386,6 +387,7 @@ function FullHands({ pace, pause, guard, active }: { pace: number; pause?: numbe
             {session.opts.exploit ? ` · exploiting ${assumedWords(session.opts.exploit)}` : ""}
             {session.opts.pfSolve ? ` · preflop graded by the preflop solve${session.opts.pfSizes ? ", at its raise sizes" : ""}` : ""}
             {othersPlay(session.opts) === "live" ? " · live opponents (assumed)" : othersPlay(session.opts) === "loose" ? " · more action (assumed)" : ""}
+            {waysWords(session.opts).map((w) => ` · ${w}`).join("")}
           </summary>
           <div ref={place} className="mt-2 flex flex-wrap items-center gap-2" />
           <p className="mt-2 text-xs text-muted">{opponentsNote(session.opts)}</p>
@@ -609,6 +611,7 @@ function OneTable({ room, snap, active, side }: { room: Room; snap: RoomSnapshot
               {answering(sim, hand)}…
             </p>
           )}
+          {phase.kind === "hero" && answer && session.opts.rng && <YourNumber n={rollAt(hand)} to={session.opts.rng} />}
           {phase.kind === "hero" && answer && (
             <div role="group" aria-label="Your options" className="flex flex-wrap gap-2">
               {keyed(optionsAt(hand, answer, sim)).map(([a, k, hint]) => (

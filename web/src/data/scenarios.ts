@@ -9,6 +9,7 @@ import { handFits, handLabel } from "@/features/practice/handFilter";
 import { carries, gameLabel, handWorks, isPotDrill, MAX_STACK, MIN_STACK, pfBlocked, pfSolvable, POT_DRILLS, PUSH_FOLD_MAX, type SessionOptions, type Sizes, type TournamentOptions } from "@/features/practice/practice";
 import { flopsLike, isTextureFilter, TEXTURE_GROUPS, type TextureFilter } from "@/features/practice/texture";
 import { draftOf, readDraft } from "@/features/practice/TournamentFields";
+import { readWays, waysWords } from "@/features/practice/ways";
 import { MAX_PLAYERS, MIN_PLAYERS, seatLabel, seatsOf } from "@/poker/seats";
 import { noteSaved } from "./backupNudge";
 import { db, deleteRecord, type SavedScenario } from "./db";
@@ -84,6 +85,8 @@ function readOpts(o: unknown, players: number, stack: number): SessionOptions | 
   if (read === false || (read && !pot)) return null;
   const opponents = o.opponents ?? "gto";
   if (opponents !== "gto" && opponents !== "live" && opponents !== "loose") return null;
+  const ways = readWays(o);
+  if (!ways) return null;
   const game = { pushFold, tournament: tournament ?? undefined, preflopOnly: preflop, pot, seat };
   const setup: SessionOptions = {
     seat,
@@ -102,6 +105,7 @@ function readOpts(o: unknown, players: number, stack: number): SessionOptions | 
     ...(read ? { exploit: read } : {}),
     // (the form offers live opponents and More action outside a kind of pot only)
     ...((opponents === "live" || opponents === "loose") && !pot ? { opponents } : {}),
+    ...ways,
   };
   // (the option exists only where a stored solve does, or one can be run in this browser: one set anywhere else was never
   // the form's)
@@ -179,6 +183,7 @@ export function scenarioWords({ players, stack, opts: o }: ScenarioSetup): strin
     o.rake ? `rake ${o.rake}%${o.rakeCap ? ` (cap ${o.rakeCap}bb)` : ""}` : "",
     o.carry ? "chips carried" : "",
     ...describeSetup(o.sizes ? { sizes: o.sizes } : undefined),
+    ...waysWords(o),
   ]
     .filter(Boolean)
     .join(" · ");

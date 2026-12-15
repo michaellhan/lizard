@@ -92,6 +92,7 @@ import {
   isPotDrill,
   needsIndex,
   newHand,
+  noted,
   offDrill,
   pfByDefault,
   phaseOf,
@@ -111,6 +112,7 @@ import {
 } from "./practice";
 import { activeAt, bounded, flagged, handAt, RECHECK_IDLE, recheckable, recheckAsk, recheckQueue, regraded, type RecheckStatus, type Waiting as RecheckWaiting } from "./recheck";
 import { estimate, plan, queue, refocus, SHORT, streetKey, type Asked, type Front, type Job, type Waiter } from "./scheduler";
+import { rollAt } from "./ways";
 import { afterDeal, afterDecision, afterHand, afterRecheck, afterRecheckFailed, atTables, freshSession, gradesOf, keyOf, NONE_RECHECKED, sameDecision, setupKey, toRecord, type Kept, type PracticeSession } from "./session";
 
 /** ms an opponent's move and a new card take at least at one table, so the hand can be followed. */
@@ -886,10 +888,13 @@ export class Room {
     const answer = need.kind === "you" && (key ?? need.key) === need.key ? this.adv.get(need.key) : undefined;
     if (!answer) return;
     const on = gradedOn(h, answer, sim);
-    const r = decide(h, on.data, i, on.provenance, sim, on.pfWhy);
-    if ("error" in r) {
-      t.error = r.error;
+    const taken = decide(h, on.data, i, on.provenance, sim, on.pfWhy);
+    if ("error" in taken) {
+      t.error = taken.error;
     } else {
+      // (the number you had goes with the decision, whose grade is made without it)
+      const { rng } = this.session.opts;
+      const r = rng ? noted(taken, { roll: { n: rollAt(h), to: rng } }) : taken;
       t.error = null;
       t.last = r.decision;
       t.lastRange = rangeAt(h, on.data, on.provenance, sim);

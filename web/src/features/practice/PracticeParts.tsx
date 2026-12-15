@@ -33,6 +33,7 @@ import { mistakes, recent, type Reviewed } from "./review";
 import { LEVEL_HANDS, leftOf, levelOf } from "./tournamentPlay";
 import { sessionUnit, type Kept, type PracticeSession } from "./session";
 import { retrySpot, SessionRetry } from "./SessionRetry";
+import { gradedByWords, rollHint, rollRead, type Roll } from "./ways";
 
 export const fmt = (x: number) => String(Math.round(x * 100) / 100);
 export { optionLabel };
@@ -129,6 +130,7 @@ export function ScoreStrip({ session, acc, loss, lossPct, recheck, children }: {
     session.opts.tournament && tournamentNote(session.opts.tournament),
     session.opts.exploit && exploitNote(session.opts.exploit),
     session.opts.exploit && !!session.read?.off && `${many(session.read.off, "hand")} left out of Net against the profile.`,
+    !!session.rolls && `You took the action your number pointed to at ${session.rolls.hit} of ${many(session.rolls.n, "graded decision")}. No grade goes by the number.`,
     !!session.revealed && `${session.revealed} revealed decision${session.revealed === 1 ? "" : "s"} not graded.`,
     s.ne > 0 && SCORE_LOSS_WORDS,
     !!recheck && (recheck.on || recheck.done > 0 || recheck.failed > 0) && RECHECK_WORDS,
@@ -147,6 +149,7 @@ export function ScoreStrip({ session, acc, loss, lossPct, recheck, children }: {
         </>
       )}
       {item("Streak", `${s.streak} (best ${s.best})`)}
+      {session.rolls && item("By your number", `${session.rolls.hit} of ${session.rolls.n}`)}
       {!session.opts.preflopOnly && !session.opts.tournament && !session.opts.exploit && item("Net", `${signed(session.net)}bb`)}
       {session.opts.exploit && item("Net against the profile", session.read?.hands ? `${signed(session.read.net)}bb · ${many(session.read.hands, "hand")}` : "–")}
       {/* (always there and one line high, so nothing under it moves as the first grade or look-ahead comes in) */}
@@ -508,6 +511,15 @@ export function SeatView({ hand, sim, p }: { hand: PracticeHand; sim: Sim; p: st
   );
 }
 
+/** Your random number at this decision (ways.ts), by your options, with how to read it. */
+export function YourNumber({ n, to }: Roll) {
+  return (
+    <p role="status" aria-label="Random number" className="text-xs text-muted">
+      Your number <span className="mx-0.5 rounded border border-accent px-1.5 py-0.5 font-mono text-base font-semibold text-text">{n}</span> {rollHint(to)}
+    </p>
+  );
+}
+
 /** Your moves where the spot has no answer: fold, check or call, the smallest bet or raise, all-in (not graded). */
 export function FallbackMoves({ hand, onMove }: { hand: PracticeHand; onMove: (a: { action: string; to?: number }) => void }) {
   const sim = simOf(hand);
@@ -535,6 +547,7 @@ export function FallbackMoves({ hand, onMove }: { hand: PracticeHand; onMove: (a
 export function DecisionView({ d, title = "Your last decision", spot, children }: { d: Omit<Decision, "move">; players?: number; title?: string; spot?: Reviewed; children?: ReactNode }) {
   const g = d.grade;
   // (a stored turn keeps no hand's EV, so there's no column of dashes to read as if one had been left out)
+  const rolled = rollRead(d, (a) => optionLabel(a.action, a.amount));
   const hasEv = d.provenance?.source !== "library-turn" && d.provenance?.source !== "push-fold" && d.provenance?.evIn !== "chips" && d.mix.some((a) => a.ev != null);
   return (
     <section aria-label={title === "Your last decision" ? "Last decision" : title} className="space-y-2 panel p-3 text-sm">
@@ -585,6 +598,12 @@ export function DecisionView({ d, title = "Your last decision", spot, children }
         </p>
       )}
       {g?.capped && <p className="text-muted">{g.capWhy ?? CAPPED_WORDS}</p>}
+      {rolled && (
+        <p aria-label="Your number">
+          {rolled.says}
+          {g && <span className="text-muted"> {gradedByWords(g)}</span>}
+        </p>
+      )}
       {d.mix.length > 0 && <MixTable mix={d.mix} hasEv={hasEv} labelOf={(a) => optionLabel(a.action, a.amount)} chose={d.chose} unit={evUnit(d.provenance)} />}
       {children}
       {g && spot && <CopyForAi key={`${spot.n}|${d.study}|${d.chose}`} text={() => reviewedText(spot)} />}
