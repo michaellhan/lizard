@@ -7279,8 +7279,9 @@ Workstream W11 of the second GAP_PLAN run (ACCURACY section 18.13).
 - **Memory (item 7).** `pf_icm.Prizes` prices 256 outcomes at a time (upstream's batch of 4,096 over a 12-player model
   held 1.1 GB of temporaries): the Bubble game 1.12 GB → 332 MB. `test_pf_icm_stored.py` runs its per-spot checks in
   child processes (`scripts/pf_icm/check_stored.py`): 0.67 GB at most, was 1.7 GB; a sample by default, every spot with
-  `PF_ICM_STORED_ALL=1`. `test_pf_icm_order.py` reads the files in the same child batches (1.39 GB in one process;
-  both tests together 0.72 GB). No `solver/` change (ACCURACY 44.1).
+  `PF_ICM_STORED_ALL=1`. `test_pf_icm_order.py` reads the files in the same child batches (1.39 GB in one process).
+  Over the 3,595 built spots a batch of 15 deep 6-left spots still reached 1.3 GB, so a batch also stops at 20,000
+  nodes: the order test's children peak at 0.84 GB, the two tests' runs at 0.91 GB. No `solver/` change (ACCURACY 44.1).
 - **A wider stored set (items 1, 2).** 767 → 3,595 spots (`engine/pf_icm_stored.py`; keys now in
   `engine/pf_icm_keys.py`, written by `build_stored.py index`; `pfIcmBuilt.json` as runs of indexes). Final table 3,024
   (2-9 left, 10-50bb in 7 depths, 4 payout structures, the leader or short stack in every seat, two ladders), bounty 267
@@ -7320,6 +7321,17 @@ Workstream W11 of the second GAP_PLAN run (ACCURACY section 18.13).
   2-3 minutes at 100bb (ACCURACY 44.5). Tests in `pfGrade.test.ts`, `grading.test.ts`, e2e `qa.e2e.ts` 7m (real
   worker: 3 players, 21bb, solved, graded "run in this browser", kept). Not offered: tournaments played out (every
   hand's stacks a new solve).
-- Grades: ⟦GRADES⟧
-- Gates: ⟦GATES⟧
-- CPU: ⟦CPU⟧
+- Grades: unchanged, all PARTIAL (FEATURE_MATRIX). chipEV, ICM, Satellites, KO / PKO and MTT are PARTIAL for the shared
+  reason alone, the class-level model, with only edge cases left (tournaments played out, the opt-in box, 5+ way flops
+  of chart-played hands). Mystery bounty is PARTIAL also for its bounty model's measured uncertainty, the ICM final-table
+  library also for 3,024 stored spots against GTO Wizard's 70,000+ and preflop only, and Real tournament presets and
+  import for what no room's page or file holds (most big rooms' standard tables; the players left and the other tables'
+  stacks).
+- Gates: Python `test_pf_icm`, `test_pf_icm_order` (every stored spot, first-in order held at 1 EV-backed inversion),
+  `test_pf_icm_stored` with `PF_ICM_STORED_ALL=1` (every one of the 3,595 spots: its file its game's tree, answered as
+  Practice asks) pass; full Vitest 4,364 pass, 26 skipped; typecheck and lint clean; pyodide tests 26 pass; e2e
+  `qa.e2e.ts` and `routes.e2e.ts` on desktop 68 pass (7m among them), with the solver assets rebuilt on the full set.
+  7g (preflop graded by the stored solve, History's street totals) failed once here and once on main before W18's
+  changes, then passed: flaky, not W18's.
+- CPU on the mini: 22.4 core hours (the stored build 21.6, `library-build/runs/w18-stored`; the bounty study 0.8,
+  `library-build/runs/w18-bounty`).

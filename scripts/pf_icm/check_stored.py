@@ -5,7 +5,9 @@ a node, stored and done, its notes and limits).
 
 Why children: building a game holds its prize model's tables (upstream gto/icm.py's finishing-order layers, cached for
 the process's life, a dozen sizes over the sets), so one process checking every spot grew to 1.07 GB; a child checks
-BATCH spots and exits, which frees them (0.48 GB at most for one spot, the 9-player sit & go). Two at once at most.
+a batch (batches_of: BATCH spots at most, fewer for 9-player prize models and big trees) and exits, which frees them.
+One spot alone takes up to 0.67 GB (6 left at 50bb, 8,357 nodes); reading all 3,595 spots, a child peaks at 0.84 GB, and
+the two tests (this and the order test) at 0.91 GB (2026-12-15). Two at once at most.
 
     .venv/bin/python scripts/pf_icm/check_stored.py [--all] [--jobs 2]   # a sample (or every spot); a line a problem
 
@@ -22,6 +24,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 BATCH = 15          # spots a child checks before it exits (its tables freed): 60 reached 0.96 GB, one spot 0.48 at most
 BIG_BATCH = 3
+NODES = 20_000      # and nodes: 15 of the 6-left 50bb spots (about 75,000 nodes) reached 1.3 GB, one (8,357) 0.67 GB
 
 
 def sample(manifest: list) -> list:
@@ -88,19 +91,36 @@ def check(names: list) -> dict:
     return out
 
 
+def batches_of(names: list, m: dict) -> list:
+    """names in children's batches, in order: up to BIG_BATCH of those whose prize model is 9 players or more, then up to
+    BATCH of the rest, each batch NODES nodes at most (a spot over it alone)."""
+    big = [n for n in names if m[n]["players"] >= 8 or "field" in m[n]["request"]]
+    small = [n for n in names if n not in set(big)]
+    out = []
+    for group, most in ((big, BIG_BATCH), (small, BATCH)):
+        cur, nodes = [], 0
+        for n in group:
+            if cur and (len(cur) == most or nodes + m[n]["nodes"] > NODES):
+                out.append(cur)
+                cur, nodes = [], 0
+            cur.append(n)
+            nodes += m[n]["nodes"]
+        if cur:
+            out.append(cur)
+    return out
+
+
 def in_children(script, names: list, jobs: int = 2) -> list:
     """`script --child` over names in child processes, up to `jobs` at once, each given a batch as JSON on its stdin:
-    [(batch, its stdout's JSON, or None where the child failed)]. A child takes BATCH spots, or BIG_BATCH of those whose
+    [(batch, its stdout's JSON, or None where the child failed)]. Batches by batches_of: BIG_BATCH for the spots whose
     prize model is 9 players or more (8 or 9 at the table, or other tables' stand-ins), whose finishing-order tables are
-    the big ones (the ten stage presets in one child reached 0.88 GB). Also scripts/engine/test_pf_icm_order.py's."""
+    the big ones (the ten stage presets in one child reached 0.88 GB), and NODES nodes at most, as a child's trees and
+    tables grow with the distinct games it reads. Also scripts/engine/test_pf_icm_order.py's."""
     sys.path.insert(0, str(ROOT / "solver"))
     sys.path.insert(0, str(ROOT))
     from engine import pf_icm_stored as ST
     m = {e["name"]: e for e in json.loads(Path(ST.MANIFEST).read_text())}
-    big = [n for n in names if m[n]["players"] >= 8 or "field" in m[n]["request"]]
-    small = [n for n in names if n not in set(big)]
-    batches = [big[i:i + BIG_BATCH] for i in range(0, len(big), BIG_BATCH)] + \
-        [small[i:i + BATCH] for i in range(0, len(small), BATCH)]
+    batches = batches_of(names, m)
     out, running = [], []
     while batches or running:
         while batches and len(running) < max(1, min(2, jobs)):

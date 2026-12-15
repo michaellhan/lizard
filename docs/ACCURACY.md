@@ -5186,15 +5186,19 @@ game's build went from 1.12 GB to 332 MB. No `solver/` change. **[M]**
 
 **The checks in child processes.** With that fixed, the test's per-spot checks (each file is its game's tree; each spot
 answered as Practice asks it) still grew to 1.07 GB in one process across spots. They now run in child processes
-(`scripts/pf_icm/check_stored.py`, 15 spots a child, 3 for 8- or 9-handed spots and spots with a field): 0.67 GB at most
-over the whole test (`test_pf_icm_stored.py`, was 1.7 GB). By default the test checks a sample (every stage preset,
+(`scripts/pf_icm/check_stored.py`, 15 spots a child, 3 for 8- or 9-handed spots and spots with a field, and since
+2026-12-15 20,000 nodes at most): run with the order test below, the stored test on its sample, 0.91 GB at most in any
+process (`test_pf_icm_stored.py` alone was 1.7 GB). By default the test checks a sample (every stage preset,
 every sixth spot of each set, and each set's biggest game at every table size: about 650 of 3,600), and every spot with
 `PF_ICM_STORED_ALL=1`, after a build. **[M]**
 
 **The first-in order test too.** `test_pf_icm_order.py` reads every stored spot's file. In one process, over the 767
 spots of 2026-11-22, it grew to 1.39 GB (the 6-player sit & go alone took it from 0.17 to 0.65 GB; upstream's prize
 tables, cached for the process's life, did the rest). It now reads them in child processes in the same batches
-(`check_stored.py` `in_children`): the order and stored tests together peak at 0.72 GB. **[M]**
+(`check_stored.py` `in_children`). Over the 3,595 spots built by 2026-12-15, a batch of 15 of the deepest 6-left spots
+(50bb, about 75,000 nodes) still reached 1.3 GB, as a child's memory grows with the distinct trees it reads. That's why
+a batch now also stops at 20,000 nodes (a limit of 30,000 still let one run reach 1.03 GB). Over every stored spot the
+order test's children peak at 0.84 GB, and the two tests' runs at 0.91 GB. **[M]**
 
 ### 44.2 A wider stored set, and what it costs the site
 

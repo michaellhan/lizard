@@ -11,8 +11,8 @@ this holds it there.
 
 The spots are read in child processes, a batch each (scripts/pf_icm/check_stored.py in_children): one process reading
 every spot holds each prize model's tables for its life (upstream gto/icm.py's caches), and reading the 767 spots of
-2026-11-22 grew to 1.39 GB (W18, ACCURACY 44.1). About 15 seconds for the 767 spots of 2026-11-22, a few minutes for all
-3,595 (through heavy). Run: .venv/bin/python -m unittest scripts/engine/test_pf_icm_order.py
+2026-11-22 grew to 1.39 GB (W18, ACCURACY 44.1). About 5 minutes for all 3,595 (through heavy), a child 0.84 GB at
+most. Run: .venv/bin/python -m unittest scripts/engine/test_pf_icm_order.py
 """
 import json
 import sys
