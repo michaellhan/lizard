@@ -700,7 +700,7 @@ describe("preflop by the stored solve", () => {
       expect(s.asked[0]).not.toHaveProperty("triage");
       expect(g).toMatchObject({ source: "preflop-solve", byEv: true, matched: "raise" });
       expect(g.pfWhy).toBeUndefined();
-      expect(g.pfSolve).toBeUndefined();
+      expect(g.pfSolve).toBe("solved");
       expect(g.note).toContain(pfSolvedNote(null));
       expect(g.note).toContain(PF_NO_RAKE_SOLVED);
       expect(g.label).toContain("run in this browser");
@@ -819,6 +819,16 @@ describe("preflop by the stored solve", () => {
       const ds = [chart("old", "site", before), chart("oldTried", "site", `${before} A game at this hand's own stacks and sizes can't be solved either: x.`, { pfSolve: "sized" }), chart("new", "site", now), chart("table", "practice", before)];
       for (const solving of [false, true]) expect([...answeredIds(ds, [practice, poker], solving)]).toEqual(["new", "table"]);
     });
+    it("asks again once, in a run that solves, a Mistake or worse by a game solved here before its solves tried every action", async () => {
+      const practice = { ...kept(table("BTN", OPEN), CHART_OPENED, NODES.opened, 2, BEHIND).rec, id: "practice" };
+      const poker = { ...practice, id: "site", site: "PokerStars" };
+      const g = await gradeDecision({ id: "x", site: "PokerStars" }, site(line, "BTN", short), "preflop", 3, pair(CHART_OPENED, NODES.opened).ask, 0, "library", solving(answer(RUN)).demand);
+      const old = (id: string, handId: string, o: Partial<DecisionRecord>): DecisionRecord => ({ ...g, id, handId, pfSolve: undefined, verdict: "Blunder", ...o });
+      const ds = [old("blunder", "site", {}), old("mistake", "practice", { verdict: "Mistake" }), old("fine", "site", { verdict: "Inaccuracy" }), old("since", "site", { pfSolve: "solved" }),
+        old("stored", "site", { version: "build:t+pf:lz4_6max_100bb_ch:stored" }), old("gone", "deleted", {})];
+      expect([...answeredIds(ds, [practice, poker], false)]).toEqual(ds.map((d) => d.id));
+      expect([...answeredIds(ds, [practice, poker], true)]).toEqual(["fine", "since", "stored", "gone"]);
+    });
     it("leaves the seats that folded first out of a game it solves, at 6 players or fewer, and says so", async () => {
       // (you open the button; the 30bb big blind is too short for the 100bb game)
       const folded: Move[] = [...["UTG", "HJ", "CO"].map((pos): Move => ({ pos, action: "fold" })), { pos: "BTN", action: "raise", to: 2.5 }];
@@ -831,10 +841,10 @@ describe("preflop by the stored solve", () => {
       expect(g, JSON.stringify(g)).toMatchObject({ source: "preflop-solve", byEv: true });
       expect(g.note).toContain("read at the 3-handed game left after the UTG, the HJ and the CO folded first, without the little their folds say of the cards left");
       expect(g.note).toContain(pfSolvedNote(null));
-      // (with five seats left the hand's own stacks keep all six)
+      // (one fold is enough)
       const five = solving({ unsolved: "past the budget", later: true });
       await gradeDecision({ id: "x", site: "PokerStars" }, site([...folded.slice(0, 1), { pos: "HJ", action: "raise", to: 2.5 }, { pos: "CO", action: "fold" }, { pos: "BTN", action: "raise", to: 7.5 }], "BTN", short), "preflop", 3, pair(CHART_OPENED, NODES.opened).ask, 0, "library", five.demand);
-      expect(five.asked[0]).toMatchObject({ players: 6, stacks: pfOwnStacks(short) });
+      expect(five.asked[0]).toMatchObject({ players: 5, stacks: { HJ: 100, CO: 100, BTN: 100, SB: 100, BB: 30 } });
     });
 
     describe("at the hand's own raise sizes (docs/ACCURACY.md section 46)", () => {

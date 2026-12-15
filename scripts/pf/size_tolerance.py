@@ -52,7 +52,7 @@ from engine import pf_solve as S  # noqa: E402
 RANKS = "23456789TJQKA"
 DECK = [r + s for r in RANKS for s in "shdc"]
 TOL, MIX, INACCURACY_PCT, MISTAKE_PCT = 0.011, 0.1, 2.0, 8.0     # web/src/grading/grade.ts
-UNTRAINED_SHARE, UNTRAINED_LOSS = 0.005, 0.5                   # pfGrade.ts
+UNTRAINED_SHARE, UNTRAINED_LOSS, UNTRAINED_POT = 0.005, 0.5, 0.1   # pfGrade.ts
 ORDER = ["Best", "Correct", "Inaccuracy", "Mistake", "Blunder"]
 BASE = (("blind_3bet", 4.0),)                                  # the charts' 4x from the blinds (the tree's own is 4.8x)
 MOVED = re.compile(r"raise to ([\d.]+)bb is played as the solve's size, ([\d.]+)bb")
@@ -90,7 +90,8 @@ def solve(players: int, depth: float, sizes, iters: int):
 
 
 def untrained(r) -> bool:
-    """pfGrade.ts untrainedMoves: a move the range all but never makes that even its best class loses by."""
+    """pfGrade.ts untrainedMoves: a move the range all but never makes that even its best class loses by, or short of all-in
+    wins next to nothing by where it has a better one."""
     names = r["grid"]["actions"]
     fold = names.index("fold") if "fold" in names else -1
 
@@ -107,7 +108,8 @@ def untrained(r) -> bool:
     if top is None:
         return False
     return any(a["action"] != "fold" and i < len(names) and names[i] == a["action"] and a.get("freq", 1) < UNTRAINED_SHARE
-               and rel(top, i) <= -UNTRAINED_LOSS for i, a in enumerate(r["actions"]))
+               and (rel(top, i) <= -UNTRAINED_LOSS or (a["action"] != "all-in" and rel(top, i) < UNTRAINED_POT * r["pot_bb"] and best - rel(top, i) > UNTRAINED_POT * r["pot_bb"]))
+               for i, a in enumerate(r["actions"]))
 
 
 def read(sol, line, hero, hole, kind):

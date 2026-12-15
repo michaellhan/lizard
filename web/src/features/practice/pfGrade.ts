@@ -82,14 +82,19 @@ const numbers = (x: unknown, n: number): x is number[] => Array.isArray(x) && x.
 
 /** A move the solve's range all but never makes at a node it plays (under this share of the range)... */
 export const UNTRAINED_SHARE = 0.005;
-/** ...and that even its strongest hand loses by, this many bb or more against folding, has no EV to grade by. */
+/** ...has no EV to grade by where even its strongest hand loses this many bb or more by it, against folding... */
 export const UNTRAINED_LOSS = 0.5;
+/** ...or, by a call or a raise that isn't all-in, wins less than this share of the pot, and more than this share of it less
+ * than by its best move (docs/ACCURACY.md section 51.6). */
+export const UNTRAINED_POT = 0.1;
 
 /** The moves at a node whose EVs the solve never learned, each with the strongest hand's EV of it. The stored solve keeps
  * no play after a move its range never makes (pf_study.pack: every hand the player never brings to a node folds there,
  * and the seats behind it never trained against it), so such a move's EV is of folding to whatever comes next: 3-betting
- * AA over a 40bb open read as losing the 7.5bb for AA as for 72o. A move a few hands of the range make, as AA trapping,
- * has the EVs of the hands that make it, and its strongest hand doesn't lose by it: that one stays. Nothing here depends
+ * AA over a 40bb open read as losing the 7.5bb for AA as for 72o. Where those seats did learn a little in the solve's first
+ * iterations, it needn't be a loss: a small blind that never limps, at some final tables, has AA's limp winning nothing. A
+ * move a few hands of the range make, as AA trapping, has the EVs of the hands that make it, and its strongest hand wins by
+ * it: that one stays, as does a call only AA makes near a satellite's bubble, where little can be won. Nothing here depends
  * on the move you choose: if any of the node's moves is one of these, the whole spot is the chart's. */
 export function untrainedMoves(node: AdvisorResponse): { action: string; amount_bb?: number; ev: number; top: string }[] {
   const names = node.grid?.actions ?? [];
@@ -104,8 +109,11 @@ export function untrainedMoves(node: AdvisorResponse): { action: string; amount_
   }
   if (!top) return [];
   const [cls, ev] = top;
+  const pot = typeof node.pot_bb === "number" ? node.pot_bb : 0;
+  const unlearned = (action: string, i: number) =>
+    rel(ev, i) <= -UNTRAINED_LOSS || (action !== "all-in" && rel(ev, i) < UNTRAINED_POT * pot && best - rel(ev, i) > UNTRAINED_POT * pot);
   return (node.actions ?? []).flatMap((a, i) => {
-    if (a.action === "fold" || names[i] !== a.action || typeof a.freq !== "number" || a.freq >= UNTRAINED_SHARE || rel(ev, i) > -UNTRAINED_LOSS) return [];
+    if (a.action === "fold" || names[i] !== a.action || typeof a.freq !== "number" || a.freq >= UNTRAINED_SHARE || !unlearned(a.action, i)) return [];
     return [{ action: a.action, ...(typeof a.amount_bb === "number" ? { amount_bb: a.amount_bb } : {}), ev: rel(ev, i), top: cls }];
   });
 }
@@ -115,9 +123,10 @@ function untrainedWhy(moves: ReturnType<typeof untrainedMoves>): string {
   const what = moves.map((m) => sizes([{ action: m.action, to: m.amount_bb }]));
   const list = what.length > 1 ? `${what.slice(0, -1).join(", ")} or ${what.at(-1)}` : what[0]!;
   const m = moves[0]!;
+  const gets = m.ev <= -0.05 ? `losing ${bb(-m.ev, 1)}bb` : m.ev < 0.05 ? "winning nothing" : `winning only ${bb(m.ev, 1)}bb`;
   return moves.length > 1
-    ? `The solve never plays ${list} here, so its EVs for them are untrained: it has even ${m.top} losing ${bb(-m.ev, 1)}bb by ${what[0]}.`
-    : `The solve never plays ${list} here, so its EV for it is untrained: it has even ${m.top} losing ${bb(-m.ev, 1)}bb by it.`;
+    ? `The solve never plays ${list} here, so its EVs for them are untrained: it has even ${m.top} ${gets} by ${what[0]}.`
+    : `The solve never plays ${list} here, so its EV for it is untrained: it has even ${m.top} ${gets} by it.`;
 }
 
 /** The solve's answer for this class at the node asked, or why there's none to grade by. Nothing here reads the table.

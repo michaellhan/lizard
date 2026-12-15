@@ -37,6 +37,8 @@ import numpy as np
 from gto import pf_game as G
 from gto.pf_classes import CLASSES, PAIR_COMPAT, equity_matrix
 
+from .pf_tremble import Trembling
+
 K = len(CLASSES)
 JAM_OPEN = 25.0        # an unopened pot can be jammed beside the open from this effective stack (bb) or less
 # the flop model's tag, hashed into every game's key (pf_icm_study.Spec.key), so no stored file or browser keep mixes two
@@ -289,7 +291,7 @@ class Prizes:
 
 
 # ----------------------------------------------------------------------------- the game
-class ICMGame(G.Game):
+class ICMGame(Trembling, G.Game):
     """pf_game.Game on build()'s tree with every terminal priced by `payoff` (Prizes or Chips): see the module's doc.
     Up to four actions a node (the open, the jam, a limp and a fold); otherwise Game's arrays and solve.
 

@@ -7687,3 +7687,40 @@ payouts. The Tournaments page now lists 17, each opening in Study or Practice wi
 - Cost: about 20 CPU hours of the mini (rounds 0-22 and the checks) and rounds 23-38 on Modal. No engine, stored-game,
   `web/` or `FEATURE_MATRIX.md` change.
 - **Left:** the 6-max 100bb game, if the pilot is passed; SolvePoker's game on the two-level tree.
+
+## 2026-12-15 — W25: a good 3bet isn't graded a Blunder any more
+
+- **The fault** (found in W24): some games solved at a hand's own stacks settled where one seat never 3bets, not even aces,
+  and then graded a good 3bet a Mistake or worse. Measurements in ACCURACY 51.
+- **The cause is training, not a second equilibrium.** Once a seat stops 3betting, nobody comes to the decisions behind the
+  3bet, so the answers there stay those of the first iterations, and the 3bet is priced against them. From any other start
+  it comes back, at no cost in mbb/hand. 16 of 76 fresh tables had it: 7 of 40 with short stacks, and 9 of 14 at equal stacks
+  and raise sizes of their own. (At 8 of those 9 the check for untrained moves caught it, so the grade went to the chart.)
+- **The cure** (`engine/pf_tremble.py`, games solved in the browser only, cash and tournament): every action is tried 0.1% of
+  the time throughout, and a decision the others seldom come to learns as fast as one they reach 10% of the time. `solver/`
+  is untouched and no stored game changes. A solve kept in the browser is marked as one of these and reads back the same.
+- **Result on 76 fresh tables** (483,168 decisions, before and now): false Mistakes 338 (0.075%) → 51 (0.011%), two grades or
+  more apart 0.14 → 0.03%, left to the chart 6.59 → 4.96%. None has the fault now. On the 60 tables without it the old and
+  new verdicts are two grades apart on 0.11%.
+- **Time:** fewer iterations, so less of it at 6-max (48 → 29, 96 → 77 and 208 → 134 CPU seconds by kind of table), and a
+  little more at 9-max (57 → 62). In a browser on the mini a 15-minute run solves as many games as before (38 for 37 at
+  6-max, 24 for 25 at 9-max).
+- **The check for untrained moves** (`pfGrade.ts` `untrainedMoves`) also catches a call or a raise, short of all-in, that pays
+  the strongest hand under 10% of the pot and over 10% of the pot less than its best move. For the stored games, which can't
+  be cured without solving them again: at some final tables the small blind never limps and the file has aces' limp winning
+  nothing. 289 more nodes of the cash grid (0.014% of decisions) and 6,738 of the presets (0.46%) go to the chart.
+- **Five seats left is in.** W24 left it out for this fault. On 58 fresh tables a 6-max hand where only the first seat folded
+  reads the same as its own game (63,950 decisions at tables with short stacks, 0.01% two apart), so `pfTable.ts` has no limit
+  of its own there now. The short stack facing deeper ones still misses (1.48%, 0.61% false) and stays out, as does 9-max.
+- **Old grades:** a Mistake or Blunder from a game the browser solved before this is asked again once, in a run that may solve.
+- **Found, not changed:** hands read at a stored 20, 25 or 30bb game miss 50.2's bar (1.24% two apart, 0.40% false Mistakes on
+  8,923 decisions). It's the depth being up to 15% off, not this fault: those games solved anew read the same.
+- **Grades proposed:** none changes. EV-loss scoring, Decision grading, Leak finding and Reports stay PARTIAL: the EVs are
+  still the class-level model's, and the stored games still have the fault where the check can't tell.
+- **Compute:** Modal about $7 of the $10 (runs `w25` to `w25e`). The mini: an hour of browser timing.
+- **Gates.** Full Vitest 4,705 passed, 26 skipped; typecheck, lint and `scripts/qa` typecheck clean; `test:scripts` 29 passed. The
+  engine's own suite (`scripts/engine`) 473 passed, 5 skipped, `test_pf_offpath.py` again after the last change to the check.
+  Production build, first script 351.0 of 358.4 kB. The Practice, Analyze, Study, drill and preflop e2e (headless, muted, port
+  4189; `qa`, `content`, `chains`, `checks` and `ways` by name): 25 passed on the last build. The rest of the e2e wasn't run.
+- **Left:** solve the stored games again with this solver (about $5 of Modal, files about twice the size); a rule for hands
+  under about 35bb that are read at a stored depth; 3 to 5 and 7 to 8 players, antes and straddles on their own.

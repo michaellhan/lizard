@@ -139,13 +139,12 @@ def grade(reader, line, hero, hole, kind, truth=None):
     return [T.verdict(evs, freqs, a, pot), round(loss, 3), pot, call, tos]
 
 
-def play(adv, reader, stacks, hands, policy, seed):
-    """Hands played on the truth's tree: each of the hero's decisions, graded on it."""
+def dealt(adv, sol, stacks, hands, policy, seed, forced=None):
+    """Hands played on a game's tree (its solve isn't read): each of the hero's decisions, the move made as "kind". `forced`:
+    the table's ante, straddle and rake, where it has any."""
     rnd = random.Random(seed)
-    sol = reader.sol
     pos = sol.game.positions
     st = dict(zip(pos, stacks))
-    cant = collections.Counter()
     for h in range(hands):
         deck = T.DECK[:]
         rnd.shuffle(deck)
@@ -156,7 +155,7 @@ def play(adv, reader, stacks, hands, policy, seed):
         while node.kind == "dec":
             p, names = pos[node.player], node.names
             req = dict(players=len(pos), stack=st[hero], stacks=st, board="", preflop=[dict(m) for m in line], flop=[], turn=[],
-                       river=[], hero=hero, hole=holes[hero])
+                       river=[], hero=hero, hole=holes[hero], **(forced or {}))
             try:
                 if p != hero:
                     k = str(adv.play(req, p, holes[p], rnd.randrange(1 << 30)).get("action", "fold")).split()[0]
@@ -177,10 +176,7 @@ def play(adv, reader, stacks, hands, policy, seed):
                 break                              # (the tree has no such move: the hand leaves the measure)
             kind = rnd.choices(list(w), list(w.values()))[0]
             if p == hero:
-                got = grade(reader, line, hero, holes[hero], kind)
-                cant[got if isinstance(got, str) else "read"] += 1
-                if not isinstance(got, str):
-                    yield {"pol": policy, "hero": hero, "hole": holes[hero], "line": [dict(m) for m in line], "kind": kind, "truth": got}
+                yield {"pol": policy, "hero": hero, "hole": holes[hero], "line": [dict(m) for m in line], "kind": kind}
             child = node.children[names.index(kind)]
             if kind == "fold":
                 line.append({"pos": p, "action": "fold"})
@@ -191,6 +187,16 @@ def play(adv, reader, stacks, hands, policy, seed):
             else:
                 line.append({"pos": p, "action": kind, "to": child.line[-1][2]})
             node = child
+
+
+def play(adv, reader, stacks, hands, policy, seed):
+    """dealt()'s decisions graded on the truth's solve, those it can grade."""
+    cant = collections.Counter()
+    for d in dealt(adv, reader.sol, stacks, hands, policy, seed):
+        got = grade(reader, d["line"], d["hero"], d["hole"], d["kind"])
+        cant[got if isinstance(got, str) else "read"] += 1
+        if not isinstance(got, str):
+            yield {**d, "truth": got}
     print(f"    {policy}: " + ", ".join(f"{k} {v}" for k, v in cant.most_common()), flush=True)
 
 
@@ -277,7 +283,7 @@ class Count:
         return f"{c['n']:,} | {c['unread']:,} | {100 * c['same'] / n:.1f} | {100 * c['two'] / n:.2f} | {100 * c['false'] / n:.2f} | {c['diff'] / n:.2f}"
 
 
-LEFT, LEFT_OWN = 6, 4                                     # web/src/grading/pfTable.ts PF_LEFT_PLAYERS, PF_LEFT_OWN
+LEFT = 6                                                  # web/src/grading/pfTable.ts PF_LEFT_PLAYERS
 TAKEN = ("near", "wait")                                  # of read_at's: "short" was tried and missed
 KINDS = {"site6": "site-like 6-max", "short6": "6-max with short stacks", "site9": "site-like 9-max"}
 WHY = {"near": "every seat near one depth (the rule before)", "wait": "seats yet to act at other stacks", "short": "you short (under 40bb), the others deeper (tried, not taken)",
@@ -305,9 +311,8 @@ def report(tabs, ds, drop, stored):
             alone[kind] += 1
         if less:
             out["C", f"{n} to {less[0]}", kind].add(d["truth"], less[1])
-        # what the page reads: the game of the seats left at LEFT players or fewer (LEFT_OWN seats or fewer at the hand's own
-        # stacks), else the hand's own game
-        taken, own = why in TAKEN, n <= LEFT and less is not None and less[0] <= LEFT_OWN
+        # what the page reads: the game of the seats left at LEFT players or fewer, else the hand's own game
+        taken, own = why in TAKEN, n <= LEFT and less is not None
         page = (left[1] if n <= LEFT and left else full) if taken else less[1] if own else d["truth"]
         how = why if taken else "own, seats left" if own else "own"
         if how != "own":
