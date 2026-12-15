@@ -363,6 +363,153 @@ class TreeOptions(unittest.TestCase):
         self.assertGreater(P.Spec(9, (100.0,), flop3=True, cold=True).estimate_mb(), P.MAX_MB_BROWSER)
 
 
+class OwnSizes(unittest.TestCase):
+    """A hand's own raise sizes (2026-12-15, pf_tree "at" and "limpers"; docs/ACCURACY.md section 46): each level of raise
+    apart from the charts', the rest the charts'; with neither asked, the stored games' trees and keys."""
+
+    @staticmethod
+    def spec(players=6, stack=100, o=None, **tree):
+        spec, why = P.spec_of({"players": players, "stack": stack, **(o or {}), "pf_tree": {"sizing": "chart", **tree}})
+        if spec is None:
+            raise AssertionError(why)
+        return spec
+
+    @staticmethod
+    def at(spec, *moves):
+        nd = spec.build()[0]
+        for m in moves:
+            nd = nd.children[nd.names.index(m)]
+        return nd
+
+    def to(self, spec, *moves):
+        return round(self.at(spec, *moves).line[-1][2], 4)
+
+    def test_nothing_asked_changes_nothing(self):
+        plain = P.chart_sized(P.Spec(6, (100.0,)))
+        self.assertEqual(self.spec().key, plain.key)
+        self.assertEqual(self.spec(at={}, limpers=[]).key, "lz4_6max_100bb_ch")
+        self.assertEqual(self.spec(at={}, limpers=[]).nodes(), plain.nodes())
+        self.assertIn(self.spec(at={}), P.stored_games())
+        self.assertEqual(plain.tree_notes(), [P.CHART_WORDS])
+
+    def test_each_level(self):
+        f = "fold"
+        s = self.spec(at={"open": 3.5, "ip_3bet": 3.5, "blind_3bet": 4.8, "four_x": 2.75, "sb_open": 2.1, "bvb_3bet": 4.1})
+        # (6 seats, UTG first: an open to 3.5bb, a 3bet to 3.5x, the 4bet 2.75x to the cent, the 5bet the charts': all-in)
+        self.assertEqual(self.to(s, "raise"), 3.5)
+        self.assertEqual(self.to(s, "raise", "raise"), 12.25)
+        fourth = self.at(s, "raise", "raise", f, f, f, f, "raise")
+        self.assertAlmostEqual(fourth.line[-1][2], 33.69)
+        self.assertEqual(self.to(s, "raise", f, f, f, "raise"), 16.8)
+        # a squeeze: the multiple of the open, and the caller's chips on top
+        self.assertEqual(self.to(s, "raise", "call", f, f, f, "raise"), round(3.5 * 4.8 + 3.5, 2))
+        # the small blind's open and the big blind's 3bet of it
+        self.assertEqual(self.to(s, f, f, f, f, "raise"), 2.1)
+        self.assertEqual(self.to(s, f, f, f, f, "raise", "raise"), 8.61)
+        # a level left out keeps the charts' rule: 2.3x to the half big blind
+        self.assertEqual(self.to(self.spec(at={"open": 3}), "raise", "raise", f, f, f, f, "raise"), 20.5)
+        # (a size of its own isn't the charts' all-in where it would commit the stack; "jam" is)
+        own = self.at(self.spec(stack=40, at={"blind_3bet": 4.0}), "raise", f, f, f, "raise")
+        self.assertEqual(own.line[-1][1:], ("raise", 10.0))
+        self.assertNotIn("raise", self.at(self.spec(stack=40), "raise", f, f, f).names)
+        jam = self.at(self.spec(at={"ip_3bet": "jam"}), "raise", "all-in")
+        self.assertEqual(jam.line[-1][2], 100.0)
+        # (never less than the smallest raise: 1.8 times a 3bet to 2.5 times the open would be under it)
+        small = self.spec(at={"ip_3bet": 5, "four_x": 1.8})
+        third = self.to(small, "raise", "raise")
+        self.assertGreaterEqual(self.to(small, "raise", "raise", f, f, f, f, "raise"), third + (third - 2.5) - 1e-9)
+
+    def test_limpers(self):
+        s = self.spec(limpers=["SB", "CO"])
+        self.assertEqual((s.limpers, s.open_limps), (("CO", "SB"), True))
+        f = "fold"
+        self.assertNotIn("call", self.at(s).names)
+        co = self.at(s, f, f)
+        self.assertIn("call", co.names)
+        self.assertNotIn("call", self.at(s, f, f, f).names)                    # the button, first in
+        self.assertNotIn("call", self.at(s, f, f, "call").names)              # ... and over the limp
+        self.assertIn("call", self.at(s, f, f, "call", f).names)              # the small blind's complete
+        bb = self.at(s, f, f, "call", f, "call")
+        self.assertEqual(bb.names, ["call", "raise"])                         # the big blind checks or raises
+        # a raise over limpers: the charts' 3x, 4x from a blind, the limpers' chips on top; or the hand's own
+        self.assertEqual(self.to(s, f, f, "call", "raise"), 4.0)
+        self.assertEqual(self.to(s, f, f, "call", f, "call", "raise"), 5.5)
+        own = self.spec(limpers=["CO"], at={"iso": 4.1, "blind_iso": 5.8})
+        self.assertEqual(self.to(own, f, f, "call", "raise"), 5.1)
+        self.assertEqual(self.to(own, f, f, "call", f, f, "raise"), 6.8)
+        self.assertLess(own.nodes(), self.spec(open_limps=True).nodes())
+        # heads-up the small blind's limp is always there, and a straddle has none
+        self.assertEqual(self.spec(players=2, limpers=["SB"]).key, "lz4_2max_100bb_ch")
+        self.assertEqual(self.spec(o={"straddle": True}, limpers=["CO"]).limpers, ())
+
+    def test_names(self):
+        s = self.spec(at={"four_x": 2.75, "open": 3.5, "ip_3bet": "jam"}, limpers=["SB", "CO"])
+        self.assertEqual(s.key, "lz4_6max_100bb_LCO-SB_ch_at-o3.5-tJ-f2.75")
+        self.assertIn("but opens to 3.5bb, 3bets all-in, 4bets to 2.75x the raise", s.label())
+        self.assertIn("CO and SB may limp", s.label())
+        notes = " ".join(s.tree_notes())
+        self.assertIn("raises sized for the hand, opens to 3.5bb", notes)
+        self.assertIn("not measured against published solves at these sizes", notes)
+        self.assertIn("limps from CO and SB", notes)
+        self.assertNotIn(P.CHART_WORDS, notes)
+        self.assertIn("opens to 7bb", self.spec(o={"straddle": True}, at={"open": 3.5}).label())   # (x the 2bb straddle)
+        # one key a level, each its own
+        self.assertEqual(sorted(P.AT_CODES), sorted(E.AT_KEYS))
+        self.assertEqual(len(set(P.AT_CODES.values())), len(E.AT_KEYS))
+        self.assertEqual(sorted(P.AT_LIMITS), sorted(E.AT_KEYS))
+
+    def test_refusals(self):
+        for tree, word in (({"at": {"open": 3}}, "go with the charts'"), ({"sizing": "chart", "at": [3]}, "by level"),
+                           ({"sizing": "chart", "at": {"opens": 3}}, "unknown level 'opens'"),
+                           ({"sizing": "chart", "at": {"open": 9}}, "open must be 2 to 5"),
+                           ({"sizing": "chart", "at": {"open": float("nan")}}, "open must be 2 to 5"),
+                           ({"sizing": "chart", "at": {"four_x": "big"}}, "a number or 'jam'"),
+                           ({"sizing": "chart", "limpers": ["BB"]}, "seats that can limp"),
+                           ({"sizing": "chart", "limpers": ["XX"]}, "seats that can limp"),
+                           ({"sizing": "chart", "limpers": "CO"}, "the seats that may limp")):
+            spec, why = P.spec_of({"players": 6, "stack": 100, "pf_tree": tree})
+            self.assertIsNone(spec, tree)
+            self.assertIn(word, why)
+
+    def test_the_page_has_the_limits(self):
+        import re
+        text = (ROOT / "web" / "src" / "grading" / "pfLineSizes.ts").read_text()
+        body = re.search(r"PF_SIZE_LIMITS[^{]*\{(.*?)\};", text, re.S).group(1)
+        theirs = {k: (float(a), float(b)) for k, a, b in re.findall(r"(\w+): \[([\d.]+), ([\d.]+)\]", body)}
+        self.assertEqual(theirs, {k: tuple(map(float, v)) for k, v in P.AT_LIMITS.items()})
+
+    def test_the_page_walks_these_trees(self):
+        # web/src/grading/pfLineSizes.fixture.json, which the page's walk is held to, is what this engine's trees hold
+        import json
+        sys.path.insert(0, str(ROOT / "scripts" / "pf"))
+        import line_sizes_fixture as F
+        with open(F.OUT) as f:
+            self.assertEqual(json.load(f), json.loads(json.dumps(F.cases())))
+
+    def test_solves_converge_at_unusual_sizes(self):
+        for n, stack, tree in ((2, 100, {"at": {"sb_open": 5, "bvb_3bet": 2.1}}), (2, 100, {"at": {"sb_open": 2.1, "bvb_3bet": "jam"}}),
+                               (3, 60, {"at": {"open": 4.1, "blind_3bet": 5.8, "four_x": 1.9}}), (3, 40, {"limpers": ["BTN", "SB"]})):
+            spec = self.spec(players=n, stack=stack, **tree)
+            g = spec.game()
+            g.solve(1500)
+            self.assertLess(1000 * sum(g.exploitability(per_seat=True)) / n, 1.5, spec.key)
+
+    def test_protocol(self):
+        st = {"players": 2, "stack": 33, "study": True, "pf_tree": {"sizing": "chart", "at": {"sb_open": 2.5}}}
+        self.assertEqual(P.answer(self.Adv, {**st, "preflop": [], "preflop_solve": True})["study"], "pf_unsolved")
+        while not P.answer(self.Adv, {**st, "preflop_solve": {"run": 5}})["pf_solve"]["done"]:
+            pass
+        r = P.answer(self.Adv, {**st, "preflop": [{"pos": "SB", "action": "raise", "to": 2.4}], "preflop_solve": True})
+        self.assertEqual((r["study"], r["actor"], r["to_call_bb"]), ("node", "BB", 1.5))
+        self.assertTrue(r["pf_solve"]["done"])
+        self.assertFalse(r["pf_solve"]["stored"])
+        self.assertIn("SB's raise to 2.4bb is played as the solve's size, 2.5bb", r["notes"])
+        self.assertIn("the small blind's open to 2.5bb", r["pf_solve"]["label"])
+
+    class Adv:
+        should_stop = staticmethod(lambda: False)
+
+
 class Converges(unittest.TestCase):
     def test_small_games_reach_target(self):
         for n, stacks, limp in ((2, [30, 100], False), (3, [12, 40, 25], False), (3, [100, 100, 100], False), (3, [40, 40, 40], True)):

@@ -4955,10 +4955,10 @@ Practice's 7l (heads-up 33bb) 4.3 s.
 
 ### 41.7 Not established
 
-- **Site hands far from the charts' sizes.** A site's raise more than 10% off the solve's size (a 2.5bb small-blind raise
-  heads up, 16.7% off the solve's 3bb; a 9bb 3bet over a 2.5bb open, 20% off its 7.5bb) still goes to the charts at a
-  stored game and a solved one alike. The 10% is measured on three games with the charts' play and even play (41.5), not
-  on real site hands' mix of sizes.
+- **Site hands far from the charts' sizes.** A site's raise more than 10% off the solve's size (a 2.5bb small-blind
+  raise heads up, 16.7% off the solve's 3bb; a 9bb 3bet over a 2.5bb open, 20% off its 7.5bb) went to the charts at a
+  stored game and a solved one alike; since 2026-12-15 it's solved at its own sizes (section 46). The 10% is measured on
+  three games with the charts' play and even play (41.5), not on real site hands' mix of sizes.
 - **The model off the path** is measured for stability, not against a reference (41.2).
 - **Browser times** beyond the two tests above, and the 6-max game at its own stacks in a browser, are the engine's
   estimates, not measured.
@@ -5858,6 +5858,208 @@ put in) / the pot after rake. Then compare those with section 43's exact shares.
 - `w16c-eval`: the rescoring (`runs.jsonl`, `eval.log`, the frozen `code-5035d52`).
 
 The work took 3.1 CPU hours: 2.8 for the raked solves, 0.3 for the seven preflop solves.
+
+## 46. A site hand's own raise sizes: the preflop game solved at them (2026-12-15)
+
+41.5 left a hand with a raise more than 10% off the solve's size to the charts. W19 grades it by EV too: the preflop
+game is solved in this browser at the hand's own sizes (`grading/pfLineSizes.ts`, `pfPlan.ts`, `pfDemand.ts`;
+`engine/pf_solve.py` `at` and `limpers`). The model is the same class-level one (sections 40 and 41), so the EVs are as
+approximate as any stored game's.
+
+### 46.1 Which game a hand asks for
+
+**The line, raise by raise.** The walk follows the hand up to your decision, your own move included, on the solver's
+tree. Every raise is at one of nine levels, as the charts' rule tells them apart: an open, the small blind's open, a
+raise over limpers (from a blind or not), a 3bet (from a blind or not, and the big blind's over the small blind's
+raise), a 4bet, a 5bet. For each level on the line:
+
+| The hand's raise | The game's size at that level |
+|---|---|
+| within 10% of the charts' | the charts' (so the stored games are read as before) |
+| farther off | the nearest point of a grid, where it's within 10% of one |
+| all-in | all-in (the stack may be up to 10% off the game's, 46.4) |
+| past the sizes the solver takes (below) | none: the charts grade it, and the reason gives the sizes |
+
+A level no raise of the line is at stays the charts'. A size is a multiple of the bet faced plus the other callers' and
+limpers' chips, so a squeeze or a raise over limpers is measured as the charts measure it. The solver takes opens and
+raises over limpers of 2 to 5 times (a blind's over limpers to 6), 3bets of 2 to 5 (a blind's 2.5 to 6), 4bets and 5bets
+of 1.8 to 3.5, the limits Study's own sizes had. A 6bet is all-in in its tree.
+
+**The grid** is 2.1, 2.5, 3, 3.5, 4.1, 5 for opens and 3bets, 2.5, 3, 3.5, 4, 4.8, 5.8 for a blind's 3bet (and 2.1 over
+limpers), 1.9, 2.3, 2.75, 3.3 for 4bets and 5bets. Its steps are about a sixth, so any size within the limits is within
+10% of a point: the tolerance 41.5 measured is what lets hands share a solve.
+
+**Limps.** The seats that limped may limp in the game and nobody else may (`limpers`): a tree where every seat may is
+four to eight times the size. Where you face a limp, your own over-limp is in it too.
+
+**Which hands share a game, and in what order** (`pfPlan.ts`). The run grades every hand with what's stored first. The
+decisions left waiting are then grouped by table (stacks, ante, straddle), and from 5 players those whose sizes don't
+contradict each other share a game, the longest lines placed first; at 2 to 4 players each line has its own (46.3).
+Games this browser kept from before go first, then those that answer the most decisions for a guess at their time. The
+engine's own estimate then decides whether a game fits what's left of the budget.
+
+**A last check.** The solve's node is still held to the hand as at a stored game: each raise within 10% of the tree's,
+the chips in the pot as far off at most, or by what the walk calls the same size (0.05bb). A hand that fails it stays
+with the charts.
+
+**One size a level.** Where your own raise is off the charts' size, your only raise there is that one, so the grade says
+whether to raise to it, call or fold, not what another size would have made. The note under the grade says so.
+
+### 46.2 Do the games converge at unusual sizes [M]
+
+`scripts/pf/own_sizes.py --part converge`, on the mini, one process: each game solved as the worker solves it, to 1.5
+mbb/hand a seat (the stall rule; at most 2,000 iterations), as the stored games' own check is (40, 41.1). These are the
+solver's own count, as the stored files' are; per hand dealt (section 49), which the app shows, heads-up figures are 1.08
+times as much, 6-max ones 1.49 and 9-max ones 1.88, and the 1.5 target is 1.6, 2.2 and 2.8.
+
+| Game | Nodes | Iterations | mbb/hand a seat, the solver's count | Native s (estimate) |
+|---|---:|---:|---:|---:|
+| Heads-up 100bb, charts' sizes | 25 | 2,000 | 0.075 | 0.7 |
+| ... open 2.1bb / open 5bb / 3bet all-in | 19-25 | 2,000 | 0.064 / 0.048 / 0.020 | 0.6-0.7 |
+| ... open 2.5bb, 3bet 5x, 4bet 1.9x | 28 | 2,000 | 0.140 | 0.8 |
+| Heads-up 40bb, open 2.5bb, 3bet 4.1x | 19 | 2,000 | 0.028 | 0.6 |
+| 6-max 100bb, charts' sizes | 5,091 | 700 | 1.353 | 39 (48) |
+| ... opens 2.1bb | 7,440 | 1,300 | 1.585, stalled | 108 (70) |
+| ... opens 3bb, 3bets 3.5x | 4,113 | 800 | 1.343 | 36 (38) |
+| ... opens 5bb | 2,524 | 700 | 1.285 | 19 (24) |
+| ... 3bets 2.5x, 4bets 1.9x | 14,161 | 700 | 1.285 | 111 (132) |
+| ... 3bets 5x (blinds 5.8x), 4bets 3.3x | 14,143 | 700 | 1.455 | 111 (132) |
+| ... 3bets all-in | 2,385 | 900 | 1.499 | 22 (22) |
+| ... CO and SB may limp, raises over limpers 5x / 5.8x | 5,395 | 700 | 1.423 | 42 (50) |
+| ... UTG may limp | 8,784 | 1,000 | 1.426 | 138 (82) |
+| 6-max 40bb, opens 3.5bb, blind 3bets 4x | 2,282 | 400 | 1.108 | 9 (21) |
+| 6-max 150bb, opens 3bb | 7,810 | 600 | 1.490 | 53 (73) |
+| 9-max 100bb, opens 3bb, 3bets 3.5x | 2,639 | 400 | 1.216 | 22 (38) |
+| ... opens 3bb, three to a flop | 10,787 | 400 | 1.090 | 90 (156) |
+
+Every game but one gets to the target the stored games are held to. Opens of 2.1bb at 6-max stall a little above it:
+1.59 here, 1.53 to 1.66 in the thirteen such games of 46.4's 60 hands (the 33 others there: 1.50 at most), 1.62 to 1.96
+in 46.3's three (that worst one is 2.9 per hand dealt). The grade's label gives each game's own number, per hand dealt.
+They also take about twice the iterations, so 1.5 times the engine's estimate here and 2 to 5 on the mini when busy;
+`pfPlan.ts` orders games by a guess that allows for it.
+
+### 46.3 Does the grid, or sharing a game, change a grade [M]
+
+`scripts/pf/own_sizes.py --part grid`. Seven games, each with every level of raise at a size of its own and none on the
+grid (opens of 2.2 to 3.8bb, 3bets of 2.7 to 5.3x, 4bets of 2.0 to 3.0x): heads-up 100bb three times and 50bb, 6-max
+100bb three times. Hands are dealt and played on that game's tree as 41.5's were (3,000 a game and way of playing
+heads-up, 2,000 at 6-max; the hero by the charts, and every option evenly), and each of the hero's decisions is graded
+on the game it was played in (the truth) and on three others: the **grid** game, what this hand alone asks for; a
+**shared** one, the same but with a level or two that the line leaves open at another hand's size, the far end of the
+grid (a 5x 3bet where the truth's is 2.7x); and the **stored** one at the charts' sizes, all there was before. Both ways
+of playing pooled:
+
+| The grade reads | Farthest raise of the line | Decisions (HU / 6-max) | Same verdict | Two grades or more apart | Mistake+ where the played game says OK | Mean \|loss difference\| (% of pot) |
+|---|---|---:|---:|---:|---:|---:|
+| the grid game | same sizes | 11,087 / 3,910 | 90.4 / 97.8 | 0.52 / 0.15 | 0.08 / 0.15 | 0.88 / 0.21 |
+|  | within 10% | 12,985 / 8,041 | 85.8 / 93.3 | 0.89 / 0.24 | 0.22 / 0.10 | 0.73 / 0.94 |
+| a shared game | same sizes | 11,050 / 3,910 | 80.6 / 96.8 | 3.85 / 0.51 | 1.67 / 0.18 | 1.66 / 0.53 |
+|  | within 10% | 11,795 / 7,031 | 81.2 / 92.2 | 1.64 / 0.48 | 0.70 / 0.16 | 1.08 / 1.21 |
+| the stored game | same sizes | 11,078 / 3,910 | 83.2 / 95.6 | 1.72 / 0.61 | 0.69 / 0.28 | 1.47 / 0.52 |
+|  | within 10% | 2,664 / none | 83.4 | 2.18 | 0.60 | 0.80 |
+|  | past 10% | 10,344 / 8,014 | 76.5 / 84.5 | 4.87 / 2.61 | 1.78 / 0.74 | 1.67 / 2.25 |
+
+- **The grid reads as 41.5's 10% does.** A hand graded off its grid game gets a verdict two grades or more apart on
+  0.2-0.9% of decisions and a false Mistake on 0.1-0.2% (41.5's within-10% rows, one size moved at a time: up to 0.68%
+  and 0.21%). The stored game read past 10% gives 2.6-4.9% and 0.7-1.8%, five to eleven times as many. That's the
+  difference this section buys.
+- **Sharing costs little at 6-max and too much heads-up.** With the open levels at sizes as far off as the grid goes,
+  6-max verdicts two grades apart go from 0.24% to 0.48%; heads-up from 0.89% to 1.64%, and from 0.52% to 3.85% on lines
+  whose own sizes are right. Heads-up games solve in a second, so **2 to 4 players don't share**: each line has its own
+  sizes and the charts' at the rest (`pfPlan.ts` `SHARE_FROM`). From 5 players lines do share, and the pair in the table
+  is the worst case: a game shared at sizes next to each other moves less.
+- **A rare line compounds.** 35 heads-up and 10 six-max decisions had a raise past 10% of the grid's after two or three
+  moved sizes; the grade leaves those to the charts, as it does on a stored game.
+- **All-in at a stack near the game's.** A site's all-in is the stack, and the stored depths are read within 10%, so a
+  93bb jam is read on the 100bb game as its jam (until now the chip check refused it). Measured by `--part allin`: 1,150
+  decisions facing a jam at 93bb (835 heads-up, 315 at 6-max, a 3bet or a 4bet all-in), graded on the 93bb game and on
+  the 100bb one: the same verdict on 96-100%, none two grades apart, no false Mistake, 0.01-0.52% of the pot between the
+  EVs lost.
+
+### 46.4 Coverage [M]
+
+Four sets. **The sample hands** are Analyze's own (41.4's 10 preflop decisions). **The other three are generated**, as
+the repo holds no real session: `scripts/qa/site_hands.py` (seeded) deals hands whose folds, calls and raises are the
+charts' (plus a weak player's limps) and whose raise sizes are each seat's own habit: small (2-2.3bb opens), the charts'
+own, 3bb, or a weak player's 2 to 5bb, with 3bets and 4bets to match. 40% of the other seats' stacks are 100bb, the rest
+35 to 230bb. Those shares are assumptions meant to look like a small-stakes site. Graded on the built site in headless
+Chromium by `scripts/qa/pf_import_browser.mjs`, the page's own path, with "Solve preflop games" off and at its default
+15 minutes (the 9-max set's budget run natively on the mini instead, `--pf-analyze --equal`, its 15 minutes by the
+engine's estimates):
+
+| Hands | Preflop decisions | By EV, stored solves alone | By EV now, 15-minute budget | at sizes of the hand's own | Games solved, in all |
+|---|---:|---:|---:|---:|---:|
+| Analyze's samples (8) | 10 | 4 | 9 | 3 | 5 of 5 |
+| Heads-up (80) | 85 | 37 (44%) | **85 (100%)** | 48 | 11 of 11 |
+| 6-max (300) | 310 | 80 (26%) | 144 (46%) | 64 | 8 of 168 |
+| 9-max (120) | 125 | 22 (18%) | 47 (38%) | 25 | 10 of 85 |
+
+- **The samples** were 6 of 10 after W17, so the three decisions past 10% are the gain. The last is the limped 4-way
+  pot, which the tree doesn't hold. All ten verdicts are Best before and after.
+- **Heads-up** every decision is by EV, and the 48 gained are all the raise sizes' (a 2.5bb small-blind open against the
+  charts' 3bb): the gap as 41.7 named it, closed.
+- **6-max and 9-max sessions are held back by stacks now, not by sizes.** Of the 6-max set's 230 decisions no stored
+  game answers, 79 are at one stack or near it, off the stored games for a raise size or a limp: the plan puts them in
+  18 games, and the 15 minutes solved seven of them, for 65 decisions. The other 150 are for a stack more than 15% from
+  any one depth: each is a game of its own, a minute or two for one decision (the run solved one). Of those 66, 64 came
+  out graded by EV; the run didn't record why the other two didn't. (One more has no trained answer.) At 9-max it's 30
+  decisions in 14 games, and 71 in 71. Solved natively with no limit, 12 of the 14 take it to 49 of 125 in 598 s
+  (0.80-1.45 mbb/hand a seat by the solver's count); the other two have limpers and need more memory than a browser tab
+  can hold (46.6), and are refused so.
+- **With no time limit**, the 6-max set's first 60 hands (63 decisions, `--pf-analyze`, natively on the mini) go from 9
+  by EV to **62**: 31 is all W17 could reach (9 stored, 22 solved at the charts' sizes), and 31 more are at the hands'
+  own sizes. The last is a line the solve rarely plays, whose EVs the grade doesn't take. That's 46 games, 43 of them
+  for one decision each, and 2.8 hours on a busy mini: about 220 s a game, 876 s the longest (stacks to 220bb, opens of
+  2.1bb). Of the 62 verdicts, 59 are the ones before; 3 went from the charts' Best to Correct.
+- **What the plan saves.** The 6-max set's two fullest games (opens of 3bb, and of 2.1bb with a 2.5bb small-blind open)
+  answer 48 of the 79 decisions that need a game at one stack.
+
+A longer budget ("1 hour" beside Grade) or the next run carries on where one stopped, and the games kept in this browser
+(the last 40) answer at once.
+
+### 46.5 Time in a browser [M]
+
+The same runs, on the real worker (Pyodide, Chromium 159 headless), this Mac with other jobs on it:
+
+| Import | First run, all of it | Games solved | Seconds a game | Asked again, grades forgotten, games kept |
+|---|---:|---:|---|---:|
+| Samples | 409 s | 5 | 1.5 heads-up, 68-132 at 6-max | 6 s |
+| Heads-up, 80 hands | 22 s | 11 | 1.2-1.7 | 6 s |
+| 6-max, 300 hands | 897 s (the budget) | 8 | 41-65 at opens of 3bb and up, 240 at 2.1bb, 250 with a 1.9x 4bet | |
+
+The page's estimate was near on most games (within 15% on six of the 6-max run's eight) and short by half for opens of
+2.1bb (it said 2 minutes, it took 4), so a run can start a game it has no time to finish; it stops there at the budget
+and its decisions wait for the next run. With no games to solve the same imports grade in 5 to 17 s. The 9-max set
+wasn't timed in a browser.
+
+### 46.6 What the charts still grade
+
+Each with its reason in words on the grade. The first three are said before any solve is spent (`pfLineSizes.ts`), and
+marked so a run doesn't ask again (`pfSolve` "sized"):
+
+- a raise past the sizes the solver takes by more than 10% (a 12bb open, a 1.5x 4bet), or one that leaves so little
+  behind that no size short of all-in is near it;
+- a fourth player in a limped or single-raised pot, a third in a 3bet one; at 7 to 9 players, a call or a 4bet of a 3bet
+  by a seat that hadn't put a chip in; a limp over a straddle; a 6bet that isn't all-in;
+- an all-in more than 10% off the game's stack;
+- a game the browser has no room for (the engine's own limit, 41.1): a 9-max game with limpers and a 3-way flop is
+  estimated at 2.4 to 5.5 GB against the 2 GB a browser tab can hold;
+- a game the run's budget doesn't reach: "solved in this browser when its turn comes", and the next run takes it up.
+
+### 46.7 Not established
+
+- **The size itself isn't graded.** Where your raise is off the charts' size, the game has that raise only, so whether
+  another size would have made more is unsaid. A second size at a level would make the tree larger; that isn't measured.
+- **No real session was used.** The repo holds none; the three sets are generated (46.4), and their players' sizes,
+  limps and stacks are assumptions. The share of hands a real import gets by EV will differ.
+- **The other players' sizes after yours** are the charts' (or another hand's, where a game is shared): your opponents'
+  real habits aren't in the game.
+- **Games with limpers** are measured for convergence only. What a limp does to the class-level model's flop values
+  isn't checked against any reference (nor is it for Study's limp trees).
+- **Unequal stacks, not raise sizes, are now what costs coverage** (46.4): each such hand is its own game. Stacks put on
+  a grid, or the stacks of the seats that folded left out, would let hands share games as sizes now do. That needs its
+  own measurement, as 41.5 and 46.3 are for sizes.
+- **The model is the class-level one** at any size: these are its EVs, not a full solve's.
 
 ## 49. The preflop solves' distance from equilibrium, per hand dealt (2026-12-15)
 

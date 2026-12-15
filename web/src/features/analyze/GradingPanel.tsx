@@ -43,16 +43,18 @@ type PfBudget = keyof typeof PF_BUDGETS;
 const PF_BUDGET_DEFAULT: PfBudget = "900";
 
 /** What a run's preflop solves came to, in a sentence; null with none. */
-function pfSolvesWords(games: Iterable<PfDemandStatus>): string | null {
+function pfSolvesWords(games: Iterable<PfDemandStatus>, unreached: number): string | null {
   const gs = [...games];
-  if (!gs.length) return null;
+  const late = gs.filter((g) => g.later).length + unreached;
+  if (!gs.length && !late) return null;
   const solved = gs.filter((g) => g.state === "ready" && g.how === "solved").map((g) => g.label);
-  const late = gs.filter((g) => g.later).length;
   const other = gs.filter((g) => !g.later && (g.state === "skipped" || g.state === "failed")).map((g) => `${g.label} (${g.why ?? g.state})`);
+  // (a game at a hand's own sizes has a long name: past two, how many)
+  const named = (xs: string[]) => (xs.length > 2 ? `${xs.length} games` : xs.join("; "));
   const parts = [
-    solved.length ? `solved ${solved.join("; ")} in this browser` : "",
+    solved.length ? `solved ${named(solved)} in this browser` : "",
     late ? `${late} ${late === 1 ? "game" : "games"} left for a run with more time` : "",
-    other.length ? `couldn't solve ${other.join("; ")}` : "",
+    other.length ? `couldn't solve ${named(other)}` : "",
   ].filter(Boolean);
   return parts.length ? ` Preflop: ${parts.join(", ")}.` : null;
 }
@@ -70,6 +72,8 @@ export function GradePanel({ hands, decisions, onGraded }: { hands: HandRecord[]
   const pfBudget: PfBudget = pfKept ?? PF_BUDGET_DEFAULT;
   const solving = pfBudget !== "0";
   const [pfStat, setPfStat] = useState<PfDemandStatus | null>(null);
+  // (which of the run's games is being solved for, and how many decisions wait for it)
+  const [pfGame, setPfGame] = useState<{ k: number; n: number; decisions: number } | null>(null);
   const [prog, setProg] = useState<{ k: number; n: number; graded: number; eta: number | null; checking: boolean } | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -110,19 +114,27 @@ export function GradePanel({ hands, decisions, onGraded }: { hands: HandRecord[]
     // (set inside the demand's first ask)
     const pf: { made: Promise<PfDemand> | null } = { made: null };
     setPfStat(null);
+    setPfGame(null);
     try {
       const client = await getSolver();
       // (a game no stored solve answers is solved in this browser, once a run, within its budget: loaded only once a run
       // meets one; a check at Fast asks no preflop)
+      const made = () =>
+        (pf.made ??= import("@/grading/pfDemand").then(
+          ({ PfDemand }) =>
+            new PfDemand((st) => client.solve({ state: st, mode: modeOf(sc), signal: ctl.signal, untimed: true }), { budgetS: Number(pfBudget), signal: ctl.signal, onStatus: setPfStat, version: client.solverVersion }),
+        ));
+      let used = () => Infinity;
       const demand: PfOnDemand | null =
         solving && !deepen
           ? {
-              node: async (state) => {
-                pf.made ??= import("@/grading/pfDemand").then(
-                  ({ PfDemand }) => new PfDemand((st) => client.solve({ state: st, mode: modeOf(sc), signal: ctl.signal, untimed: true }), { budgetS: Number(pfBudget), signal: ctl.signal, onStatus: setPfStat }),
-                );
-                return (await pf.made).node(state);
+              node: async (state) => (await made()).node(state),
+              kept: async () => {
+                const d = await made();
+                used = () => d.left();
+                return d.kept();
               },
+              left: () => used(),
             }
           : null;
       const ask: Ask = async (state) => {
@@ -141,6 +153,15 @@ export function GradePanel({ hands, decisions, onGraded }: { hands: HandRecord[]
         return ans;
       };
       const r = await gradeHands(list, sc, done, ask, {
+        // (the decisions whose game had to be solved, graded again in their places)
+        onGame: (k, n, decisions) => {
+          setPfStat(null);
+          setPfGame({ k, n, decisions });
+        },
+        onSolved: async (_k, _n, ds) => {
+          if (!(await putDecisions(ds))) unkept += ds.length;
+          onGraded(ds);
+        },
         signal: ctl.signal,
         ...(deepen ? { deepen } : { demand }),
         onHand: async (k, n, ds) => {
@@ -160,12 +181,13 @@ export function GradePanel({ hands, decisions, onGraded }: { hands: HandRecord[]
       const said = deepen
         ? `${(graded - unchecked).toLocaleString()} checked at Fast${unchecked ? `; ${unchecked.toLocaleString()} it couldn't grade, whose reads stand` : ""}`
         : `${nDecisions(graded - unanswered)} graded in this run${unanswered ? `, ${unanswered.toLocaleString()} without a grade` : ""}`;
-      setMsg(`${r.stopped ? "Stopped" : "Done"}: ${said}${r.stopped ? "; the rest are graded when you ask again" : ""}.${(pf.made ? pfSolvesWords((await pf.made).games.values()) : null) ?? ""}${unkept ? " These grades aren't saved: this browser isn't keeping Lizard's data right now." : ""}`);
+      setMsg(`${r.stopped ? "Stopped" : "Done"}: ${said}${r.stopped ? "; the rest are graded when you ask again" : ""}.${(pf.made ? pfSolvesWords((await pf.made).games.values(), r.unsolved ?? 0) : null) ?? ""}${unkept ? " These grades aren't saved: this browser isn't keeping Lizard's data right now." : ""}`);
     } catch (e) {
       setError(`Grading stopped: ${e instanceof Error ? e.message : String(e)}. What was graded is kept.`);
     } finally {
       setProg(null);
       setPfStat(null);
+      setPfGame(null);
       ac.current = null;
     }
   };
@@ -250,7 +272,8 @@ export function GradePanel({ hands, decisions, onGraded }: { hands: HandRecord[]
       {running && pfStat?.state === "solving" && (
         <p role="status" aria-label="Preflop solve progress">
           Solving this game&rsquo;s preflop in this browser ({pfStat.label}): {Math.round(pfStat.fraction * 100)}%, {fmtDur(pfStat.secs)} in
-          {pfStat.estimate > 0 ? ` of about ${fmtDur(pfStat.estimate)}` : ""}. It&rsquo;s kept for next time; the class-level model, not a full solve.
+          {pfStat.estimate > 0 ? ` of about ${fmtDur(pfStat.estimate)}` : ""}
+          {pfGame ? `, game ${pfGame.k} of ${pfGame.n}, for ${nDecisions(pfGame.decisions)}` : ""}. It&rsquo;s kept for next time; the class-level model, not a full solve.
         </p>
       )}
       {toCheck && toCheck.every.reads.size > 0 && (

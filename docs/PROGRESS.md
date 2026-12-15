@@ -7455,3 +7455,48 @@ a grade: `grading/`, `pfGrade.ts` and Analyze's grading are unchanged (W19's). T
   focus on Back, where numbers did nothing (`content.e2e.ts` "the line walked by its breadcrumb" failed there, passes now).
 - Run: typecheck and eslint clean; 6 Vitest files around the preflop solve, 181 passed; Study's 3 key and focus files, 109
   passed; that browser test at three widths in Chrome 160.
+
+## 2026-12-15 — W19: a site hand's preflop graded by EV at its own raise sizes
+
+- **What.** A hand from a poker site with a raise more than 10% off the charts' size was graded by the charts'
+  frequencies (3 of the 10 preflop decisions in Analyze's samples). Now the preflop game is solved in the browser at the
+  hand's own sizes, within the same "Solve preflop games" budget, and the decision is graded by its EVs (ACCURACY 46).
+- **Engine** (`engine/pf_engine.py`, `pf_solve.py`): `pf_tree` with `sizing: "chart"` takes `at`, a size for each of
+  nine levels of raise (a multiplier, or "jam") over the charts' rule, and `limpers`, the only seats that may limp.
+  Neither set, the trees and keys are the ones before. In keys: `_LCO-SB`, `_at-o3.5-tJ`.
+- **Which game** (`web/src/grading/pfLineSizes.ts`): the line is walked raise by raise; a level within 10% of the
+  charts' stays the charts', else the nearest point of a grid whose steps are within 10% of any size the solver takes,
+  or all-in. What the tree can't hold is refused in words before a solve is spent on it.
+- **Few solves** (`grading/pfPlan.ts`, `features/analyze/grading.ts` `gradeHands`): the hands are graded first with
+  what's stored, then the decisions waiting are put into as few games as their sizes allow (from 5 players lines that
+  don't contradict share one; at 2 to 4, where a game takes a second or a few, each line has its own), the ones kept
+  from before first, then by decisions answered for the time. The panel says which game of how many and for how many
+  decisions. `lizard-pf` keeps 40 solves (12 before) and says each one's table and tree.
+- **Old grades:** a site's decision kept with the charts for a size, a limp or an all-in is asked again once
+  (`sizesUnasked`, `pfSolve: "sized"`).
+- **Also fixed on the way:** an all-in at a stack within 10% of the game's is read as its all-in, and a raise the
+  engine's walk calls the same size (within 0.05bb) no longer fails the chip check; both were left to the charts at
+  stored games too.
+- **Coverage** (46.4): samples 4 of 10 by stored solves, 6 with W17's, 9 of 10 now; generated site-style sessions
+  (`scripts/qa/site_hands.py`): heads-up 37 of 85 → 85 of 85; 6-max 80 of 310 → 144 in the default 15 minutes; 9-max 22
+  of 125 → 47 (38%) (run natively, its 15 minutes by estimated times; not timed in a browser). What holds the bigger
+  tables back now is stacks: each hand with unequal stacks is a game of its own.
+- **Measured** (46.2, 46.3; `scripts/pf/own_sizes.py`): games at unusual sizes converge as the stored ones do (19 games,
+  one stalling at 1.59 mbb/hand a seat against the 1.5 target, worst seen 1.96, all by the solver's own count: section
+  49); the grid reads a hand as its own game does as closely as 41.5's 10% rule, and five to eleven times closer than
+  the stored game past 10%.
+- **Times in a browser** (46.5; `scripts/qa/pf_import_browser.mjs`): heads-up 1.2-1.7 s a game, 6-max 41-65 s, 4 minutes
+  at opens of 2.1bb.
+- **Grades:** the four rows stay PARTIAL (the class-level model); their notes say what's true now.
+- **Gates:** typecheck, lint and `scripts/qa` typecheck clean. On main's 608d9ece: full Vitest 4,486 passed, 26 skipped;
+  Python `test_pf_engine` 52, `test_pf_stored` 4, `test_offrange` 8, `test_pf_forced` 9, `test_qa_advserver` 6, pyodide
+  26, all pass; the full e2e suite (headless, muted, the installed Chromium 1255 and not the pinned 1194; on a port of
+  its own): 189 passed, 2 skipped, 2 tests failed. `content.e2e.ts` "the line walked", at three widths, was the number
+  keys dead after a click in current Chrome, which main fixed in 5194c9c3; `qa.e2e.ts` 11b got a turn solve that had
+  stopped on its time budget, whose label the test doesn't expect, and passed three times of three alone. After the last
+  rebase, onto e2581a32 (two commits: those keys, and the distance per hand dealt): production build, first script
+  350,975 of 358,400 bytes, and 43 e2e tests (Study's, 7g, 7j, 7l, 7m, 9, 10 to 10g, the chains, the session stats), all
+  pass.
+- **CPU on the mini:** 3.9 core hours (`library-build/runs/w19-sizes`, `w19-analyze`, `w19-analyze2`).
+- **Left:** stacks on a grid, so hands at unequal stacks share games as sizes now do (needs its own measurement); what a
+  raise's size costs (a game has one size a level); limp trees against a reference.

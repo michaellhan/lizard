@@ -169,6 +169,9 @@ describe("records that blanked a page", () => {
     expect((await restored("savedSpots", { ...SPOT, createdAt: 9e15 })).skipped).toBe(1);
     expect((await restored("sessions", { ...SESSION, startedAt: 9e15 })).skipped).toBe(1);
     expect((await restored("savedRanges", { ...RANGE, id: "a\ud800" })).skipped).toBe(1);
+    // (how a run's solve on demand went: each mark the grade leaves, and no other word)
+    for (const pfSolve of ["later", "tried", "sized"]) expect((await restored("decisions", { ...DECISION, pfSolve })).skipped).toBe(0);
+    expect((await restored("decisions", { ...DECISION, pfSolve: "soon" })).skipped).toBe(1);
     expect((await restored("decisions", { ...DECISION, street: "showdown" })).skipped).toBe(1);
     expect((await restored("decisions", { ...DECISION, mix: [["check", "0.5", 1]] })).skipped).toBe(1);
     expect((await restored("decisions", { ...DECISION, read: { ...DECISION.read, label: { a: 1 } } })).skipped).toBe(1);

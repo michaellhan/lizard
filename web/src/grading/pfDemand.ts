@@ -9,6 +9,8 @@
 // doesn't carry it.
 import type { AdvisorResponse, AdvisorState } from "@/solver/protocol";
 import { SolverError, type SolveResult } from "@/solver/types";
+import type { OwnTree } from "./pfLineSizes";
+import { tableKey, type KeptGame } from "./pfPlan";
 import { PF_CHUNK, pfCache, pfCacheKey, pfFraction, pfMinutes, pfStatusOf } from "@/features/study/pfStore";
 
 /** The solver call for one request (its mode and signal bound). */
@@ -51,6 +53,8 @@ export interface PfDemandOptions {
   signal?: AbortSignal;
   onStatus?: (s: PfDemandStatus) => void;
   now?: () => number;
+  /** the solver build, for the games this browser kept from it (`kept`) */
+  version?: string;
 }
 
 /** The node, or why a finished solve couldn't be had (pfGrade.ts PfAsked's `unsolved`), `later` where the time budget
@@ -85,6 +89,16 @@ export class PfDemand {
     private readonly o: PfDemandOptions,
   ) {
     this.now = o.now ?? (() => Date.now());
+  }
+
+  /** The games this browser solved before for a grade and keeps, the newest first. */
+  async kept(): Promise<KeptGame[]> {
+    return this.o.version === undefined ? [] : ((await pfCache.games(this.o.version)) as { table: string; tree: OwnTree }[]).filter((g) => g.tree?.sizing === "chart");
+  }
+
+  /** Seconds of the budget left. */
+  left(): number {
+    return this.o.budgetS - this.usedS;
   }
 
   /** The node at `state` (a preflop-solve request), the game solved first where it must be, within the budget: Analyze's
@@ -204,7 +218,7 @@ export class PfDemand {
     try {
       const x = (await this.ask({ ...state, preflop_solve: { export: true } })).data;
       if (x.study === "pf_export" && typeof x.blob === "string" && typeof x.key === "string")
-        await pfCache.put(pfCacheKey(version, x.key), { blob: x.blob, it: Number(x.iterations) || 0, mbb: typeof x.mbb === "number" ? x.mbb : null, at: Date.now() });
+        await pfCache.put(pfCacheKey(version, x.key), { blob: x.blob, it: Number(x.iterations) || 0, mbb: typeof x.mbb === "number" ? x.mbb : null, at: Date.now(), game: { table: tableKey(state), tree: state.pf_tree ?? null } });
     } catch {
       /* (not kept: solved again next time) */
     }
