@@ -5,6 +5,7 @@
 import { useState } from "react";
 import { rowKeys } from "@/components/rowKeys";
 import type { AdvisorResponse } from "@/solver/protocol";
+import { perHandDealt } from "@/solver/provenance";
 import { pfFraction, pfMinutes, pfStalled, pfStatusOf, type PfRun } from "./pfSolve";
 import { SEATS } from "@/poker/seats";
 import { overCap } from "./pfCap";
@@ -273,7 +274,7 @@ export function PfProgress({ run, onStop }: { run: PfRun; onStop: () => void }) 
         <span className="inline-block h-2 w-2 animate-pulse rounded-full bg-accent" />
         <span>
           Solving this game's preflop: <b>{run.it}</b> iterations
-          {run.mbb != null ? `, ${num(run.mbb)} mbb/hand from equilibrium` : ""} · {Math.round(run.secs)} s
+          {run.mbb != null ? `, ${num(perHandDealt(run.mbb, run.base.players))} mbb/hand from equilibrium` : ""} · {Math.round(run.secs)} s
         </span>
         <span className="flex-1" />
         {run.stop ? (
@@ -343,7 +344,7 @@ export function PfNote({ res, running, onContinue }: { res: AdvisorResponse; run
   if (!p) return null;
   return (
     <div role="group" aria-label="About the preflop solve" className="space-y-1 text-xs text-muted">
-      {pfStalled(p) && <p>Stopped above its {num(p.target_mbb ?? 0)} mbb target.</p>}
+      {pfStalled(p) && <p>Stopped above its {num(perHandDealt(p.target_mbb ?? 0, res.players))} mbb target.</p>}
       {!p.done && (
         <p className="text-warn">
           Not finished: the numbers can still move.{" "}

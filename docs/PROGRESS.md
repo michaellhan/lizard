@@ -7445,3 +7445,13 @@ a grade: `grading/`, `pfGrade.ts` and Analyze's grading are unchanged (W19's). T
   three widths. That one passes in CI's older Chromium and fails the same on a branch without this work: in Chrome 160 the
   focus goes to "← Back" at the end of the line, and Study takes no number key from a button. Not fixed here. Not tried: Safari,
   Firefox, a real phone.
+
+## 2026-12-15: the preflop solves' distance said per hand dealt; a number key from the line's buttons in Study
+
+- The preflop solver's mbb/hand counts deals that share a card as worth 0, so the app showed 6-max games a third too close to
+  equilibrium (found by the W20 pilot, checked on the engine's root reaches). The badge, the solve's progress and its target now
+  say it per hand dealt (`perHandDealt`, ACCURACY 49). No strategy, EV or grade changed.
+- Study: 1-9 play an action with focus on Back, Forward or a step of the line too. In current Chrome the end of the line left
+  focus on Back, where numbers did nothing (`content.e2e.ts` "the line walked by its breadcrumb" failed there, passes now).
+- Run: typecheck and eslint clean; 6 Vitest files around the preflop solve, 181 passed; Study's 3 key and focus files, 109
+  passed; that browser test at three widths in Chrome 160.

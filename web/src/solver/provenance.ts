@@ -313,11 +313,16 @@ export function provenanceOf(r: AdvisorResponse, ctx: ProvenanceContext): Proven
   return p;
 }
 
+/** A preflop solve's distance a seat, mbb, per hand dealt. The solver adds it up with a deal where another player holds one
+ * of yours counted as worth 0 (pf_game.py exploitability), so its own figure is that share short of it: each opponent's two
+ * cards miss yours in 1,225 of 1,326 (docs/ACCURACY.md 49). With no count of players it's left as the solver's. */
+export const perHandDealt = (mbb: number, players: unknown): number => (typeof players === "number" && players >= 2 && players <= 10 ? mbb / (1225 / 1326) ** (players - 1) : mbb);
+
 /** A preflop solve's node (pf_study.Solve.node): its distance in mbb/hand a seat, where its solve came from, and
  * approximate while the solve isn't finished or on a line it rarely or never plays (its "rough"). */
 function preflopSolveOf(r: AdvisorResponse, p: Provenance): void {
   const st = (typeof r.pf_solve === "object" && r.pf_solve ? r.pf_solve : {}) as { mbb?: unknown; done?: unknown; stored?: unknown; cached?: unknown; key?: unknown };
-  if (typeof st.mbb === "number") p.mbbPerHand = st.mbb;
+  if (typeof st.mbb === "number") p.mbbPerHand = perHandDealt(st.mbb, r.players);
   // (the game's identity, for a grade's version: grading/version.ts; stored, or run in this browser now or before)
   if (typeof st.key === "string" && /^[\w.-]+$/.test(st.key)) p.pfGame = `${st.key}:${st.stored === true ? "stored" : "solved"}`;
   // Lizard's preflop solver (engine/pf_solve.py) names its model and, past 6 players, the tree's limits; upstream's names neither

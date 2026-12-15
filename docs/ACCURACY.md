@@ -81,7 +81,7 @@ Section 4 quotes both kinds of number and says which is which.
 | Where | Measure | Note |
 |---|---|---|
 | 3- and 4-way solves | Mean best-response gain of the players, % of the pot (`advisor.py:5423`) | There is no Nash guarantee with 3+ players. A small number means no single player gains much by deviating alone, not that the strategy is "the" equilibrium (`multiway_solver.py:1-10`) [V] |
-| Preflop game solve (Study) | mbb per hand per seat; stops near `TARGET_MBB = 1.5` (`pf_study.py:68`) | Measured in an abstract preflop game (one size per raise, 169 classes, postflop valued by a realization model) [V] |
+| Preflop game solve (Study) | mbb per hand per seat; stops near `TARGET_MBB = 1.5` (`pf_study.py:68`), in the solver's own count, which is under a per-dealt-hand figure (section 49) | Measured in an abstract preflop game (one size per raise, 169 classes, postflop valued by a realization model) [V] |
 | Preflop charts | Percentage points of fold/call/raise share against published spots | Not an equilibrium measure at all [V] |
 | Legacy badge | Under 3% "converged", under 10% "fair", above that "rough" (`advisor.py:200`, `help.js:147`) | LIZARD shows the number itself, with its source |
 
@@ -5858,3 +5858,22 @@ put in) / the pot after rake. Then compare those with section 43's exact shares.
 - `w16c-eval`: the rescoring (`runs.jsonl`, `eval.log`, the frozen `code-5035d52`).
 
 The work took 3.1 CPU hours: 2.8 for the raked solves, 0.3 for the seven preflop solves.
+
+## 49. The preflop solves' distance from equilibrium, per hand dealt (2026-12-15)
+
+**[M]** `pf_game.py`'s `exploitability()` and `values()` add a seat's gain over every pair of classes with the deals that share
+a card worth 0, and don't divide by the share of deals left: 1,225 of 1,326 for each opponent (checked on the engine's own
+root reaches: 0.92383 heads-up, 0.67292 at 6-max). So each figure is that share of the gain per hand dealt:
+
+| Players | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| The solver's figure is this share of the true one | 0.924 | 0.853 | 0.788 | 0.728 | 0.673 | 0.622 | 0.574 | 0.531 |
+| Multiply by | 1.08 | 1.17 | 1.27 | 1.37 | 1.49 | 1.61 | 1.74 | 1.88 |
+
+- **The app** shows the distance per hand dealt since this date (`provenance.ts` `perHandDealt`: the badge, the solve's
+  progress, its target). Before it, 6-max games were shown a third too close to equilibrium.
+- **This document's** "mbb/hand a seat" figures for preflop solves (tournaments' too) are the solver's own, as are
+  `TARGET_MBB` and the stored files' headers: 1.5 there is 2.23 per hand dealt at 6-max.
+- **Unchanged:** every stored strategy, every EV and frequency, and every grade. An EV at a decision is already divided by
+  the deals it counts. Comparisons between models at one number of players keep their order.
+- An answer saved before this date keeps the figure it was saved with.
