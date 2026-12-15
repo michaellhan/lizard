@@ -27,7 +27,7 @@ over PARTS disjoint subsets of FLOPS flops each, so the steps average their nois
 many flops (its rounds take turns over FINE_PARTS disjoint subsets). Subsets are systematic samples
 (gto.flop_library.representative_flops). Every solve is written to RUN/r<round>/ as it finishes and a finished round to
 RUN/round<k>.npz, so a stopped run continues where it was (and a longer plan continues a finished one). At most --workers
-processes, each about 130 MB on the quick tree (bk64s32) and up to 900 MB on the finer one (dealt10).
+processes, each about 130 MB on the quick tree (bk64s32) and up to 970 MB on the finer one (fine_tree).
 """
 from __future__ import annotations
 
@@ -52,6 +52,7 @@ from gto.pf_classes import CLASS_OF, CLASSES  # noqa: E402
 
 K = H.K
 PRIOR_W = H.N_IN.astype(float)
+MAX_MB = 1000                     # the most a process may take
 TRACE = 1e-5                      # the least weight of a class in a flop solve, against the range's heaviest class
 # iterations by pot, times --iters: the deeper the stacks against the pot, the slower a solve settles
 ITER_SCALE = {0: 1.5, 1: 1.0, 2: 0.8, 3: 0.6}
@@ -101,6 +102,14 @@ def tree_config(kind: str, pot: float, stack: float, rake=None, menu=None):
     return cfg
 
 
+def fine_tree(reach) -> str:
+    """The finer tree for these ranges: the river dealt, by as many buckets a card as keep a process under 1 GB. Peaks
+    measured on a two-tone flop, the worst kind: 0.69 GB in 3bet pots by 16 buckets, 0.95 with 1,070 combos in the two ranges
+    by 8, 0.93 with all 1,176 by 6."""
+    n = float(H.N_IN @ (np.asarray(reach) > 0).any(0))
+    return "dealt16" if n <= 900 else "dealt8" if n <= 1200 else "dealt6"
+
+
 def floor(r: np.ndarray, trace: float = TRACE) -> np.ndarray:
     """A range on the scale a flop solve takes it: its heaviest class at 1, every class at least `trace`."""
     return np.maximum(r / max(float(r.max()), 1e-300), trace)
@@ -138,7 +147,10 @@ def _rss():
 
 def _work(job):
     if not os.path.exists(job["out"]):
-        _save(job["out"], **solve_flop(job))
+        res = solve_flop(job)
+        _save(job["out"], **res)
+        if res["info"][3] > MAX_MB:                                        # (stops the run at the first one)
+            raise MemoryError(f"{job['out']} took {res['info'][3]:.0f} MB, over {MAX_MB}: use fewer buckets (fine_tree)")
     return job["out"]
 
 
@@ -201,17 +213,17 @@ class Run:
         `least` left out of the solves)."""
         from gto import flop_library as fl
         tree = tree or self.kw["tree"]
-        reach = self.game.reaches(prof)
+        at = self.game.reaches(prof)
         d = os.path.join(self.dir, tag)
         os.makedirs(d, exist_ok=True)
         jobs, rng = [], {}
         raises = {n.key: n.raises for n in self.game.flops}
         for key, pot, stack in pots(self.game):
-            rng[key] = np.stack([floor(reach[key][p]) for p in (0, 1)])
+            rng[key] = np.stack([floor(at[key][p]) for p in (0, 1)])
             for f in flops:
-                jobs.append(dict(key=key, flop=f, pot=pot, stack=stack, tree=tree,
-                                 reach=np.where(rng[key] < least, 0.0, rng[key]), rake=self.spec.rake,
-                                 menu=menu or self.spec.flop_menu,
+                reach = np.where(rng[key] < least, 0.0, rng[key])
+                jobs.append(dict(key=key, flop=f, pot=pot, stack=stack, reach=reach, rake=self.spec.rake,
+                                 tree=fine_tree(reach) if tree == "fine" else tree, menu=menu or self.spec.flop_menu,
                                  iters=max(20, int(round(iters * ITER_SCALE[raises[key]]))),
                                  out=os.path.join(d, f"{key}_{fl.cards_str(f)}.npz")))
         if self.solver is not None:
@@ -270,7 +282,7 @@ def delta_of(num, den):
         d[p, on] = num[p, on] / den[p, on]
         w = np.sqrt(PRIOR_W[on])[:, None]
         A = X[on] * w
-        c = np.linalg.solve(A.T @ A + 1e-2 * w.T @ w * np.eye(X.shape[1]) / K, A.T @ (d[p, on, None] * w))[:, 0]
+        c = np.linalg.solve(A.T @ A + 1e-3 * w.T @ w * np.eye(X.shape[1]) / K, A.T @ (d[p, on, None] * w))[:, 0]
         d[p, ~on] = np.clip(X[~on] @ c, d[p, on].min(), d[p, on].max())
     return d
 
@@ -462,8 +474,10 @@ def iterate(run: Run, pool, start: str, step: float, log=print):
             fs = sample_of(fine, FINE_PARTS, len(deltas)) if run.solver is None else run.feat.flops
             quick, _ = run.solve_spots(f"r{k}-quick", prof, pool, fs, fine_iters, None, FINE_MENU, FINE_LEAST)
             with fresh_pool(run.kw["workers"]) if pool is not None else contextlib.nullcontext() as big:
-                finer, _ = run.solve_spots(f"r{k}-fine", prof, big, fs, fine_iters, run.kw["fine_tree"], FINE_MENU,
-                                           FINE_LEAST)
+                finer, _ = run.solve_spots(f"r{k}-fine", prof, big, fs, fine_iters, "fine", FINE_MENU, FINE_LEAST)
+            top = max(float(s["info"][3]) for x in finer.values() for s in x if "info" in s)
+            log(f"  r{k}: {fine} flops on the finer tree, {sum(float(s['info'][1]) for x in finer.values() for s in x):.0f}"
+                f" cpu s, at most {top:.0f} MB")
             here = tree_delta(fs, quick, finer, rng)
             deltas.append(here)
         pooled = {key: tuple(np.concatenate([d[key][i] for d in deltas[-FINE_KEEP:]], 1) for i in (0, 1))
@@ -643,7 +657,6 @@ def main():
     r.add_argument("--features")
     r.add_argument("--plan", help="the rounds: see above")
     r.add_argument("--tree", help="the quick tree, on every flop (bk64s32)")
-    r.add_argument("--fine-tree", help="the finer one, on the plan's +flops (dealt10)")
     r.add_argument("--start", default="lz4", help="lz4, equity, or a round's .npz")
     r.add_argument("--step", type=float, default=0.5)
     r.add_argument("--workers", type=int, default=3)
@@ -673,7 +686,7 @@ def main():
         _report(halves(game, load_round(a.dir, a.round)), a.out)
     if a.cmd == "run":
         new = not os.path.exists(os.path.join(a.dir, "run.json"))
-        d = dict(spec="lizard", features="features", tree="bk64s32", fine_tree="dealt10",
+        d = dict(spec="lizard", features="features", tree="bk64s32",
                  plan="96x150+12x200,32/8x100*9,32/8x100+12x200,32/8x100*9,128x200+24x200")
         kw = {k: getattr(a, k) if getattr(a, k) is not None else (v if new else None) for k, v in d.items()}
         kw["workers"] = a.workers

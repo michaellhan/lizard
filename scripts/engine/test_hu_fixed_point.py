@@ -233,12 +233,12 @@ class Loop(unittest.TestCase):
     def test_finer_tree_and_halves(self):
         def solver(job):                                                  # a finer tree that pays the small blind 1% more
             x = street_solver(dict(job, iters=30))
-            if job["tree"] == "fine":
+            if job["tree"].startswith("dealt"):
                 x = {k: v + np.array([[0.01], [-0.01]], np.float32) for k, v in x.items()}
             return dict(x, info=np.zeros(5))
 
         def go(d, plan):
-            r = F.Run(d, solver=solver, feat=self.feat, spec="toy", plan=plan, tree="toy", fine_tree="fine", features="")
+            r = F.Run(d, solver=solver, feat=self.feat, spec="toy", plan=plan, tree="toy", features="")
             return r, F.iterate(r, None, "equity", 0.5, log=lambda s: None)
         with tempfile.TemporaryDirectory() as d:
             r, hist = go(os.path.join(d, "a"), "3x30,3x30+3x30,3x30*2")
@@ -284,7 +284,7 @@ class Loop(unittest.TestCase):
         den[:, :, ::4] = 0.0                                              # (a quarter of the classes, not measured)
         got = F.delta_of(den * true[:, None, :], den)
         np.testing.assert_allclose(got[:, np.arange(K) % 4 > 0], true[:, np.arange(K) % 4 > 0])
-        self.assertLess(np.abs(got - true).max(), 0.004)
+        self.assertLess(np.abs(got - true).max(), 0.01)            # (held to the measured ones' span)
         self.assertTrue((F.delta_of(0 * den, 0 * den) == 0).all())
 
     def test_compare_of_lz4_with_itself(self):
@@ -416,6 +416,10 @@ class RealFlop(unittest.TestCase):
         self.assertEqual(cfg.rake(5.0), 0.25)
         self.assertEqual(cfg.rake(200.0), 0.5)
         self.assertIsNone(F.tree_config("dealt64", 20.0, 90.0).river_buckets)
+        r = np.zeros((2, K))
+        self.assertEqual(F.fine_tree(r), "dealt16")
+        r[0] = 1.0
+        self.assertEqual(F.fine_tree(r), "dealt6")
 
     def check_shares(self, r, a):
         C = FS.meet(self.job(r)["flop"])
