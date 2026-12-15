@@ -47,6 +47,8 @@ describe("the games of a run", () => {
     expect(ids(gs)).toEqual([["h"], ["b", "c"], ["a"]]);
     expect(guessSeconds(state({ players: 2 }))).toBeLessThan(guessSeconds(state()) / 10);
     expect(guessSeconds(state({ stack: 200 }))).toBeGreaterThan(guessSeconds(state()));
+    // (a small open's game takes longer, so it goes after one at a bigger size that answers as many)
+    expect(ids(planGames([w("a", { open: 2.1 }), w("b", { open: 3 })]))).toEqual([["b"], ["a"]]);
   });
   it("read a game this browser kept first, where it holds the line's sizes", () => {
     const kept = [{ table: tableKey(state()), tree: { sizing: "chart" as const, at: { open: 3, four_x: 2.75 } } }];

@@ -47,13 +47,16 @@ export interface PlannedGame<T> {
   guess: number;
 }
 
-/** A solve's time in a browser, roughly, s: measured at 100bb by table size (docs/ACCURACY.md sections 41.6 and 46),
+/** A solve's time in a browser, roughly, s: measured at 100bb by table size (docs/ACCURACY.md sections 41.6 and 46.2),
  * growing with the depth, and with limpers in the tree. Only the order of the games goes by it. */
 const AT_100: Readonly<Record<number, number>> = { 2: 2, 3: 4, 4: 10, 5: 32, 6: 85, 7: 30, 8: 50, 9: 85 };
-export function guessSeconds(state: AdvisorState, limpers = 0): number {
+/** ...and by the open's size, against the charts' 2.5bb: a small one leaves more raises under it, and takes about twice the
+ * iterations to settle. */
+const BY_OPEN: Readonly<Record<string, number>> = { 2.1: 2.75, 3: 0.9, 3.5: 0.75, 4.1: 0.6, 5: 0.5 };
+export function guessSeconds(state: AdvisorState, need?: Pick<PfNeed, "levels" | "limpers">): number {
   const stacks = Object.values(state.stacks ?? {});
   const depth = stacks.length ? stacks.reduce((a, b) => a + b, 0) / stacks.length : (state.stack ?? 100);
-  return (AT_100[state.players ?? 6] ?? 85) * Math.pow(depth / 100, 1.2) * (1 + 0.5 * limpers);
+  return (AT_100[state.players ?? 6] ?? 85) * Math.pow(depth / 100, 1.2) * (1 + 0.5 * (need?.limpers.length ?? 0)) * (BY_OPEN[String(need?.levels.open)] ?? 1);
 }
 
 /** Players from which lines at different sizes share a game. A level a line leaves open is then at another hand's size
@@ -109,7 +112,7 @@ export function planGames<T extends Waiting>(waiting: readonly T[], kept: readon
     }
     for (const g of old) if (g.items.length) out.push({ tree: g.tree, kept: true, items: g.items, guess: 0 });
     for (const [k, items] of asIs) out.push({ tree: JSON.parse(k) ?? undefined, kept: false, items, guess: guessSeconds(items[0]!.state) });
-    for (const g of own) out.push({ tree: treeOf(g.need), kept: false, items: g.items, guess: guessSeconds(g.items[0]!.state, g.need.limpers.length) });
+    for (const g of own) out.push({ tree: treeOf(g.need), kept: false, items: g.items, guess: guessSeconds(g.items[0]!.state, g.need) });
   }
   // (a stable sort: among equals, the order the hands came in)
   const worth = (g: PlannedGame<T>) => (g.kept ? Infinity : g.items.length / Math.max(1, g.guess));
