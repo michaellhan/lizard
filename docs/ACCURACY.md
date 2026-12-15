@@ -320,7 +320,7 @@ approximate (section 3). Preflop rake is one re-pricing rule fitted to one publi
 | 3- and 4-way postflop | Solved with `MWPayoffs` [V] | Who wins when a player busts is averaged: 0.002-0.33% of the pot given up against the exact prize game on a 3-way river (`scripts/bench_mw_icm.py`) [M]. A chip-EV solve on a bubble gives up 3.3-5.5% [M] |
 | 5+ way pots | Flops and turns: betting rules, in chips [M]. Rivers: the N-player solve in prize equity, up to 5-way at Fast and 6-way at Accurate in the browser (section 44.4) [V] | The rules aren't ICM-aware, and say so. A session on a preflop solve's tree never reaches a 4+ way flop (section 44.4) |
 | Preflop | Push/fold solved in prize equity. Other spots: chip charts re-priced by a risk premium with `ICM_COMMIT = 1.0` (`advisor.py:226`), "judgment fit to the published shape" (`README.md:4599`) [V/M]. Lizard's Study (2026-11-11): a class-level preflop solve in prize equity on request, and six stored presets that Practice grades by, section 20 [M]. Since 2026-12-14, 3,595 stored spots (section 44.2) | The charts' risk premium is heuristic. Upstream's preflop solver refuses tournaments (`pf_study.py:187-188`); Lizard's `engine/pf_icm_study.py` takes them in Study, and in Practice and Analyze for the stored spots (section 20.5); since 2026-12-14 also for any other spot of 2 to 9 players restarting from its stacks, solved on demand in the browser where its box is ticked (section 44.5) [V]. A tournament played out, or a session with the box unticked, still plays the charts' risk premium away from the stored spots |
-| Bounties (KO, PKO, mystery) | Proportional model (`icm.py:13-17, 201`) [V] | A convention, not a derivation. Mystery bounties use the average envelope, with no variance [V] |
+| Bounties (KO, PKO, mystery) | Proportional model (`icm.py:13-17, 201`) [V] | A convention, not a derivation: exact if whoever busts a player is drawn in proportion to chips. Against random-pair dynamics (section 44.3) its strategies give up 0.1-6.8 mbb/hand a seat in KO and PKO, and 17-55 mbb/hand in mystery at 6 left [M]. Mystery bounties use the average envelope, with no variance [V] |
 
 ---
 
@@ -5262,10 +5262,60 @@ worth what to whom.
   the proportional strategy's EV loss in the dynamics' game, each against the noise of two dynamics solves with
   different random numbers.
 
-[Filled in when the mini's run finishes (`library-build/runs/w18-bounty`). Preliminary, local, small samples: allin
-dynamics within about 0.6-1.5% of the pool of proportional, small-bet dynamics 2.3-2.7%, and the two dynamics as far
-from each other as from proportional. On a 3-player re-solve, a strategy distance of 3.92% against a noise of 2.35%, and
-a loss of 2.66 mbb against a noise of 0.49.] **[M]**
+**The start states** (all 128 stored bounty spots, 10,000 games each; 68 distinct starts, as the depths share them).
+Each seat's future bounty money by the dynamics against proportional, the largest seat's gap as a share of the pool:
+
+| Format | Spots | All-in dynamics: median, most | Small-bet dynamics: median, most | Monte Carlo error |
+|---|---|---|---|---|
+| PKO | 98 | 0.82%, 3.44% | 0.52%, 3.67% | about 0.3% |
+| KO | 4 | 0.44%, 2.73% | 4.11%, 5.71% (2 spots) | about 0.1% |
+| Mystery | 26 | 1.62%, 6.62% | 0.81%, 6.54% | about 0.2% |
+
+At equal stacks the gaps are within the Monte Carlo error. Where a gap is over 1.5% of the pool (46 of the 121 spots
+run under both dynamics) the two dynamics agree on its direction (cosine 0.96): a stack that covers the table gets less
+than its chips' share. At 6 left with the chip leader on twice the average, proportional gives the leader 4.17 of a
+12.5 mystery pool; the all-in dynamics give 3.34, 20% less, and every other seat a little more. That's the dynamics'
+assumption showing: a random pair plays, 50/50, so a big stack busts players no more often than any other seat does. The
+proportional model assumes the opposite, that whoever busts a player is drawn in proportion to chips. Real tournaments
+lie somewhere between (big stacks are in more all-ins, and win more of them when they cover), and nothing here measures
+where.
+
+**The spots re-solved** (11 spots: the same tree and flop model, 1,500 iterations, every outcome's bounty money from the
+all-in dynamics, 64,000 games a state at 3 left and 16,000 at 5 to 9). "Loss" is what the proportional strategy gives up
+in the dynamics' game, mbb/hand a seat (what a best response gains against it, less the dynamics solve's own distance
+from equilibrium). "Moved" is the share of the mix that changes, weighted by reach. Noise is the same comparison between
+two dynamics solves with different random numbers.
+
+| Spot | Loss, mbb/hand (noise) | Moved (noise) |
+|---|---|---|
+| 3 left, 15bb, equal, PKO 2.5 | 2.80 (0.03) | 3.8% (1.2%) |
+| 3 left, 15bb, chip leader on the button, PKO 2.5 | 0.91 (0.11) | 2.8% (1.6%) |
+| 3 left, 15bb, short stack in the big blind, PKO 5 | 0.09 (0.51) | 1.4% (1.2%) |
+| Final-table bubble, KO 2.5 | 1.79 (0.28) | 2.7% (1.1%) |
+| Final-table bubble, PKO 2.5, heads by stack | 0.55 (0.45) | 1.6% (1.7%) |
+| 6 left, 15bb, equal, PKO 2.5 | 6.79 (0.41) | 2.2% (0.8%) |
+| 6 left, 15bb, chip leader on the button, PKO 2.5, heads by stack | 2.30 (0.32) | 1.9% (0.8%) |
+| 6 left, 15bb, short stack in the big blind, PKO 2.5, its head 3 times the rest | 1.75 (0.18) | 2.3% (1.2%) |
+| 9 left, 15bb, chip leader on the button, PKO 2.5, heads by stack | 2.85 (0.39) | 0.8% (0.4%) |
+| 6 left, 15bb, equal, mystery 2.5 | 17.18 (0.11) | 4.0% (0.6%) |
+| 6 left, 30bb, chip leader on the button, mystery 5 | 55.28 (0.02) | 15.0% (2.7%) |
+
+- **KO and PKO:** 0.1 to 6.8 mbb/hand, the mix 0.8% to 3.8% moved; two of the nine are within noise. For scale, the
+  proportional solves' own distance from equilibrium at these spots is 0.08-2.4 mbb/hand (9.3 at the 3-left short
+  stack).
+- **Mystery:** 17 and 55 mbb/hand, the mix 4% and 15% moved. In a KO or PKO, part of the money (the winner's own head,
+  and in a PKO the halves added to it) goes to whoever wins, a chance that is the chip share under both models. A
+  mystery pays all of its pool on busts, which is exactly what the two models disagree on. And 5 an envelope against a
+  30bb table is a big share of the money. The chip leader's own strategy barely changes (5 mbb); the other seats' does
+  (54-92 mbb), as their share of the envelopes is what moved.
+
+**What's shipped, and why.** Proportional stays. It is the convention the engine and upstream use, it is exact under its
+own assumption, and the browser can price it per outcome at no cost. The dynamics are not a sounder model, only the
+opposite assumption. They take 50-130 s of Monte Carlo a spot natively (over 1,000 states at 16,000 games each), too
+slow for an on-demand browser solve. Shipping them would also swap one unmeasured assumption for another. The measured
+sizes are the bounty model's uncertainty: small for KO and PKO, large for mystery at 6 left. FEATURE_MATRIX's KO / PKO
+and Mystery rows say so. 46 minutes of one mini core (code f2fff2f; `library-build/runs/w18-bounty/start.jsonl`,
+`solve3.jsonl`, `solve6.jsonl`). **[M]**
 
 ### 44.4 Multiway pots in a tournament: what's solved in prize equity
 

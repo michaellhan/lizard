@@ -7289,7 +7289,11 @@ Workstream W11 of the second GAP_PLAN run (ACCURACY section 18.13).
   Tournaments page set them up (ACCURACY 44.2). ⟦BUILD⟧
 - **The bounty model (item 1).** `scripts/pf_icm/bounty_models.py`: the proportional model against a tournament's
   dynamics played out (who busts whom; KO, PKO half to the head and mystery by their rules), at the bounty spots' start
-  states and re-solved (ACCURACY 44.3). ⟦BOUNTY⟧
+  states and re-solved (ACCURACY 44.3). At the 128 starts the gap is 0.8% of the pool at the median for PKO (3.4% at
+  most) and 1.6% for mystery (6.6% at most); where it is big, both dynamics say a covering stack gets less than its chips'
+  share. Re-solved, the proportional strategy gives up 0.1-6.8 mbb/hand a seat in KO and PKO (the mix 0.8-3.8% moved)
+  and 17-55 mbb/hand in mystery at 6 left (4-15%). Proportional stays: the dynamics are the opposite assumption (random
+  pairs), not a sounder model, and 50-130 s of Monte Carlo a spot. 46 minutes of one mini core.
 - **5+ way pots (item 3).** Every multiway solve a tournament reaches pays prize equity; in the browser 3-way pots on
   every street at every speed (a quick 3-way flop checked: 141 iterations, 0.15% of the pot), 4-way flops and turns at
   Fast and Accurate, rivers up to 5-way (Fast) and 6-way (Accurate). 5+ way flops and turns are the betting rules', in
