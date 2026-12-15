@@ -1,10 +1,10 @@
 """Builds the stored tournament preflop solves (engine/pf_icm_stored.py ALL: the stage and format presets, the
-final-table set, the bounty set, the satellite set and the chip EV set; engine/pf_icm.py's game on the calibrated flop model)
-into engine/pf_icm/<key>.bin, the manifest engine/pf_icm/stages.json and engine/pf_icm_keys.py, as scripts/pf/build_stored.py
-builds the cash grid: STORED_ITERS iterations of the same DCFR, one file a game, a line a game in the log
+final-table set, the bounty set, the satellite set, the chip EV set and the real final tables; engine/pf_icm.py's game on
+the calibrated flop model) into engine/pf_icm/<key>.bin, the manifest engine/pf_icm/stages.json and engine/pf_icm_keys.py,
+as scripts/pf/build_stored.py builds the cash grid: STORED_ITERS iterations of the same DCFR, one file a game, a line a game in the log
 (engine/pf_icm/built.jsonl: name, key, nodes, iterations, seconds, mbb/hand a seat, bytes).
 
-    .venv/bin/python scripts/pf_icm/build_stored.py all [--missing] [--set stage|final|bounty|satellite|chips] [--jobs 2]
+    .venv/bin/python scripts/pf_icm/build_stored.py all [--missing] [--set stage|final|bounty|satellite|chips|real] [--jobs 2]
                                                         # every game (of a set), one process each, up to --jobs at once
     .venv/bin/python scripts/pf_icm/build_stored.py stage NAME                          # one game, in this process
     .venv/bin/python scripts/pf_icm/build_stored.py index    # the keys, the page's list of built spots, old files deleted
@@ -213,7 +213,7 @@ if __name__ == "__main__":
         # what Practice graded by before first (the stages and the 105 final-table spots), then the bounty set, the
         # final table's other structures and shapes, the satellites and chip EV; then the 2026-12-14 additions: the
         # unequal and mystery bounties, PKO on the rest of the final-table grid, chip EV's, the wide final-table set on
-        # Lizard's structure and on the three others. Fewest players first within each, so the quick games land first
+        # Lizard's structure and on the three others, and last the real final tables. Fewest players first within each, so the quick games land first
         # and a build stopped early leaves the most used spots done
         core = {s[0] for s in ST.FINAL_TABLE_SET[:len(ST.FT_PLAYERS) * len(ST.FT_DEPTHS) * len(ST.FT_SHAPES)]}
         tier = {"stage": 0, "bounty": 2, "final table": 3, "satellite": 4, "chips": 5}

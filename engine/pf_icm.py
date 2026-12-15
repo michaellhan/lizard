@@ -82,12 +82,14 @@ class Sizes(G.Sizes):
 # ----------------------------------------------------------------------------- the tree
 def build(positions: Sequence[str], stacks: Sequence[float], antes: Sequence[float] = (), sizes: Optional[Sizes] = None,
           max_players: int = 3, max_players_raised: int = 2, sb_limp: bool = True, jam_open: float = JAM_OPEN,
-          pushfold: bool = False, allin_players: int = 3, cold4: bool = True) -> G.Node:
+          pushfold: bool = False, allin_players: int = 3, cold4: bool = True, small_blind: float = 0.5) -> G.Node:
     """The preflop tree for `positions` in seating order (the last two the blinds; heads-up SB, BB), each seat's
     `stacks` (bb at the start of the hand, its ante included) and `antes` (each seat's dead money, bb: a big blind
     ante is the big blind's alone). Nodes as pf_game's: a terminal's `inv` is every seat's chips in (antes included).
     `cold4=False` (7 or more players, as engine/pf_engine.py's): once the pot has been raised twice, a player who hasn't
-    put chips in voluntarily only folds (no cold 4bets, no cold calls of a 3bet or of a jam over a raise)."""
+    put chips in voluntarily only folds (no cold 4bets, no cold calls of a 3bet or of a jam over a raise).
+    `small_blind`: what the small blind posts, bb. Everything the app asks for is at half the big blind; another is for
+    measuring what that costs at a level that has one (scripts/pf_icm/real_as_posted.py)."""
     sizes = sizes or Sizes()
     n = len(positions)
     pos = list(positions)
@@ -199,7 +201,7 @@ def build(positions: Sequence[str], stacks: Sequence[float], antes: Sequence[flo
         return G.Node("dec", player=q, names=names, children=kids, n_raises=n_raises, line=line)
 
     bets = [0.0] * n
-    bets[sb] = min(0.5, cap[sb])
+    bets[sb] = min(small_blind, cap[sb])
     bets[bb] = min(1.0, cap[bb])
     first = 0 if n > 2 else sb
     return rec(bets, frozenset(), frozenset(), 0, -1, first, ())
