@@ -143,6 +143,16 @@ export function CopyForAi({ text }: { text: () => string }) {
   );
 }
 
+/** The key that takes an option (keys.ts `keyHints`), before its name: for the eye only, and not on a phone, which has none. */
+export function KeyCap({ children }: { children: string }) {
+  if (!children) return null;
+  return (
+    <kbd aria-hidden className="mr-2 hidden min-w-5 rounded border border-control/60 bg-bg/50 px-1 text-center font-mono text-xs text-muted sm:inline-block">
+      {children}
+    </kbd>
+  );
+}
+
 /** A key's name beside a control, for the eye only (the control's name stays its label). */
 export function Kbd({ children }: { children: ReactNode }) {
   return (

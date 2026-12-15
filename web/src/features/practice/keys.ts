@@ -25,6 +25,16 @@ export function optionFromKey(key: string, actions: readonly string[]): number {
   return -1;
 }
 
+/** The key drawn on each of `actions` (in the order shown), read back from `optionFromKey` so the two can't differ: its
+ * letter where one is its own (B on a bet, R on a raise, with ⇧ the largest), else its place, and none past the ninth. */
+export function keyHints(actions: readonly string[]): string[] {
+  return actions.map((a, i) => {
+    const size = kindOf(a) === "bet" ? "B" : "R";
+    const letters = [["f", "F"], ["c", "C"], ["a", "A"], [size.toLowerCase(), size], [size, `⇧${size}`]] as const;
+    return letters.find(([key]) => optionFromKey(key, actions) === i)?.[1] ?? (i < 9 ? String(i + 1) : "");
+  });
+}
+
 const RANK: Record<string, number> = { fold: 0, check: 1, call: 1, bet: 2, raise: 2, "all-in": 3 };
 
 /** The order options are shown in, as indices into the answer's own list: fold, check or call, the bets and raises from
@@ -43,6 +53,15 @@ export function aheadOption(actions: readonly string[]): number {
   return check >= 0 ? check : kinds.indexOf("fold");
 }
 
+/** A key that belongs to what's focused, not to the page: typed in a field or on a select (type-ahead there), or Space or
+ * Enter on a tick box or a radio. One you've just clicked takes no other key, or a click there would leave the rest dead. */
+export function takenByField(e: KeyboardEvent): boolean {
+  const at = e.target as HTMLElement | null;
+  const tag = at?.tagName ?? "";
+  if (tag === "INPUT" && /^(checkbox|radio)$/.test((at as HTMLInputElement).type)) return e.key === " " || e.key === "Enter";
+  return /^(INPUT|SELECT|TEXTAREA)$/.test(tag);
+}
+
 /** "Next hand": Enter, Space or N. */
 export const isNextKey = (key: string) => key === "Enter" || key === " " || key.toLowerCase() === "n";
 
@@ -53,7 +72,7 @@ export const KEY_HELP: readonly KeyGroup[] = [
   {
     title: "Your move",
     rows: [
-      { keys: ["1", "–", "9"], what: "Your options, in the order shown (Combos: your answer, 1–4)" },
+      { keys: ["1", "–", "9"], what: "Your options by place, left to right (Combos: your answer, 1–4)" },
       { keys: ["F"], what: "Fold (before your turn: check/fold ahead, on or off)" },
       { keys: ["C", "X"], what: "Check or call" },
       { keys: ["R", "B"], what: "The smallest bet or raise" },

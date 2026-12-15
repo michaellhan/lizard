@@ -24,6 +24,7 @@ import { fromReviewed } from "@/explain/request";
 import { exploitNote } from "./exploit";
 
 const many = (n: number, one: string) => `${n.toLocaleString()} ${one}${n === 1 ? "" : "s"}`;
+import { takenByField } from "./keys";
 import { pfWords } from "./pfGrade";
 import { CopyForAi, Kbd, MixTable, REVEAL_NOTE } from "./HintReveal";
 import { chipsAfter, optionLabel, runEnd, sayMove, setupOf, shownCards, simOf, type Decision, type HandTournament, type PracticeHand, type RangeAt } from "./practice";
@@ -39,7 +40,8 @@ export const signed = (x: number) => `${x > 0 ? "+" : x < 0 ? "−" : ""}${fmt(M
 
 /** Keys for a view of the hand while its tab is shown, `tag` being what's focused (the latest handler, read through a ref:
  * the listener stays, and it's set as the page commits, so a key pressed once the new options show never reaches the last
- * spot's handler). A held key doesn't repeat into the next spot; a modifier, or typing in a field, is someone else's. */
+ * spot's handler). A held key doesn't repeat into the next spot; a modifier, or typing in a field, is someone else's
+ * (keys.ts `takenByField`). */
 export function useHandKeys(active: boolean, onKey: (e: KeyboardEvent, tag: string) => void): void {
   const handler = useRef(onKey);
   useLayoutEffect(() => {
@@ -49,7 +51,7 @@ export function useHandKeys(active: boolean, onKey: (e: KeyboardEvent, tag: stri
     if (!active) return;
     const on = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement | null)?.tagName ?? "";
-      if (e.repeat || e.metaKey || e.ctrlKey || e.altKey || /^(INPUT|SELECT|TEXTAREA)$/.test(tag)) return;
+      if (e.repeat || e.metaKey || e.ctrlKey || e.altKey || takenByField(e)) return;
       handler.current(e, tag);
     };
     window.addEventListener("keydown", on);
@@ -115,10 +117,11 @@ export function ScoreStrip({ session, acc, loss, lossPct, recheck, children }: {
   // (graded more than one way, a single rate or EV figure would add unlike things: each way gets its own, as in History)
   const ways = cellWays(Object.values(session.cells ?? {}));
   const split = GRADE_WAYS.filter((w) => ways[w]);
-  const item = (label: string, value: string) => (
-    <div className="flex items-baseline gap-1.5">
-      <span className="text-xs text-muted">{label}</span>
-      <span className="font-mono">{value}</span>
+  // (`line`: a way's figures take a line of their own, under their label where the two don't fit beside each other)
+  const item = (label: string, value: string, line = false) => (
+    <div className={`flex items-baseline gap-x-1.5 ${line ? "basis-full flex-wrap justify-between" : ""}`}>
+      <span className="whitespace-nowrap text-xs text-muted">{label}</span>
+      <span className={`font-mono ${line ? "text-[0.8125rem]" : ""}`}>{value}</span>
     </div>
   );
   const notes = [
@@ -136,7 +139,7 @@ export function ScoreStrip({ session, acc, loss, lossPct, recheck, children }: {
       {item("Hands", String(session.hands))}
       {item("Decisions graded", String(s.n))}
       {split.length > 1 ? (
-        split.map((w) => <Fragment key={w}>{item(WAY_HEADS[w], wayFigures(w, ways[w]!, sessionUnit(session.opts)))}</Fragment>)
+        split.map((w) => <Fragment key={w}>{item(WAY_HEADS[w], wayFigures(w, ways[w]!, sessionUnit(session.opts)), true)}</Fragment>)
       ) : (
         <>
           {item("Best or correct", s.n ? pct(acc, 0) : "–")}

@@ -14,7 +14,9 @@ import { seatLabel, seatsOf } from "@/poker/seats";
 import { useSettings } from "@/state/settings";
 import { MAX_TABLES } from "./keep";
 import { DecisionView, FallbackMoves, fmt, KeepHand, optionLabel, RangeView, ReviewMistakes, signed, useHandKeys } from "./PracticeParts";
-import { isNextKey, optionFromKey, shownOrder } from "./keys";
+import { PlayingCard } from "@/components/PlayingCard";
+import { KeyCap } from "./HintReveal";
+import { isNextKey, keyHints, optionFromKey, shownOrder } from "./keys";
 import { PRIZE_UNIT } from "@/solver/provenance";
 import { anyHandOnly, INSTANT_FLOPS, isPotDrill, phaseOf, POT_DRILLS, simOf } from "./practice";
 import { optionsAt } from "./pfGrade";
@@ -64,7 +66,8 @@ function useLeave() {
   return { leave, keys };
 }
 
-/** The row above the score: Tables, always, and Spots and Seat from two up, with what they mean and why any is held. */
+/** For the row above the tables: Tables, always, and Spots and Seat from two up; and under the row, what they mean and
+ * why any is held. */
 export function TablesBar({
   room,
   session,
@@ -90,8 +93,8 @@ export function TablesBar({
   const seat = seatOf(useSettings((s) => s.practiceSeat), session.players, spot);
   const seats = seatsFor(session.players, spot);
   return (
-    <div className="space-y-1 text-sm">
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+    <>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
         <div className="flex items-center gap-1.5">
           <span className="text-muted">Tables</span>
           <div
@@ -177,7 +180,7 @@ export function TablesBar({
         )}
       </div>
       {count > 1 && (
-        <p className="text-xs text-muted">
+        <p className="order-last -mt-1 basis-full text-xs text-muted">
           {exploit && isPotDrill(pot)
             ? `Deals ${POT_DRILLS[pot].one}.`
             : fixedGame
@@ -187,7 +190,7 @@ export function TablesBar({
           {stopCost === "kills" && " This browser can't stop a solve: tables wait."}
         </p>
       )}
-    </div>
+    </>
   );
 }
 
@@ -204,6 +207,8 @@ function Dock({ room, snap, state, head }: { room: Room; snap: RoomSnapshot; sta
   const ready = t.answer;
   const key = t.turnKey ?? "";
   const options = optionsAt(h, ready, sim);
+  const order = shownOrder(options);
+  const hints = keyHints(order.map((k) => options[k]!.action));
   const next = queue[0];
   const more = queue.filter((i) => i !== focus).length;
   const busy = tables.filter((x) => !x.hand.result && !x.failed && !x.spent).length;
@@ -218,27 +223,35 @@ function Dock({ room, snap, state, head }: { room: Room; snap: RoomSnapshot; sta
       <p role="status" aria-atomic="true" className="sr-only">
         {said}
       </p>
-      <section aria-label="Your move" className="sticky bottom-0 z-20 min-h-32 space-y-2 panel p-3 text-sm">
-        {/* (focus only rests here, nothing happens on it: a ring would read as a field to type in) */}
-        <h2 ref={head} tabIndex={-1} className="font-medium outline-none!">
-          Table {focus + 1} · {ready ? `your turn · ${seat} · ${sim.current} · pot ${fmt(sim.pot)}bb` : state.text}
-        </h2>
+      <section aria-label="Your move" className="sticky bottom-0 z-20 min-h-28 space-y-2 panel p-3 text-sm">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          {/* (focus only rests here, nothing happens on it: a ring would read as a field to type in) */}
+          <h2 ref={head} tabIndex={-1} className="font-medium outline-none!">
+            Table {focus + 1} · {ready ? `your turn · ${seat} · ${sim.current} · pot ${fmt(sim.pot)}bb` : state.text}
+          </h2>
+          {/* (your cards again, beside what you'd do with them: the tile has them for a screen reader, and a phone has the tile right above) */}
+          {ready && (
+            <span aria-hidden className="hidden gap-1 sm:inline-flex">
+              {h.hands[h.hero]!.map((c) => (
+                <PlayingCard key={c} card={c} size="xs" />
+              ))}
+            </span>
+          )}
+          {ready && <span className="ml-auto hidden text-xs text-faint sm:inline">Letters or 1–9 · ? all keys</span>}
+        </div>
         {ready && (
           <>
-            <div role="group" aria-label="Your options" aria-disabled={guarded || undefined} className={`flex flex-wrap gap-2 ${guarded ? "opacity-50" : ""}`}>
-              {shownOrder(options).map((k, i) => [options[k]!, k, i] as const).map(([a, k, i]) => (
+            {/* (the guard shows on nothing: it's over before you'd read it, and dimming each new spot read as a fault) */}
+            <div role="group" aria-label="Your options" aria-disabled={guarded || undefined} className="flex flex-wrap gap-2">
+              {order.map((k, i) => [options[k]!, k, i] as const).map(([a, k, i]) => (
                 <button
                   key={`${focus}|${key}|${a.action}`}
                   type="button"
                   aria-disabled={guarded || undefined}
                   onClick={() => room.choose(focus, key, k)}
-                  className="rounded-md border border-border bg-surface-2 px-3 py-1.5 hover:bg-surface-3"
+                  className="min-w-20 rounded-md border border-border bg-surface-2 px-3 py-1.5 hover:bg-surface-3"
                 >
-                  {i < 9 && (
-                    <span aria-hidden className="mr-1.5 text-xs text-faint">
-                      {i + 1}
-                    </span>
-                  )}
+                  <KeyCap>{hints[i]!}</KeyCap>
                   {optionLabel(a.action, a.amount_bb)}
                 </button>
               ))}
@@ -389,7 +402,7 @@ export function MultiTables({ room, snap, active, pressRef, side }: { room: Room
     const opts = optionsAt(front.hand, front.answer);
     const order = shownOrder(opts);
     const i = optionFromKey(e.key, order.map((k) => opts[k]!.action));
-    if (i >= 0) room.choose(focus, front.turnKey, order[i]!);
+    if (i >= 0) room.choose(focus, front.turnKey, order[i]!, true);
   });
 
   return (
@@ -440,7 +453,7 @@ export function MultiTables({ room, snap, active, pressRef, side }: { room: Room
           {side}
           {/* (the phone's opens under its tabs) */}
           {view ? (
-            <div className={`hidden sm:block ${queue.includes(focus) ? "opacity-60" : ""}`}>{view}</div>
+            <div className="hidden sm:block">{view}</div>
           ) : (
             <p className="panel p-3 text-sm text-muted">No decision graded yet.</p>
           )}

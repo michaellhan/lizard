@@ -5,7 +5,8 @@ import { createPortal } from "react-dom";
  * One styled menu for every `<select>` in the app, in place of the system's popup. Mounted once at the root: a mouse
  * press or an opening key on a select opens this list under it, and a choice is written back to the select with a
  * change event, so the select stays the control (its value, its name to a screen reader, forms and tests). A touch
- * keeps the phone's own picker.
+ * keeps the phone's own picker. Opened by the mouse, it gives focus back as it closes, picked from or not: left on the
+ * select, the page's single-key shortcuts would all be type-ahead there.
  */
 
 type Item = { kind: "group"; label: string } | { kind: "option"; index: number; label: string; disabled: boolean };
@@ -60,7 +61,14 @@ export function SelectMenu() {
   const pointer = useRef("mouse");
   const typed = useRef({ text: "", at: 0 });
 
-  const close = useCallback(() => setOpen(null), []);
+  const byMouse = useRef(false);
+  const close = useCallback(() => {
+    const sel = openRef.current?.sel;
+    setOpen(null);
+    if (!byMouse.current) return;
+    byMouse.current = false;
+    sel?.blur();
+  }, []);
 
   const show = useCallback((sel: HTMLSelectElement) => {
     const items = readItems(sel);
@@ -94,7 +102,10 @@ export function SelectMenu() {
         e.preventDefault();
         sel.focus();
         if (cur?.sel === sel) close();
-        else show(sel);
+        else {
+          show(sel);
+          byMouse.current = true;
+        }
         return;
       }
       if (cur) close();
@@ -134,6 +145,8 @@ export function SelectMenu() {
             e.stopPropagation();
             return close();
           case "Tab":
+            // (Tab goes on from the select, so it keeps the focus for that)
+            byMouse.current = false;
             return close();
         }
         if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
@@ -155,6 +168,7 @@ export function SelectMenu() {
       if (!sel || e.ctrlKey || e.metaKey) return;
       if (e.key === " " || e.key === "Enter" || e.key === "ArrowDown" || e.key === "ArrowUp" || e.key === "F4") {
         e.preventDefault();
+        byMouse.current = false;
         show(sel);
       }
     };

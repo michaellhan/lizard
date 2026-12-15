@@ -127,7 +127,7 @@ describe("DrillsPanel", () => {
     expect(screen.getByText("Preflop · 6-max 100bb · graded by the preflop solve (a simplified model)")).toBeInTheDocument();
     expect(screen.queryByRole("group", { name: "Board" })).toBeNull();
     expect(told()).toEqual(["Prefloppot 1.5bb · UTG to act · 100bb behind"]);
-    expect(within(options).getAllByRole("button").map((b) => b.textContent)).toEqual(["1raise to 2.5bb", "2fold"]);
+    expect(within(options).getAllByRole("button").map((b) => b.textContent)).toEqual(["Rraise to 2.5bb", "Ffold"]);
     expect(stub.asked.filter((r) => r.state.preflop_solve).at(-1)!.state).toMatchObject({ hero: "UTG", preflop: [], study: true, preflop_solve: true });
     // (and the charts' answer for the hand dealt, which the grade reads beside the solve's: grade.ts CHART_PARTS)
     const charts = stub.asked.at(-1)!.state;
@@ -171,7 +171,7 @@ describe("DrillsPanel", () => {
   it("deals a hand at the spot's node, grades your pick against the stored answer, and deals again on a key", async () => {
     open("spot=srp_btn_bb&view=oop");
     const options = await screen.findByRole("group", { name: "Your options" }, { timeout: 5000 });
-    expect(within(options).getAllByRole("button").map((b) => b.textContent?.replace(/^\d/, ""))).toEqual(["check", "bet 33% (2bb)", "bet 75% (4bb)"]);
+    expect(within(options).getAllByRole("button").map((b) => b.textContent?.replace(/^(⇧?[A-Z]|\d)/, ""))).toEqual(["check", "bet 33% (2bb)", "bet 75% (4bb)"]);
     expect(within(screen.getByRole("group", { name: "Board" })).getAllByRole("img")).toHaveLength(3);
     expect(within(screen.getByRole("group", { name: "Your cards" })).getAllByRole("img")).toHaveLength(2);
     expect(told()).toEqual(["PreflopFolds to BTN. BTN raises to 2.5bb, BB calls", "Floppot 5.5bb · BB to act · 97.5bb behind"]);
@@ -260,7 +260,7 @@ describe("DrillsPanel", () => {
   it("in position facing out of position's first bet (the 3-bet pot's c-bet): the bet said, Study at it", async () => {
     open("spot=3bp_bb_btn&view=ipvsbet");
     const options = await screen.findByRole("group", { name: "Your options" }, { timeout: 5000 });
-    expect(within(options).getAllByRole("button").map((b) => b.textContent?.replace(/^\d/, "")).slice(0, 2)).toEqual(["fold", expect.stringMatching(/^call [\d.]+bb$/)]);
+    expect(within(options).getAllByRole("button").map((b) => b.textContent?.replace(/^(⇧?[A-Z]|\d)/, "")).slice(0, 2)).toEqual(["fold", expect.stringMatching(/^call [\d.]+bb$/)]);
     expect(told()[0]).toBe("PreflopFolds to BTN. BTN raises to 2.5bb, BB 3-bets to 10bb, BTN calls");
     expect(told()[1]).toMatch(/^Floppot 20\.5bb · BB bets (33|75)% \([\d.]+bb\) · BTN to act, [\d.]+bb to call · 90bb behind$/);
     expect(screen.getByRole("combobox", { name: "Decision" })).toHaveDisplayValue("BTN faces BB's bet");
@@ -276,7 +276,7 @@ describe("DrillsPanel", () => {
     expect(new Set(board.map(suitOf)).size).toBe(1);
     expect(told()[1]).toMatch(/^Floppot 5\.5bb · BB checks, BTN bets (33|75)% \(\d+(\.\d+)?bb\) · BB to act, \d+(\.\d+)?bb to call · 97\.5bb behind$/);
     expect(screen.getByText(/store this decision with this texture\./)).toBeInTheDocument();
-    const names = within(screen.getByRole("group", { name: "Your options" })).getAllByRole("button").map((b) => b.textContent?.replace(/^\d/, ""));
+    const names = within(screen.getByRole("group", { name: "Your options" })).getAllByRole("button").map((b) => b.textContent?.replace(/^(⇧?[A-Z]|\d)/, ""));
     expect(names[0]).toBe("fold");
     expect(names[1]).toMatch(/^call \d+(\.\d+)?bb$/);
 
@@ -308,7 +308,7 @@ describe("DrillsPanel", () => {
     expect(within(screen.getByRole("group", { name: "Board" })).getAllByRole("img")).toHaveLength(4);
     expect(screen.getByRole("combobox", { name: "Decision" })).toHaveDisplayValue("BB first to act on the turn");
     expect(within(screen.getByRole("group", { name: "Turn" })).getAllByRole("option")).toHaveLength(4);
-    expect(within(options).getAllByRole("button").map((b) => b.textContent?.replace(/^\d/, "").replace(/ \(.*/, ""))).toEqual(["check", "bet 75%"]);
+    expect(within(options).getAllByRole("button").map((b) => b.textContent?.replace(/^(⇧?[A-Z]|\d)/, "").replace(/ \(.*/, ""))).toEqual(["check", "bet 75%"]);
     expect(told()[1]).toMatch(/^Floppot 5\.5bb · /);
     expect(told()[2]).toMatch(/^Turnpot \d+(\.\d+)?bb · BB to act · \d+(\.\d+)?bb behind$/);
     expect(screen.queryByText(/store their turns/)).toBeNull();

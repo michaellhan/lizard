@@ -10,7 +10,8 @@
 //
 // Above one table each hand is dealt by the tables' Spots and Seat with no chips carried, nothing waits on `pace` and a
 // finished hand deals again by itself after `pause`. The table that needs you comes to the front, and a press meant for
-// the last spot can't land on the next: input waits `guard` ms from when the front changed by itself or its answer came
+// the last spot can't land on the next: a click waits `guard` ms (a key `keyGuard`, as several tables are all in view and a
+// fast hand has read the next before it comes up) from when the front changed by itself or its answer came
 // in, and a dock's button carries its spot's key. Fewer tables set the others aside with their hands and results.
 //
 // Instant flops is what's dealt above one table unless you choose otherwise: each hand is played for you from the flop
@@ -197,6 +198,8 @@ export interface RoomOptions {
   pause?: number;
   /** ms your input waits above one table, from when the table in front changed by itself or its answer came in */
   guard?: number;
+  /** the same for a key, shorter: a key has no double click to catch, only a bounce */
+  keyGuard?: number;
   now?: () => number;
   /** false: nothing is read or written: no kept doc, no record in History, no hand in Analyze, no habits */
   persist?: boolean;
@@ -423,6 +426,7 @@ export class Room {
   private readonly pace: number;
   private readonly pause: number;
   private readonly guard: number;
+  private readonly keyGuard: number;
   private readonly now: () => number;
   private readonly persist: boolean;
   private readonly seedOf: (n: number) => number;
@@ -527,7 +531,8 @@ export class Room {
   constructor(o: RoomOptions = {}) {
     this.pace = o.pace ?? PACE;
     this.pause = o.pause ?? 1600;
-    this.guard = o.guard ?? 350;
+    this.guard = o.guard ?? 250;
+    this.keyGuard = o.keyGuard ?? Math.min(80, this.guard);
     this.now = o.now ?? (() => performance.now());
     this.persist = o.persist ?? true;
     this.seedOf = o.seedOf ?? randomSeed;
@@ -868,13 +873,13 @@ export class Room {
 
   /** Your i-th option at your spot, graded against the answer in hand: at the table in front, or at `table` with the
    * `key` of the spot the option was drawn for, as a dock's button sends them. A press whose table isn't in front or whose
-   * spot has gone is ignored, as is any inside the guard. */
+   * spot has gone is ignored, as is any inside the guard (a key's, for one that was `typed`). */
   choose(i: number): void;
-  choose(table: number, key: string, i: number): void;
-  choose(first: number, key?: string, i = first): void {
+  choose(table: number, key: string, i: number, typed?: boolean): void;
+  choose(first: number, key?: string, i = first, typed = false): void {
     const table = key === undefined ? this.front.focus : first;
     const t = this.tables[table];
-    if (!t || table !== this.front.focus || this.guardLeft() > 0) return;
+    if (!t || table !== this.front.focus || this.guardLeft(typed ? this.keyGuard : this.guard) > 0) return;
     const h = t.hand;
     const sim = simOf(h);
     const need = this.needAt(h, this.mode, sim);
@@ -1320,13 +1325,13 @@ export class Room {
 
   /** The ms left of the guard at the table in front: a press within it was meant for what was there before. A click or S
    * sets none, as you've looked; but an answer that's only now come in can still catch a press. */
-  private guardLeft(): number {
+  private guardLeft(guard = this.guard): number {
     const t = this.tables[this.front.focus];
     if (!this.many || !t || t.waiting === null) return 0;
-    return Math.max(this.front.focusAt, t.readyAt) + this.guard - this.now();
+    return Math.max(this.front.focusAt, t.readyAt) + guard - this.now();
   }
 
-  /** The views are told as it ends, or a guard's dimmed buttons would wait for the next event. */
+  /** The views are told as it ends, or a guarded button would go on saying it's disabled until the next event. */
   private watchGuard(): void {
     clearTimeout(this.guardTimer);
     const left = this.guardLeft();

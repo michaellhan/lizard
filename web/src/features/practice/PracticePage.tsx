@@ -27,10 +27,10 @@ import { ComboQuiz } from "./ComboQuiz";
 import { DrillsPanel } from "./DrillsPanel";
 import { MultiTables, TablesBar } from "./MultiTables";
 import { handHint, HINT_SOURCE } from "./hint";
-import { HintReveal, Kbd, REVEAL_NOTE, RevealedMix } from "./HintReveal";
+import { HintReveal, Kbd, KeyCap, REVEAL_NOTE, RevealedMix } from "./HintReveal";
 import { AheadLine, AskAhead, Carried, DecisionView, FallbackMoves, fmt, HandLine, KeepHand, optionLabel, PlayedOut, ReviewMistakes, RunText, ScoreStrip, SeatView, SpotRange, useHandKeys, type RangeLook } from "./PracticeParts";
 import { gradedOn, optionsAt } from "./pfGrade";
-import { aheadOption, isNextKey, optionFromKey, shownOrder } from "./keys";
+import { aheadOption, isNextKey, keyHints, optionFromKey, shownOrder } from "./keys";
 import { KeysHelp } from "./KeysHelp";
 import { boardShown, gameLabel, mixOf, othersPlay, modelled, pfByDefault, pfSolvable, phaseOf, playsOn, potLabel, rangeAt, runKind, seeking, simOf } from "./practice";
 import type { PfDemandStatus } from "@/grading/pfDemand";
@@ -375,8 +375,8 @@ function FullHands({ pace, pause, guard, active }: { pace: number; pause?: numbe
       {/* (one row of controls, the game a line under it, the score a line: the table, your options and your last decision
           on the first screen, and what explains them below it) */}
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <AskAhead stopCost={snap.stopCost} restarts={snap.restarts} />
         <TablesBar room={room} session={session} count={tables.length} stopCost={snap.stopCost} flops={snap.flops} pressRef={pressRef} />
+        <AskAhead stopCost={snap.stopCost} restarts={snap.restarts} />
       {!many && (
         <details ref={gameRef} className="min-w-0 flex-1 basis-72 panel px-3 py-1.5 text-sm open:basis-full">
           <summary className="cursor-pointer">
@@ -425,6 +425,13 @@ function FullHands({ pace, pause, guard, active }: { pace: number; pause?: numbe
     </div>
   );
 }
+
+/** The options in the order shown, each with its place in the answer's own list and the key drawn on it. */
+const keyed = <A extends { action: string; amount_bb?: number | null }>(opts: readonly A[]) => {
+  const order = shownOrder(opts);
+  const hints = keyHints(order.map((k) => opts[k]!.action));
+  return order.map((k, i) => [opts[k]!, k, hints[i]!] as const);
+};
 
 /** Today's page, one table: the seats and board, your move, your last decision, the hand's log and your decisions. */
 function OneTable({ room, snap, active, side }: { room: Room; snap: RoomSnapshot; active: boolean; side: ReactNode }) {
@@ -604,18 +611,14 @@ function OneTable({ room, snap, active, side }: { room: Room; snap: RoomSnapshot
           )}
           {phase.kind === "hero" && answer && (
             <div role="group" aria-label="Your options" className="flex flex-wrap gap-2">
-              {((opts) => shownOrder(opts).map((k, i) => [opts[k]!, k, i] as const))(optionsAt(hand, answer, sim)).map(([a, k, i]) => (
+              {keyed(optionsAt(hand, answer, sim)).map(([a, k, hint]) => (
                 <button
                   key={a.action}
                   type="button"
                   onClick={() => room.choose(k)}
                   className="rounded-md border border-border bg-surface-2 px-3 py-1.5 text-sm hover:bg-surface-3"
                 >
-                  {i < 9 && (
-                    <span aria-hidden className="mr-1.5 text-xs text-faint">
-                      {i + 1}
-                    </span>
-                  )}
+                  <KeyCap>{hint}</KeyCap>
                   {optionLabel(a.action, a.amount_bb)}
                 </button>
               ))}

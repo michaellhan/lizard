@@ -148,7 +148,7 @@ describe("ReviewPage", () => {
     page();
     fireEvent.click(await screen.findByRole("button", { name: "Retry the next one" }));
     const options = await screen.findByRole("group", { name: "Your options" });
-    expect(within(options).getAllByRole("button").map((b) => b.textContent?.replace(/^\d/, ""))).toEqual(["check", "bet 33% (2bb)"]);
+    expect(within(options).getAllByRole("button").map((b) => b.textContent?.replace(/^(⇧?[A-Z]|\d)/, ""))).toEqual(["check", "bet 33% (2bb)"]);
     expect(options.textContent).not.toMatch(/%.*%/); // no mix shown before you pick
     fireEvent.click(within(options).getByRole("button", { name: /bet 33%/ }));
     const panel = screen.getByRole("region", { name: "Retry" });

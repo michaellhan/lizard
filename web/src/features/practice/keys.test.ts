@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isNextKey, KEY_HELP, optionFromKey, shownOrder } from "./keys";
+import { isNextKey, KEY_HELP, keyHints, optionFromKey, shownOrder, takenByField } from "./keys";
 
 describe("optionFromKey", () => {
   const pre = ["fold", "call", "raise 2.5", "raise 7", "all-in"];
@@ -35,6 +35,43 @@ describe("optionFromKey", () => {
 
   it("takes no other key", () => {
     for (const k of ["k", "s", "n", "Enter", " ", "?"]) expect(optionFromKey(k, pre)).toBe(-1);
+  });
+});
+
+describe("keyHints", () => {
+  it("draws an option's letter, its place where it has none, and nothing past the ninth", () => {
+    expect(keyHints(["fold", "call", "raise 2.5", "raise 7", "all-in"])).toEqual(["F", "C", "R", "⇧R", "A"]);
+    expect(keyHints(["check", "bet 33%", "bet 75%", "bet 125%"])).toEqual(["C", "B", "3", "⇧B"]);
+    expect(keyHints(["fold", "all-in"])).toEqual(["F", "A"]);
+    expect(keyHints(["raise 2.5", "fold"])).toEqual(["R", "F"]);
+    expect(keyHints(Array.from({ length: 11 }, (_, i) => `bet ${i + 1}%`)).slice(7)).toEqual(["8", "9", "", "⇧B"]);
+  });
+
+  it("never draws a key that takes another option", () => {
+    for (const actions of [["fold", "call", "raise 2.5", "raise 7", "all-in"], ["check", "bet 33%", "bet 75%", "bet 125%"], ["raise 2.5", "fold"]])
+      keyHints(actions).forEach((h, i) => expect(optionFromKey(h.startsWith("⇧") ? h[1]! : /\d/.test(h) ? h : h.toLowerCase(), actions)).toBe(i));
+  });
+});
+
+describe("takenByField", () => {
+  const at = (html: string, key: string) => {
+    const box = document.createElement("div");
+    box.innerHTML = html;
+    let taken = false;
+    box.addEventListener("keydown", (e) => (taken = takenByField(e)));
+    box.firstElementChild!.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+    return taken;
+  };
+
+  it("leaves a field and a select every key, and a tick box or a radio only Space and Enter", () => {
+    for (const html of ["<input>", '<input type="number">', "<textarea></textarea>", "<select></select>"]) expect(at(html, "f")).toBe(true);
+    for (const type of ["checkbox", "radio"]) {
+      expect(at(`<input type="${type}">`, "f")).toBe(false);
+      expect(at(`<input type="${type}">`, "1")).toBe(false);
+      expect(at(`<input type="${type}">`, " ")).toBe(true);
+      expect(at(`<input type="${type}">`, "Enter")).toBe(true);
+    }
+    expect(at("<button></button>", "f")).toBe(false);
   });
 });
 

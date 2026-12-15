@@ -18,8 +18,8 @@ import { Lessons } from "@/features/plan/LessonsPanel";
 import { PlanSteps, StartHere, usePlan } from "@/features/plan/PlanPage";
 import { profileName } from "@/features/practice/exploit";
 import { HandStory } from "@/features/practice/HandStory";
-import { Kbd } from "@/features/practice/HintReveal";
-import { isNextKey } from "@/features/practice/keys";
+import { Kbd, KeyCap } from "@/features/practice/HintReveal";
+import { isNextKey, keyHints, optionFromKey } from "@/features/practice/keys";
 import { DecisionView, optionLabel, useHandKeys } from "@/features/practice/PracticeParts";
 import { CAPPED_WORDS } from "@/grading/grade";
 import { seatLabel } from "@/poker/seats";
@@ -467,9 +467,11 @@ function RetryPanel({ m, next, onChanged, onOpen }: { m: MistakeRecord; next: Mi
   };
 
   const options = asked.st === "ready" ? asked.answer.mix : [];
+  const hints = keyHints(options.map((a) => a.action));
   const finished = Boolean(done) || asked.st === "failed";
   useHandKeys((asked.st === "ready" && !done) || finished, (e, tag) => {
-    if (!done && /^[1-9]$/.test(e.key) && Number(e.key) <= options.length) pick(Number(e.key) - 1);
+    const i = done ? -1 : optionFromKey(e.key, options.map((a) => a.action));
+    if (i >= 0) pick(i);
     // (Enter or Space on a focused button or link is that control's own)
     else if (finished && isNextKey(e.key) && (e.key.toLowerCase() === "n" || !/^(BUTTON|A)$/.test(tag))) {
       e.preventDefault();
@@ -576,11 +578,7 @@ function RetryPanel({ m, next, onChanged, onOpen }: { m: MistakeRecord; next: Mi
                 onClick={() => pick(i)}
                 className={`rounded-md border px-3 py-1.5 hover:bg-surface-3 disabled:cursor-default ${done?.tried.chose === a.action ? "border-accent bg-surface-3" : "border-border bg-surface-2"}`}
               >
-                {i < 9 && (
-                  <span aria-hidden className="mr-1.5 text-xs text-faint">
-                    {i + 1}
-                  </span>
-                )}
+                <KeyCap>{hints[i]!}</KeyCap>
                 {optionLabel(a.action, a.amount)}
                 {/* (the price of a call, said on Call, not in the line above) */}
                 {a.action === "call" && story && story.now.toCall > 0 && <>{" "}<span className="text-muted">{bbOf(story.now.toCall)}bb</span></>}

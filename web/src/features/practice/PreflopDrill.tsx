@@ -18,8 +18,8 @@ import { useSolver } from "@/solver/useSolver";
 import { useSettings } from "@/state/settings";
 import { addGraded, type Shared } from "./anySession";
 import { HandStory } from "./HandStory";
-import { Kbd, MixTable } from "./HintReveal";
-import { isNextKey, optionFromKey } from "./keys";
+import { Kbd, KeyCap, MixTable } from "./HintReveal";
+import { isNextKey, keyHints, optionFromKey, takenByField } from "./keys";
 import { gradeLive } from "./liveDeal";
 import { pfActionLabel, pfDeal, pfDecisions, pfDrillState, pfStory, type PfSpotAt } from "./pfDrill";
 import { pfNodeRead } from "./pfGrade";
@@ -129,7 +129,7 @@ export function PreflopDrill({ files, spot, rng, shared }: { files: LibraryFiles
     const onKey = (e: KeyboardEvent) => {
       const { d, picked, choose, next } = keyState.current;
       const tag = (e.target as HTMLElement | null)?.tagName ?? "";
-      if (e.metaKey || e.ctrlKey || e.altKey || /^(INPUT|SELECT|TEXTAREA)$/.test(tag) || e.repeat) return;
+      if (e.metaKey || e.ctrlKey || e.altKey || takenByField(e) || e.repeat) return;
       const i = d && !picked ? optionFromKey(e.key, d.mix.map((a) => a.action)) : -1;
       if (i >= 0) choose(i);
       else if (picked && isNextKey(e.key) && (e.key.toLowerCase() === "n" || !/^(BUTTON|A)$/.test(tag))) {
@@ -153,6 +153,7 @@ export function PreflopDrill({ files, spot, rng, shared }: { files: LibraryFiles
     );
 
   const { at, hole, mix, provenance, toCall } = state.d;
+  const hints = keyHints(mix.map((a) => a.action));
   const label = (row: Decision["mix"][number]) => pfActionLabel(toCall, row);
   return (
     <div className="space-y-4 lg:grid lg:grid-cols-2 lg:items-start lg:gap-4 lg:space-y-0">
@@ -177,9 +178,7 @@ export function PreflopDrill({ files, spot, rng, shared }: { files: LibraryFiles
               onClick={() => choose(i)}
               className={`rounded-md border px-3 py-1.5 text-sm hover:bg-surface-3 disabled:cursor-default ${picked?.a === i ? "border-accent bg-surface-3" : "border-border bg-surface-2"}`}
             >
-              <span aria-hidden className="mr-1.5 text-xs text-faint">
-                {i + 1}
-              </span>
+              <KeyCap>{hints[i]!}</KeyCap>
               {label(row)}
             </button>
           ))}

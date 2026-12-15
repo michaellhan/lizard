@@ -1,10 +1,12 @@
 // One of several tables in Practice (MultiTables.tsx): its number, hand and seat, what it's doing, the board and pot,
-// your cards large, a chip for each seat rather than an oval, and at its foot your made hand and last verdict. A tile
+// your cards large, a two-line chip for each seat rather than an oval, and at its foot your last verdict, short enough that
+// four tiles and the dock fit a laptop's window. A tile
 // never holds your options: there's one dock, for the table in front, so a press can't land on a table you weren't
 // reading. Its state is said in words beside its colour, here and on the phone's tabs, and a verdict always says what
 // answered it, on one line, since a phone has no tooltip. From `sm` a tile's height doesn't follow its hand (the dock
 // sits under the tiles, so a tile growing would move your options under the mouse, with no change of table for the
-// press guard to see): each row keeps to its height, a seat's chip keeps to one line, and the foot is always there.
+// press guard to see): each row keeps to its height, a seat's chip to two lines, and the foot is always there.
+import type { CSSProperties } from "react";
 import { PlayingCard } from "@/components/PlayingCard";
 import { bb } from "@/components/actions";
 import { handName, rank7 } from "@/poker/evaluate";
@@ -67,7 +69,7 @@ export function stateOf(t: RoomTable, i: number, queue: readonly number[]): Tabl
 }
 
 const EDGE: Record<TableState["tone"], string> = {
-  wait: "border-warn",
+  wait: "border-warn/45",
   think: "border-border",
   seek: "border-border opacity-60",
   over: "border-border",
@@ -76,6 +78,8 @@ const EDGE: Record<TableState["tone"], string> = {
 
 export const Spinner = () => <span aria-hidden className="inline-block h-2 w-2 shrink-0 animate-pulse rounded-full bg-accent" />;
 
+/** A seat in two lines, whatever it's doing, so a tile keeps its height: its stack, then what it has in, or its shown
+ * cards and what it collected. */
 function SeatChip({ hand, sim, p }: { hand: PracticeHand; sim: Sim; p: string }) {
   const you = p === hand.hero;
   const folded = !sim.active.has(p);
@@ -83,19 +87,29 @@ function SeatChip({ hand, sim, p }: { hand: PracticeHand; sim: Sim; p: string })
   const bet = sim.cur?.bets[p] ?? 0;
   const won = (runEnd(hand, sim) ?? hand.result)?.pays[p];
   const toAct = !hand.result && sim.toAct === p;
+  const says = won ? `wins ${fmt(won)}` : folded ? "folded" : sim.allin.has(p) ? "all-in" : bet > 0 ? `bet ${fmt(bet)}` : "";
   return (
     <li
       aria-label={`${seatLabel(p, hand.players)}${you ? " (you)" : ""}`}
       aria-current={toAct ? "true" : undefined}
-      className={`inline-flex items-center gap-1 overflow-hidden whitespace-nowrap rounded border px-1.5 py-0.5 text-xs sm:h-6 ${toAct ? "border-accent" : "border-border"} ${you ? "bg-surface-2" : ""} ${folded ? "opacity-50" : ""}`}
+      className={`h-9 overflow-hidden whitespace-nowrap rounded border px-1.5 text-xs leading-4 ${toAct ? "border-accent" : "border-border"} ${you ? "bg-surface-3" : ""} ${folded ? "opacity-45" : ""}`}
     >
-      <span className="font-medium">{seatLabel(p, hand.players)}</span>
-      {/* (shown cards take the stack's place: the chip stays on one line) */}
-      {cards ? cards.map((c) => <PlayingCard key={c} card={c} size="xs" />) : <span className="font-mono text-muted">{fmt(behind(setupOf(hand), sim, p) + (won ?? 0))}</span>}
-      <span className="min-w-0 truncate font-mono">{won ? <span className="text-accent">collected {fmt(won)}</span> : folded ? "folded" : sim.allin.has(p) ? "all-in" : bet > 0 ? `bet ${fmt(bet)}` : ""}</span>
+      <span className="flex justify-between gap-1">
+        <span className={`font-medium ${you ? "text-accent" : ""}`}>{seatLabel(p, hand.players)}</span>
+        <span className="font-mono text-muted">{fmt(behind(setupOf(hand), sim, p) + (won ?? 0))}</span>
+      </span>
+      <span className="flex items-center gap-1 font-mono">
+        {cards?.map((c) => <PlayingCard key={c} card={c} size="xs" />)}
+        <span title={says || undefined} className={`min-w-0 truncate ${won ? "text-accent" : folded ? "text-muted" : ""}`}>
+          {says}
+        </span>
+      </span>
     </li>
   );
 }
+
+/** How many seats a row holds: one row up to five, else two, and on a narrow tile three to a row (two of four). */
+const seatCols = (n: number) => ({ "--seats": n <= 5 ? n : Math.ceil(n / 2), "--seats-narrow": n === 4 ? 2 : Math.min(n, 3) }) as CSSProperties;
 
 /** `i`: its place, from 0. `front`: it's the table in front (on a phone the only one drawn). */
 export function TableTile({ i, t, state, front, onPick, onRetry }: { i: number; t: RoomTable; state: TableState; front: boolean; onPick: () => void; onRetry: () => void }) {
@@ -114,7 +128,7 @@ export function TableTile({ i, t, state, front, onPick, onRetry }: { i: number; 
       aria-label={`Table ${i + 1}`}
       aria-current={front ? "true" : undefined}
       onClick={onPick}
-      className={`space-y-2 rounded-lg border bg-surface p-2.5 text-sm ${front ? "border-accent ring-2 ring-accent" : EDGE[state.tone]} ${front && state.tone === "seek" ? "opacity-60" : ""} ${front ? "" : "hidden sm:block"}`}
+      className={`@container space-y-2 rounded-lg border bg-surface p-2.5 text-sm ${front ? "border-accent ring-2 ring-accent" : EDGE[state.tone]} ${front && state.tone === "seek" ? "opacity-60" : ""} ${front ? "" : "hidden sm:block"}`}
     >
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 sm:flex-nowrap">
         {/* (a click anywhere on the tile picks it: this is the keyboard's way there) */}
@@ -135,31 +149,40 @@ export function TableTile({ i, t, state, front, onPick, onRetry }: { i: number; 
           </span>
         )}
       </div>
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 sm:flex-nowrap">
+      {/* (your cards, the board, then the pot and your made hand: one line, the last pair under the cards on a narrow tile) */}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <div role="group" aria-label="Your cards" className="flex gap-1">
+          {h.hands[h.hero]!.map((c) => (
+            <PlayingCard key={c} card={c} size="lg" />
+          ))}
+        </div>
         <div role="group" aria-label="Board" className="flex gap-1">
           {h.board.map((c, k) => (k < boardShown(h) ? <PlayingCard key={k} card={c} /> : <span key={k} aria-hidden className="inline-block h-11 w-8 rounded border border-dashed border-border" />))}
         </div>
-        <span className="whitespace-nowrap">
-          <span className="text-muted">Pot </span>
-          <span className="font-mono">{fmt(sim.pot)}bb</span>
-        </span>
+        <div className="flex min-w-0 basis-full items-baseline gap-x-3 whitespace-nowrap @sm:flex-1 @sm:basis-0 @sm:flex-col">
+          <span>
+            <span className="text-muted">Pot </span>
+            <span className="font-mono">{fmt(sim.pot)}bb</span>
+          </span>
+          {made && (
+            <span title={made} className="max-w-full truncate text-xs text-muted">
+              {made}
+            </span>
+          )}
+        </div>
       </div>
-      <div role="group" aria-label="Your cards" className="flex gap-1">
-        {h.hands[h.hero]!.map((c) => (
-          <PlayingCard key={c} card={c} size="lg" />
-        ))}
-      </div>
-      <ul aria-label="Seats" className="flex flex-wrap gap-1 sm:grid sm:grid-cols-2">
+      <ul aria-label="Seats" style={seatCols(h.players)} className="grid grid-cols-[repeat(var(--seats-narrow),minmax(0,1fr))] gap-1 @sm:grid-cols-[repeat(var(--seats),minmax(0,1fr))]">
         {seatsOf(h.players).map((p) => (
           <SeatChip key={p} hand={h} sim={sim} p={p} />
         ))}
       </ul>
-      {/* (four lines held from `sm`, with their gaps: your made hand, a verdict's two, the charted one; or in their place what
-          went wrong, three lines at most from `sm` and its Retry, as a tile growing would move the dock. The dock has it whole) */}
-      <div className="space-y-0.5 text-xs sm:min-h-17">
+      {/* (lines held from `sm`, with their gap, as a tile growing would move the dock: on a narrow tile three, a verdict's two
+          and the charted one; on a wide one, where a verdict fits a line, two. Or in their place what went wrong and its
+          Retry, in as many. The dock and the tooltip have it whole) */}
+      <div className="space-y-0.5 text-xs sm:min-h-12.5 sm:@sm:min-h-8.5">
         {trouble ? (
           <div role="alert" className="text-danger">
-            <p title={trouble} className="sm:line-clamp-3">
+            <p title={trouble} className="sm:line-clamp-2 sm:@sm:line-clamp-1">
               {trouble}
             </p>
             {state.tone === "fail" && (
@@ -178,8 +201,11 @@ export function TableTile({ i, t, state, front, onPick, onRetry }: { i: number; 
           </div>
         ) : (
           <>
-            {made && <p className="text-muted">{made}</p>}
-            {verdict && <p title={verdict.title}>{verdict.text}</p>}
+            {verdict && (
+              <p title={verdict.title} className={`sm:line-clamp-2 ${charted ? "sm:@sm:line-clamp-1" : ""}`}>
+                {verdict.text}
+              </p>
+            )}
             {charted && <p className="text-muted">≈ Preflop from the charts, not solved</p>}
           </>
         )}

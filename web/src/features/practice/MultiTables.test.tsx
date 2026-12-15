@@ -513,21 +513,22 @@ describe("the view (multitable.test.js:366)", () => {
     for (const i of [1, 2]) {
       const t = tile(i);
       const foot = t.lastElementChild!;
-      expect(foot.className).toMatch(/sm:min-h-17/);
-      expect(within(t).getByRole("list", { name: "Seats" }).className).toMatch(/sm:grid-cols-2/);
+      expect(foot.className).toMatch(/sm:min-h-12\.5 sm:@sm:min-h-8\.5/);
+      expect(within(t).getByRole("list", { name: "Seats" }).style.getPropertyValue("--seats")).toBe("3");
       for (const chip of within(t).getAllByRole("listitem")) {
-        expect(chip.className).toMatch(/sm:h-6/);
+        expect(chip.className).toMatch(/\bh-9\b/);
         expect(chip.className).toMatch(/whitespace-nowrap/);
       }
-      expect(within(t).getByRole("group", { name: "Board" }).parentElement!.className).toMatch(/sm:flex-nowrap/);
-      expect(within(t).getByText("Pot").parentElement!.className).toMatch(/whitespace-nowrap/);
+      // (your cards, the board and the pot are one row)
+      expect(within(t).getByRole("group", { name: "Board" }).parentElement).toContainElement(within(t).getByRole("group", { name: "Your cards" }));
+      expect(within(t).getByText("Pot").parentElement!.parentElement!.className).toMatch(/whitespace-nowrap/);
       expect(within(t).getByRole("button", { name: new RegExp(`^Table ${i}`) }).parentElement!.className).toMatch(/sm:flex-nowrap/);
       expect(within(t).getByTitle(/…$/).className).toMatch(/sm:truncate/);
     }
     expect(tile(1).lastElementChild).toHaveTextContent(/^$/);
   });
 
-  it("puts a failure in the foot, not above the board, and a shown hand in a seat's stack's place", async () => {
+  it("puts a failure in the foot, not above the board, and a shown hand on a seat's second line", async () => {
     const hand = river(1);
     const failing = betInto(2);
     stub.advice = byHand([hand, { street: "river", actions: [{ action: "check", freq: 1, ev_bb: 0 }] }], [failing, { error: "no such node" }]);
@@ -538,7 +539,6 @@ describe("the view (multitable.test.js:366)", () => {
     fireEvent.click(within(await ready()).getByRole("button", { name: /check/i }));
     const bb = () => within(tile(1)).getByRole("listitem", { name: "BB" });
     await waitFor(() => expect(bb().querySelectorAll('[role="img"]')).toHaveLength(2));
-    expect(bb().querySelector(".text-muted")).toBeNull();
     for (const c of bb().querySelectorAll('[role="img"]')) {
       expect(c.className).toMatch(/\bh-4\b/);
       expect(c.className).not.toMatch(/flex-col/);
@@ -557,10 +557,10 @@ describe("the view (multitable.test.js:366)", () => {
     const hand = river(1);
     stub.advice = byHand([hand, { street: "river", actions: [{ action: "check", freq: 1, ev_bb: 0 }] }]);
     await open(doc([hand, theirMove(2)]));
-    expect(within(tile(1)).queryByText(/^collected /)).toBeNull();
+    expect(within(tile(1)).queryByText(/^wins /)).toBeNull();
     fireEvent.click(within(await ready()).getByRole("button", { name: /check/i }));
     await waitFor(() => expect(within(tile(1)).getByRole("listitem", { name: "BB" }).querySelectorAll('[role="img"]')).toHaveLength(2));
-    expect(within(tile(1)).getAllByText(/^collected /).length).toBeGreaterThan(0);
+    expect(within(tile(1)).getAllByText(/^wins /).length).toBeGreaterThan(0);
     expect(within(tile(1)).getByRole("listitem", { name: "SB" }).querySelectorAll('[role="img"]')).toHaveLength(0);
   });
 
@@ -680,18 +680,18 @@ describe("the dock", () => {
     await open(doc([hand, theirMove(2)]), { guard: 200 });
     const options = await ready();
     expect(options).toHaveAttribute("aria-disabled", "true");
-    expect(options.className).toMatch(/opacity-50/);
+    // (and nothing dims for it, or each new spot would flicker)
+    expect(options.className).not.toMatch(/opacity/);
     fireEvent.click(within(options).getAllByRole("button")[0]!);
     key("1");
     expect(within(tile(1)).queryByText(/Best · flop/)).toBeNull();
-    now += 199;
+    now += 79;
     key("1");
     expect(within(tile(1)).queryByText(/Best · flop/)).toBeNull();
     expect(options).toHaveAttribute("aria-disabled", "true");
-    now += 1;
+    now += 121;
     // (nothing is pressed: the Room's own timer tells the page)
     await waitFor(() => expect(screen.getByRole("group", { name: "Your options" })).not.toHaveAttribute("aria-disabled"), { timeout: 4000 });
-    expect(screen.getByRole("group", { name: "Your options" }).className).not.toMatch(/opacity-50/);
     fireEvent.click(within(screen.getByRole("group", { name: "Your options" })).getByRole("button", { name: /bet 33%/i }));
     await waitFor(() => expect(tile(1)).toHaveTextContent("Best · flop"));
   });
@@ -709,15 +709,16 @@ describe("the dock", () => {
     expect(tile(1)).not.toHaveTextContent(madeOn(hand));
   });
 
-  it("numbers the first nine options, and takes no key past them", async () => {
+  it("draws the key on each option: B and ⇧B on the smallest and largest bet, the places between, none past the ninth", async () => {
     const hand = checkedTo(1);
     const sizes = [5, 10, 15, 20, 25, 33, 50, 66, 75, 100];
     stub.advice = byHand([hand, { street: "flop", pot_bb: 5.5, actions: sizes.map((n) => ({ action: `bet ${n}%`, amount_bb: (n * 5.5) / 100, freq: 0.1, ev_bb: 0 })) }]);
     await open(doc([hand, theirMove(2)]));
     const buttons = within(await ready()).getAllByRole("button");
     expect(buttons).toHaveLength(10);
-    expect(buttons[8]!.textContent).toMatch(/^9/);
-    expect(buttons[9]!.textContent).toMatch(/^bet/);
+    expect(buttons[0]!.textContent).toMatch(/^Bbet 5%/);
+    expect(buttons[8]!.textContent).toMatch(/^9bet/);
+    expect(buttons[9]!.textContent).toMatch(/^⇧Bbet/);
   });
 });
 
@@ -864,6 +865,12 @@ describe("the keys", () => {
     expect(tile(1)).not.toHaveTextContent(/You folded/);
   });
 
+  it("takes a letter while a tick box you've clicked still has focus", async () => {
+    await spots([betInto(1), facing("fold", "call")], [betInto(2), facing("fold", "call")]);
+    key("f", screen.getByRole("checkbox", { name: "Ask ahead" }));
+    await waitFor(() => expect(tile(1)).toHaveTextContent(/You folded/));
+  });
+
   it("takes no key while the Drills tab shows", async () => {
     await spots([betInto(1), facing("fold", "call")], [betInto(2), facing("fold", "call")]);
     fireEvent.click(screen.getByRole("tab", { name: /Drills/ }));
@@ -984,7 +991,7 @@ describe("your verdict", () => {
     expect(screen.getAllByRole("region", { name: decision })).toHaveLength(2);
   });
 
-  it("marks a verdict from one table as dimmed once the front is waiting", async () => {
+  it("keeps your last verdict as bright as the rest while another table waits for you", async () => {
     const a = checkedTo(1);
     const b = checkedTo(2);
     stub.advice = byHand([a, CHECKED], [b, CHECKED]);
@@ -994,26 +1001,26 @@ describe("your verdict", () => {
     key("2");
     await within(tile(1)).findByText(/flop · bet 33%/);
     const rail = screen.getByRole("region", { name: `Table 1, hand ${a.n + 1}, flop` });
-    expect(rail.parentElement!.className).toMatch(/opacity-60/);
+    expect(rail.closest('[class*="opacity"]')).toBeNull();
     key("2");
     await within(tile(2)).findByText(/flop · bet 33%/);
     const now = screen.getByRole("region", { name: `Table 2, hand ${b.n + 1}, flop` });
-    await waitFor(() => expect(now.parentElement!.className).not.toMatch(/opacity-60/));
+    expect(now.closest('[class*="opacity"]')).toBeNull();
   });
 });
 
 describe("a failed table", () => {
-  it("puts what went wrong in place of the foot's lines, three at most from `sm`, all of it in the tooltip", async () => {
+  it("puts what went wrong in place of the foot's lines, two at most from `sm`, all of it in the tooltip", async () => {
     const hand = betInto(1);
     stub.advice = () => ({ error: "no such node" });
     await open(doc([hand, betInto(2)]));
     const says = await within(tile(1)).findByRole("alert");
     const words = within(says).getByText(/No answer to grade this spot against/);
     expect(words).toHaveAttribute("title", "No answer to grade this spot against: no such node");
-    expect(words.className).toMatch(/sm:line-clamp-3/);
+    expect(words.className).toMatch(/sm:line-clamp-2/);
     expect(within(says).getByRole("button", { name: "Retry" })).toBeInTheDocument();
-    expect(within(tile(1)).queryByText(madeOn(hand))).toBeNull();
-    expect(says.parentElement!.className).toMatch(/sm:min-h-17/);
+    expect(says.parentElement).not.toHaveTextContent(madeOn(hand));
+    expect(says.parentElement!.className).toMatch(/sm:min-h-12/);
     // (its neighbour, where nothing's wrong, as it was)
     expect(within(tile(2)).queryByRole("alert")).not.toBeNull();
   });

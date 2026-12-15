@@ -59,8 +59,8 @@ import { drillText } from "./copyForAi";
 import { HAND_GROUPS, handLabel, isHandKey } from "./handFilter";
 import { dealtFrom } from "./texture";
 import { drillHint, DRILL_HINT_SOURCE } from "./hint";
-import { CopyForAi, HintReveal, Kbd, REVEAL_NOTE, RevealedMix } from "./HintReveal";
-import { isNextKey, optionFromKey } from "./keys";
+import { CopyForAi, HintReveal, Kbd, KeyCap, REVEAL_NOTE, RevealedMix } from "./HintReveal";
+import { isNextKey, keyHints, optionFromKey, takenByField } from "./keys";
 import { HandStory } from "./HandStory";
 import { LiveDrill } from "./LiveDrill";
 import { pfDrillable } from "./pfDrill";
@@ -644,7 +644,7 @@ function SpotDrill({
     const onKey = (e: KeyboardEvent) => {
       const { pr, graded, choose, next } = keyState.current;
       const tag = (e.target as HTMLElement | null)?.tagName ?? "";
-      if (e.metaKey || e.ctrlKey || e.altKey || /^(INPUT|SELECT|TEXTAREA)$/.test(tag)) return;
+      if (e.metaKey || e.ctrlKey || e.altKey || takenByField(e)) return;
       if (e.repeat) return;
       // (keys.ts: by place or by what the option is)
       const i = pr && !graded ? optionFromKey(e.key, pr.names) : -1;
@@ -745,9 +745,7 @@ function SpotDrill({
                   onClick={() => choose(i)}
                   className={`rounded-md border px-3 py-1.5 text-sm hover:bg-surface-3 disabled:cursor-default ${graded?.a === i ? "border-accent bg-surface-3" : "border-border bg-surface-2"}`}
                 >
-                  <span aria-hidden className="mr-1.5 text-xs text-faint">
-                    {i + 1}
-                  </span>
+                  <KeyCap>{keyHints(shown.pr.names)[i]!}</KeyCap>
                   {drillActionLabel(shown.pr, name)}
                 </button>
               ))}

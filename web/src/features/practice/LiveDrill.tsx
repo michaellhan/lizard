@@ -23,8 +23,8 @@ import { liveDrillText } from "./copyForAi";
 import { pick, turnCandidates, type TextureFilter } from "./drills";
 import { PastDrills } from "./PastDrills";
 import { liveHint, LIVE_HINT_SOURCE } from "./hint";
-import { CopyForAi, HintReveal, Kbd, MixTable, REVEAL_NOTE, RevealedMix } from "./HintReveal";
-import { isNextKey, optionFromKey } from "./keys";
+import { CopyForAi, HintReveal, Kbd, KeyCap, MixTable, REVEAL_NOTE, RevealedMix } from "./HintReveal";
+import { isNextKey, keyHints, optionFromKey, takenByField } from "./keys";
 import { addGraded, type Shared } from "./anySession";
 import { HandStory } from "./HandStory";
 import { afterLive, freshLiveSession, gradeLive, liveActionLabel, liveMistake, liveMode, liveDrillKey, liveProblem, liveRecord, liveStory, liveStudyLink, liveViewLabel, readLive, type LiveAnswer, type LiveProblem, type LiveSession, type LiveStreet, type LiveView } from "./liveDeal";
@@ -180,7 +180,7 @@ export function LiveDrill({ files, spot, street, view, filter, hand, rng, source
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement | null)?.tagName ?? "";
-      if (e.metaKey || e.ctrlKey || e.altKey || /^(INPUT|SELECT|TEXTAREA)$/.test(tag)) return;
+      if (e.metaKey || e.ctrlKey || e.altKey || takenByField(e)) return;
       if (e.repeat) return;
       // (keys.ts: by place or by what the option is)
       const i = answer && !graded ? optionFromKey(e.key, answer.mix.map((a) => a.action)) : -1;
@@ -213,6 +213,7 @@ export function LiveDrill({ files, spot, street, view, filter, hand, rng, source
       <div className="font-mono">{value}</div>
     </div>
   );
+  const hints = keyHints(answer?.mix.map((a) => a.action) ?? []);
   const label = (row: LiveAnswer["mix"][number]) => (answer ? liveActionLabel(answer, row) : row.action);
   const link = pr ? liveStudyLink(rep, pr) : null;
   const hasEv = !!answer?.mix.every((a) => a.ev !== null);
@@ -305,9 +306,7 @@ export function LiveDrill({ files, spot, street, view, filter, hand, rng, source
                     onClick={() => choose(i)}
                     className={`rounded-md border px-3 py-1.5 text-sm hover:bg-surface-3 disabled:cursor-default ${graded?.a === i ? "border-accent bg-surface-3" : "border-border bg-surface-2"}`}
                   >
-                    <span aria-hidden className="mr-1.5 text-xs text-faint">
-                      {i + 1}
-                    </span>
+                    <KeyCap>{hints[i]!}</KeyCap>
                     {label(row)}
                   </button>
                 ))}
