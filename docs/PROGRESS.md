@@ -7517,7 +7517,9 @@ payouts. The Tournaments page now lists 17, each opening in Study or Practice wi
   50,790 nodes, 324 KB, 1.70 mbb/hand a seat at most in the solver's own count (ACCURACY 49); the stored set is 3,612 spots.
 - **The page** (`RealTableList.tsx`, a folded panel above the form): event, year, players left, average and range of
   stacks, the level, the source's link; Study, Practice and Set up; each seat's chips and each prize. Practice's link is
-  `/practice?play=table&table=<id>` (`setupLink.ts`); its own Stage list doesn't offer them (W22 is changing that form).
+  `/practice?play=table&table=<id>` (`setupLink.ts`); since the merge its own Stage list offers them too. Adding them there showed
+  the New session form refusing every stack that isn't a whole or half big blind, with the browser's own message and
+  nothing from the form: it checks its own fields now (`noValidate`).
 - **What the engine plays differently**, said on the page: a small blind that isn't half the big one (four tables) is
   played as 0.5bb, and the big blind's ante is shared out. Measured by solving
   each table as it was posted (ACCURACY 48.3): sharing the ante moves first-in shares by 0.05 to 0.66 points on average;
@@ -7598,7 +7600,7 @@ payouts. The Tournaments page now lists 17, each opening in Study or Practice wi
 - **The weak cases.** Light tables read about as well as dark ones (every stack right on 46/46 and 33/38 of them),
   Georgia's oldstyle figures read (both hole cards on 24/24), cards half hidden or fanned up to ten degrees and cards with the index in the
   middle read, but these still worst: held-out, both hole cards 15/21 with the index in the middle, 29/38 in Hoefler Text.
-  The older 150-table sweep (no betting drawn): hole cards 150/150, board 147/150, pot 148/150, stacks 860/865 (was 847).
+  The older 150-table sweep (no betting drawn; run before the reader's last fixes, not repeated since): hole cards 150/150, board 147/150, pot 148/150, stacks 860/865 (was 847).
 - **Real screenshots: none yet.** `screenshots/real/` was empty when this ended, so nothing here is measured on a poker
   room's picture. Put some there and run `npm run screenshots:read`.
 - **Found on the way.** The text reader never loaded under the dev server (its worker lacked the isolation header the page
@@ -7610,4 +7612,9 @@ payouts. The Tournaments page now lists 17, each opening in Study or Practice wi
 - **Bundle.** The reader's own chunk, loaded with the panel: 89.5 kB to 146.0 kB (51.8 kB gzipped). The first script is
   the same as main's to the byte count: 350.6 kB built as CI builds it (`VITE_SYNC=on VITE_ARENA=on`). Without those two
   variables both main and this branch come to 361.4 kB, over `postbuild.mjs`'s 358.4: the note on it under W17 is this.
+- **Gates.** Typecheck and lint clean; full Vitest 4,493 passed, 26 skipped; the production build passes, first script
+  350.6 kB. Full e2e on the branch, based on cd0d02b2: 172 passed, 2 skipped, 14 failed. Eleven of those were main's and
+  are fixed there (7k, Session stats, the line walked); two are solves that ran out of time on a loaded Mac (a node lock,
+  a 3-way flop); one is the leak drills test, which took the tournament hand's spot for one of its own (Quick can give it
+  the cash hand's) and now makes it one.
 - Grade: Screenshot import stays PARTIAL (FEATURE_MATRIX) until real screenshots are measured.

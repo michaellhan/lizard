@@ -5,6 +5,7 @@ import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { emptyTally } from "@/features/history/history";
 import { fromSearch } from "@/features/study/studyState";
+import { REAL_TABLE_SET } from "@/features/tournaments/realTables";
 import type { Move } from "@/poker/table";
 import { provenanceOf } from "@/solver/provenance";
 import type { AdvisorResponse, AdvisorState, PlayMove } from "@/solver/protocol";
@@ -312,6 +313,19 @@ describe("the New session form", () => {
         tournament: { model: "icm", payouts: [30, 20, 14, 10.5, 8, 6.5, 5, 3.5, 2.5], field: { players: 5, avg: 22 }, stacks: { HJ: 20, CO: 40, BTN: 8, SB: 28, BB: 14 } },
       }),
     );
+  });
+
+  it("sets up a real final table at once: every seat's chips, the ante, the prizes in the event's money", () => {
+    const start = open();
+    pick("Play", "tournament");
+    const st = REAL_TABLE_SET.find((s) => s.name.startsWith("EPT Prague"))!;
+    pick("Stage", st.name);
+    expect(screen.getByRole("combobox", { name: "Players" })).toHaveValue("5");
+    go();
+    const [players, , opts] = start.mock.lastCall!;
+    expect(players).toBe(5);
+    expect(opts.tournament).toMatchObject({ model: "icm", payouts: st.payouts });
+    expect(Object.values(opts.tournament!.stacks!)).toEqual(st.stacks);
   });
 
   it("plays a tournament out where asked, in full hands with your seat moving", () => {

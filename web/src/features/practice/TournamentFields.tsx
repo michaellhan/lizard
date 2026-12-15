@@ -216,6 +216,13 @@ export function TournamentFields({
               ))}
             </optgroup>
           ))}
+          <optgroup label="Real final tables">
+            {REAL_TABLE_SET.map((st) => (
+              <option key={st.name} value={st.name} title={st.about}>
+                {st.name}
+              </option>
+            ))}
+          </optgroup>
           <optgroup label="Bounty set (KO, PKO, mystery)">
             {LISTED_BOUNTIES.map((st) => (
               <option key={st.name} value={st.name} title={st.about}>

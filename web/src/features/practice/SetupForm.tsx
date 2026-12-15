@@ -273,6 +273,8 @@ export function SetupForm({
   return (
     <form
       aria-label="New session"
+      // (the form says itself what's wrong; the browser's check would refuse a 41.35bb stack, off the arrows' half-blind steps)
+      noValidate
       className="flex flex-wrap items-center gap-2 text-sm"
       onFocus={onEdit}
       onChange={(e) => {

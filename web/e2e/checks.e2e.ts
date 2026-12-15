@@ -575,11 +575,14 @@ test("Leak drills on every street: turn and river decisions dealt from what Quic
   await expect(decision.getByText("Blunder", { exact: true })).toHaveCount(0);
   await expect(decision.getByRole("group", { name: "What graded it" })).toContainText(/can't condemn a line: this grade stops at Inaccuracy, short of a clear blunder/);
 
-  // a tournament hand's decision, in a spot of its own, is left out of what's dealt
+  // a tournament hand's decision is left out of what's dealt (put in a spot of its own: Quick can give it the cash hand's,
+  // whose decision is dealt and drilled above)
   const tour = hands.find((h) => h.tournament !== undefined)!;
   const theirs = decisions.find((d) => d.handId === tour.id && d.street !== "preflop" && d.mix?.length);
   if (theirs) {
-    await page.goto(`/lizard/analyze/?drill=${encodeURIComponent(`spot:${theirs.street[0]!.toUpperCase()}${theirs.street.slice(1)} · ${theirs.situation}`)}`);
+    const alone = "Tournament test spot";
+    await putStore(page, "decisions", [{ ...theirs, situation: alone }]);
+    await page.goto(`/lizard/analyze/?drill=${encodeURIComponent(`spot:${theirs.street[0]!.toUpperCase()}${theirs.street.slice(1)} · ${alone}`)}`);
     await expect(drill).toContainText(/None of this leak's decisions is graded with its mix\./);
   }
   await page.goto("/lizard/history/");
