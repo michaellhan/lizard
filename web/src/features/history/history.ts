@@ -11,7 +11,7 @@ import { profileName } from "@/features/practice/exploit";
 import { handLabel, isHandKey } from "@/features/practice/handFilter";
 import { isPotDrill, POT_DRILLS } from "@/features/practice/practice";
 import { isTextureFilter } from "@/features/practice/texture";
-import { mixScoreText, mixSums, readWays as setupWays, timeoutWords, waysWords } from "@/features/practice/ways";
+import { autoWords, mixScoreText, mixSums, readWays as setupWays, timeoutWords, waysWords } from "@/features/practice/ways";
 import { describeLock, type Lock } from "@/features/study/locks";
 import { fromSearch } from "@/features/study/studyState";
 import { scored, type Grade } from "@/grading/grade";
@@ -319,7 +319,7 @@ export interface SessionRow {
   hands?: number;
   net?: number | null;
   /** full hands' decisions that no grade counts (practice/ways.ts), in words: what the mixes scored and against what, and
-   * how many ran out of time */
+   * how many ran out of time or were played for you as not close */
   aside?: string;
   /** exploit sessions: the net over the hands where every move of the opponent's after the flop was the profile's, and
    * the hands left out; null for one kept before 2026-11-10, when the opponent played the equilibrium (exploit.ts) */
@@ -365,7 +365,7 @@ function mixesText(kept: unknown): string {
 /** A kept session as a row of the history. */
 export function rowOf(s: SessionRecord): SessionRow {
   const m = s.meta ?? {};
-  const aside = [mixesText(m.mixes), num(m.timeouts) ? timeoutWords(num(m.timeouts)) : ""].filter(Boolean).join(" · ");
+  const aside = [mixesText(m.mixes), num(m.timeouts) ? timeoutWords(num(m.timeouts)) : "", num(m.auto) ? autoWords(num(m.auto), num(m.passed)) : ""].filter(Boolean).join(" · ");
   const base = { id: s.id, kind: s.kind, at: num(s.startedAt), n: num(s.decisions), split: sessionSplit(s), ...(aside ? { aside } : {}) };
   // (how a full-hands session's decisions were put to you, practice/ways.ts)
   const ways = waysWords(setupWays(m) ?? {}).map((w) => ` · ${w}`).join("");

@@ -49,6 +49,9 @@ export interface PracticeSession {
   mixes?: MixTally;
   /** decisions you ran out of time at (ways.ts): checked or folded for you, and in nothing above */
   timeouts?: number;
+  /** decisions played for you as not close (ways.ts), and the hands that had no other: neither is in anything above */
+  auto?: number;
+  passed?: number;
 }
 
 export interface Rechecked {
@@ -95,14 +98,14 @@ export const afterDeal = (s: PracticeSession): PracticeSession => ({ ...s, dealt
 export const atTables = (s: PracticeSession, n: number): PracticeSession => (n > s.tables ? { ...s, tables: n } : s);
 
 /** The session after your decision `d` at the hand `h` as it stood when you decided; `table`, above one table (from 1).
- * One not graded isn't counted: one made after Reveal or out of time is only noted as that, and one answered by frequency
- * has its own tally. */
+ * One not graded isn't counted: one made after Reveal, out of time or for you is only noted as that, and one answered by
+ * frequency has its own tally. */
 export function afterDecision(s: PracticeSession, h: PracticeHand, d: Decision, table?: number): PracticeSession {
   if (!d.grade) {
     const mixes = mixTally(s.mixes, d);
     // (nothing to note: the same session, so nothing is written for it)
-    if (!d.revealed && !d.timedOut && mixes === s.mixes) return s;
-    return { ...s, ...(mixes ? { mixes } : {}), ...(d.revealed ? { revealed: (s.revealed ?? 0) + 1 } : {}), ...(d.timedOut ? { timeouts: (s.timeouts ?? 0) + 1 } : {}) };
+    if (!d.revealed && !d.timedOut && !d.auto && mixes === s.mixes) return s;
+    return { ...s, ...(mixes ? { mixes } : {}), ...(d.revealed ? { revealed: (s.revealed ?? 0) + 1 } : {}), ...(d.timedOut ? { timeouts: (s.timeouts ?? 0) + 1 } : {}), ...(d.auto ? { auto: (s.auto ?? 0) + 1 } : {}) };
   }
   const rolls = rollTally(s.rolls, d);
   return {
@@ -215,6 +218,7 @@ export const toRecord = (s: PracticeSession, tables = 1): SessionRecord => ({
     ...(s.rolls ? { rolls: s.rolls } : {}),
     ...(s.mixes ? { mixes: s.mixes } : {}),
     ...(s.timeouts ? { timeouts: s.timeouts } : {}),
+    ...(s.auto ? { auto: s.auto, ...(s.passed ? { passed: s.passed } : {}) } : {}),
     byPot: s.byPot,
     sources: s.sources,
     cells: s.cells ?? {},

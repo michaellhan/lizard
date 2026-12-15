@@ -9,7 +9,7 @@ import { regraded } from "./recheck";
 import { Room, type RoomClient, type RoomOptions } from "./room";
 import { freshSession, setupKey, toRecord } from "./session";
 import type { SessionOptions } from "./practice";
-import { drawnAt, pointedAt, rollAt } from "./ways";
+import { drawnAt, HUNT_MAX, HUNT_PAUSE, pointedAt, rollAt } from "./ways";
 
 const prov = (source: Provenance["source"]): Provenance => ({ source, approximate: source === "charts", mode: "quick", transport: "worker", solverVersion: "test", partial: false, receivedAt: 0 });
 const CHART: AdvisorResponse = {
@@ -36,7 +36,7 @@ function client(answer: (s: AdvisorState) => AdvisorResponse = (s) => (s.board ?
   const c: RoomClient = {
     solve: async ({ state }) => ({ data: answer(state), provenance: prov(state.board ? "live" : "charts") }) as SolveResult,
     play: async (state, p) => {
-      const open = ((state.river ?? state.turn ?? state.flop ?? []) as unknown[]).length;
+      const open = [state.flop, state.turn, state.river].filter((x) => Array.isArray(x) && x.length).length;
       const action: PlayMove["action"] = !state.board ? "call" : open ? "fold" : "check";
       return { data: { pos: p.seat, action, name: action, freq: 1 }, provenance: prov("live") } as SolveResult<PlayMove>;
     },
@@ -311,5 +311,117 @@ describe("the time limit in a session", () => {
     const back = keptTables(doc);
     expect(back?.session.timeouts).toBe(1);
     expect(back?.tables[0]?.hand?.decisions[1]).toMatchObject({ timedOut: true, grade: null });
+  });
+});
+
+describe("only close decisions in a session", () => {
+  // (preflop's chart plays call 20%: close; the flop's two EVs are 0.2 bb apart in 5 bb, 4%)
+  const clear = (s: AdvisorState) => (s.board ? FLOP : { ...CHART, actions: [{ action: "fold", freq: 0.02 }, { action: "call", freq: 0.03 }, { action: "raise 2.5", freq: 0.95, amount_bb: 2.5 }] });
+  const visible = (v: "visible" | "hidden") => {
+    vi.spyOn(document, "visibilityState", "get").mockReturnValue(v);
+    document.dispatchEvent(new Event("visibilitychange"));
+  };
+  afterEach(() => vi.restoreAllMocks());
+
+  it("stops at a close one and plays the answer's best at any other, which is in no grade or total", async () => {
+    const room = await play({ close: 2 });
+    expect(at(room)).toMatchObject({ passing: false, stalled: false, answer: { data: CHART } });
+    room.choose(2);
+    await flush();
+    const h = at(room).hand;
+    expect(h.decisions.map((d) => [d.street, d.chose, !!d.auto])).toEqual([
+      ["preflop", "raise 2.5", false],
+      ["flop", "bet 33%", true],
+    ]);
+    expect(h.decisions[1]).toMatchObject({ grade: null, provenance: { source: "live" } });
+    expect(h.result).toMatchObject({ folded: false });
+    const { session } = room.snapshot();
+    expect(session).toMatchObject({ hands: 1, auto: 1, sources: { charts: 1 } });
+    expect(session.passed).toBeUndefined();
+    expect(session.score.n).toBe(1);
+    expect(session.review.length).toBe(1);
+    expect(toRecord(session)).toMatchObject({ decisions: 1, meta: { close: 2, auto: 1 } });
+    // (a hand of yours waits at its end as any does)
+    await flush(5000);
+    expect(at(room).hand.n).toBe(h.n);
+  });
+
+  it("puts the same decision to you where what counts as close is wider", async () => {
+    const room = await play({ close: 5 });
+    room.choose(2);
+    await flush();
+    expect(at(room)).toMatchObject({ passing: false, answer: { data: FLOP } });
+    room.choose(0);
+    await flush();
+    expect(at(room).hand.decisions.every((d) => !d.auto && d.grade)).toBe(true);
+    expect(room.snapshot().session.auto).toBeUndefined();
+  });
+
+  it("goes past hands with nothing close uncounted, and waits after a run of them", async () => {
+    const room = await play({ close: 2 }, { answer: clear });
+    expect(at(room)).toMatchObject({ passing: true, stalled: false, answer: null });
+    expect(at(room).hand.n).toBe(0);
+    await flush(HUNT_PAUSE);
+    expect(at(room).hand.n).toBe(1);
+    await flush(HUNT_PAUSE * HUNT_MAX * 2);
+    expect(at(room)).toMatchObject({ passing: false, stalled: true });
+    const { session } = room.snapshot();
+    expect(session).toMatchObject({ hands: 0, passed: HUNT_MAX, net: 0 });
+    expect(session.auto).toBeGreaterThanOrEqual(HUNT_MAX);
+    expect(session.score.n).toBe(0);
+    expect(session.review).toEqual([]);
+    expect(at(room).lastHand).toBeNull();
+    // (Next hand looks on)
+    room.nextHand();
+    await flush();
+    expect(at(room)).toMatchObject({ passing: true, stalled: false });
+  });
+
+  it("goes on only while the page is there to see it", async () => {
+    const room = await play({ close: 2 }, { answer: clear });
+    visible("hidden");
+    await flush(HUNT_PAUSE * 10);
+    const n = at(room).hand.n;
+    await flush(HUNT_PAUSE * 10);
+    expect(at(room).hand.n).toBe(n);
+    visible("visible");
+    await flush(HUNT_PAUSE * 2);
+    expect(at(room).hand.n).toBeGreaterThan(n);
+  });
+
+  it("looks for one above one table too, each table by itself", async () => {
+    const room = await play({ close: 2 }, { tables: 2, pause: 0, guard: 0 });
+    expect(room.snapshot().tables.slice(0, 2).map((t) => [t.passing, !!t.answer])).toEqual([
+      [false, true],
+      [false, true],
+    ]);
+    const none = await play({ close: 2 }, { tables: 2, pause: 0, guard: 0, answer: clear });
+    await flush(HUNT_PAUSE * HUNT_MAX * 2);
+    expect(none.snapshot().tables.slice(0, 2).every((t) => t.stalled)).toBe(true);
+    expect(none.snapshot().session).toMatchObject({ hands: 0, passed: 2 * HUNT_MAX });
+    none.dealFinished();
+    await flush();
+    expect(none.snapshot().tables.slice(0, 2).some((t) => t.stalled)).toBe(false);
+  });
+
+  it("runs the clock only at a decision that's yours", async () => {
+    const room = await play({ close: 2, clock: 7 }, { answer: clear });
+    expect(room.snapshot().clock).toMatchObject({ running: false });
+    const mine = await play({ close: 2, clock: 7 });
+    expect(mine.snapshot().clock).toMatchObject({ running: true });
+    await flush(7000);
+    expect(mine.snapshot().session).toMatchObject({ timeouts: 1, hands: 1 });
+  });
+
+  it("comes back with a kept session", async () => {
+    const room = await play({ close: 2 });
+    room.choose(2);
+    await flush();
+    const { session } = room.snapshot();
+    const doc = (s: unknown) => JSON.parse(JSON.stringify({ v: 1, n: 2, focus: 0, session: s, tables: [{ hand: at(room).hand, stats: at(room).stats, last: at(room).last, lastHand: null }, null, null, null] })) as unknown;
+    const back = keptTables(doc({ ...session, passed: 3 }));
+    expect(back?.session).toMatchObject({ auto: 1, passed: 3, opts: { close: 2 } });
+    expect(back?.tables[0]?.hand?.decisions[1]).toMatchObject({ auto: true, grade: null });
+    expect(keptTables(doc({ ...session, passed: "3" }))).toBeNull();
   });
 });

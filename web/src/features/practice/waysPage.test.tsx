@@ -171,3 +171,31 @@ describe("the time limit at the table", () => {
     expect(screen.getByRole("timer", { name: "Time left" })).toHaveTextContent(/^2[45] s$/);
   });
 });
+
+describe("only close decisions at the table", () => {
+  const set = (v: string) => () => {
+    const pick = screen.getByRole("combobox", { name: "Decisions" });
+    expect(pick).toHaveValue("");
+    fireEvent.change(pick, { target: { value: v } });
+    expect(pick).toHaveAccessibleDescription(/A decision is close when the EVs of its two best actions are within 2% of the pot of each other.*no grade or stat has it/);
+  };
+
+  it("says what was played for you, and by what", async () => {
+    await start(set("2"));
+    fireEvent.click(within(await options()).getByRole("button", { name: "raise 2.5bb" }));
+    // (the flop's two EVs are 4% of the pot apart)
+    expect(await screen.findByText(/^Played for you, as not close:/)).toHaveTextContent(/^Played for you, as not close: flop bet 33% \(1\.6bb\) \(.+\)\.$/);
+    const score = screen.getByRole("region", { name: "Score" });
+    expect(within(score).getByText("Played for you").nextElementSibling).toHaveTextContent("1");
+    // (the verdict on screen is still that of the decision you made)
+    expect(await lastDecision()).toHaveTextContent(/raise 2\.5/);
+  });
+
+  it("says it's looking while hands with nothing close go by", async () => {
+    stub.answer = (s) => (s.board ? FLOP : { ...CHART, actions: [{ action: "fold", freq: 0.05 }, { action: "raise 2.5", freq: 0.95, amount_bb: 2.5 }] });
+    await start(set("2"));
+    expect(await screen.findByText("Looking for a close decision…")).toHaveAttribute("role", "status");
+    expect(screen.queryByRole("button", { name: "Next hand" })).toBeNull();
+    expect(screen.queryByRole("group", { name: "Your options" })).toBeNull();
+  });
+});

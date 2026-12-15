@@ -60,7 +60,7 @@ describe("a setup link", () => {
   });
 
   it("stands still in an address while nothing about it moves, and is no link without a play", () => {
-    const link = setupLink({ ...LINK, hand: "m:set", rng: "low", answer: "freq", clock: 7 });
+    const link = setupLink({ ...LINK, hand: "m:set", rng: "low", answer: "freq", clock: 7, close: 2 });
     const a = new URLSearchParams(`${query(link)}&other=1`);
     const b = new URLSearchParams(`${query(link)}&other=2`);
     expect(setupLinkKey(a)).toBe(setupLinkKey(b));

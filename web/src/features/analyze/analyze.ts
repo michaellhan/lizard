@@ -377,6 +377,7 @@ const ASIDE: Record<"reveal" | SetAside, string> = {
   reveal: "after Reveal",
   mix: "answered by frequency",
   time: "out of time (checked or folded for you)",
+  auto: "played for you as not close",
 };
 
 /** A Practice hand's decisions that aren't for grading, and why, in a sentence; "" where there are none. (One set aside for

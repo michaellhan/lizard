@@ -124,7 +124,7 @@ const isMixes = (x: unknown) => isObj(x) && Object.entries(x).every(([k, c]) => 
 
 /** A decision as it was taken. A graded one must say what graded it: no number is shown without its source. One made
  * after Reveal has no grade, and keeps the answer that was seen with that answer's source, as one answered by frequency
- * or out of time does. */
+ * or played for you does. */
 const isDecision = (x: unknown): x is Decision =>
   isObj(x) &&
   STREETS.includes(x.street as Street) &&
@@ -141,8 +141,8 @@ const isDecision = (x: unknown): x is Decision =>
   opt(x.recheckFailed, isStr) &&
   opt(x.roll, isRoll) &&
   opt(x.answered, (a) => x.grade === null && isAnswered(a, x.mix)) &&
-  opt(x.timedOut, (t) => x.grade === null && t === true) &&
-  (x.grade === null ? x.provenance === null || ((x.revealed === true || x.offProfile === true || x.answered !== undefined || x.timedOut === true) && isProvenance(x.provenance)) : x.revealed === undefined && isGrade(x.grade) && isProvenance(x.provenance));
+  [x.timedOut, x.auto].every((f) => opt(f, (t) => x.grade === null && t === true)) &&
+  (x.grade === null ? x.provenance === null || ((x.revealed === true || x.offProfile === true || x.answered !== undefined || x.timedOut === true || x.auto === true) && isProvenance(x.provenance)) : x.revealed === undefined && isGrade(x.grade) && isProvenance(x.provenance));
 
 const isHand = (x: unknown): x is PracticeHand =>
   isObj(x) &&
@@ -264,7 +264,7 @@ const isSession = (x: unknown): x is PracticeSession =>
   opt(x.revealed, isCount) &&
   opt(x.rolls, (r) => isObj(r) && isCount(r.n) && isCount(r.hit) && r.hit <= r.n) &&
   opt(x.mixes, isMixes) &&
-  opt(x.timeouts, isCount) &&
+  [x.timeouts, x.auto, x.passed].every((n) => opt(n, isCount)) &&
   opt(x.rechecked, (r) => isObj(r) && [r.done, r.changed, r.failed].every(isCount) && (r.changed as number) <= (r.done as number));
 
 /** A place in the doc: a hand of another game is as lost as one that won't replay, since the table deals on from it. */

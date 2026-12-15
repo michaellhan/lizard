@@ -28,7 +28,7 @@ import { DrillsPanel } from "./DrillsPanel";
 import { MultiTables, TablesBar } from "./MultiTables";
 import { handHint, HINT_SOURCE } from "./hint";
 import { HintReveal, Kbd, KeyCap, REVEAL_NOTE, RevealedMix } from "./HintReveal";
-import { AheadLine, AskAhead, Carried, DecisionView, FallbackMoves, fmt, HandLine, KeepHand, optionLabel, PlayedOut, ReviewMistakes, RunText, ScoreStrip, SeatView, SpotRange, useHandKeys, YourNumber, type RangeLook } from "./PracticeParts";
+import { AheadLine, AskAhead, Carried, DecisionView, FallbackMoves, fmt, HandLine, KeepHand, Looking, optionLabel, PlayedForYou, PlayedOut, ReviewMistakes, RunText, ScoreStrip, SeatView, SpotRange, useHandKeys, YourNumber, type RangeLook } from "./PracticeParts";
 import { gradedOn, optionsAt } from "./pfGrade";
 import { aheadOption, isNextKey, keyHints, optionFromKey, shownOrder } from "./keys";
 import { KeysHelp } from "./KeysHelp";
@@ -43,7 +43,7 @@ import { answering } from "./TableTile";
 import { useHandSounds } from "./sounds";
 import { ClockLine } from "./ClockLine";
 import { MixForm, type MixKeys } from "./MixForm";
-import { asksMix, rollAt, waysWords } from "./ways";
+import { acted, asksMix, HUNT_STOPPED, rollAt, waysWords } from "./ways";
 
 export { optionLabel };
 
@@ -441,7 +441,7 @@ const keyed = <A extends { action: string; amount_bb?: number | null }>(opts: re
 /** Today's page, one table: the seats and board, your move, your last decision, the hand's log and your decisions. */
 function OneTable({ room, snap, active, side }: { room: Room; snap: RoomSnapshot; active: boolean; side: ReactNode }) {
   const { session, tables, kept } = snap;
-  const { hand, answer, failed, error, last, lastRange } = tables[0]!;
+  const { hand, answer, failed, error, last, lastRange, passing, stalled } = tables[0]!;
   const shown = answer && gradedOn(hand, answer);
   const [rangeLook, setRangeLook] = useState<RangeLook>("mix");
   const [retrying, setRetrying] = useState(false);
@@ -455,7 +455,7 @@ function OneTable({ room, snap, active, side }: { room: Room; snap: RoomSnapshot
 
   const sim = useMemo(() => simOf(hand), [hand]);
   const phase = useMemo(() => phaseOf(hand, sim), [hand, sim]);
-  useHandSounds(hand);
+  useHandSounds(hand, passing);
   // an opponent's move under way, or your preflop played for you in a drill; what stopped it, said by seat
   const moving = phase.kind === "villain" || phase.kind === "auto" ? phase : null;
   const alert = error ?? (failed && moving ? `${seatLabel(moving.seat, hand.players)}'s move failed: ${failed}` : null);
@@ -466,7 +466,7 @@ function OneTable({ room, snap, active, side }: { room: Room; snap: RoomSnapshot
   const handKey = `${hand.seed}|${hand.n}`;
   const [aheadFor, setAheadFor] = useState<string | null>(null);
   const ahead = aheadFor === handKey;
-  const live = !hand.result && phase.kind !== "over";
+  const live = !hand.result && phase.kind !== "over" && !passing;
   // (answered by frequency, ways.ts: your options are MixForm's, with the keys passed to it, and no pick is set ahead)
   const mixing = asksMix(session.opts, tables.length);
   const mixKeys = useRef<MixKeys | null>(null);
@@ -482,7 +482,7 @@ function OneTable({ room, snap, active, side }: { room: Room; snap: RoomSnapshot
   // your range beside the table: at your turn, this spot's (its strategy kept back until you act or reveal); between your
   // turns, your last decision's in this hand
   const here = phase.kind === "hero" && shown ? rangeAt(hand, shown.data, shown.provenance, sim) : null;
-  const range = phase.kind === "hero" && shown ? here : hand.decisions.length > 0 ? lastRange : null;
+  const range = phase.kind === "hero" && shown ? here : acted(hand) ? lastRange : null;
   const rangeProv = here ? (modelled(hand, shown!.provenance) ?? shown!.provenance) : range ? (last?.provenance ?? null) : null;
   const rangeEmpty =
     phase.kind === "hero" && shown
@@ -507,28 +507,28 @@ function OneTable({ room, snap, active, side }: { room: Room; snap: RoomSnapshot
       const order = shownOrder(opts);
       const i = optionFromKey(e.key, order.map((k) => opts[k]!.action));
       if (i >= 0) room.choose(order[i]!);
-    } else if (hand.result && (phase.kind === "over" || hand.run)) {
+    } else if (hand.result && !passing && (phase.kind === "over" || hand.run)) {
       // (Enter or Space on a focused button or link is that control's own)
       if (isNextKey(e.key)) {
         if (k !== "n" && /^(BUTTON|A|SUMMARY)$/.test(tag)) return;
         e.preventDefault();
         room.nextHand();
       } else if (k === "o" && runKind(hand, sim)) room.runOut();
-      else if (k === "k" && (kept?.key !== keyOf(session, hand) || kept.st === "error")) room.keep();
+      else if (k === "k" && !stalled && (kept?.key !== keyOf(session, hand) || kept.st === "error")) room.keep();
     }
   });
   // once the hand is over, the next one is a key away
   const nextRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
-    if (hand.result && active) nextRef.current?.focus({ preventScroll: true });
-  }, [hand.result, active]);
+    if (hand.result && active && !passing) nextRef.current?.focus({ preventScroll: true });
+  }, [hand.result, active, passing]);
 
   // (wide: the table, your move and how it graded on the left, the score and your range on the right; narrow: one under
   // the other)
   return (
     <div className="space-y-3 lg:grid lg:grid-cols-[minmax(0,1fr)_380px] lg:items-start lg:gap-4 lg:space-y-0">
       <div className="min-w-0 space-y-3">
-        <section aria-label="Table" className="space-y-3 panel p-3">
+        <section aria-label="Table" className={`space-y-3 panel p-3 ${passing ? "opacity-60" : ""}`}>
           <div className="flex flex-wrap items-center gap-3">
             <div role="group" aria-label="Board" className="flex gap-1">
               {hand.board.map((c, i) =>
@@ -583,20 +583,22 @@ function OneTable({ room, snap, active, side }: { room: Room; snap: RoomSnapshot
               )}
             </div>
           )}
-          {seeking(hand) && !alert && (
+          {passing && <Looking passed={session.passed ?? 0} />}
+          {!passing && <PlayedForYou hand={hand} />}
+          {seeking(hand) && !alert && !passing && (
             <p role="status" className="flex items-center gap-2 text-sm text-muted">
               <span className="inline-block h-2 w-2 animate-pulse rounded-full bg-accent" />
               Dealing {potLabel(hand.pot!)}: the preflop is played for you
               {hand.tries ? ` (deal ${hand.tries + 1})` : ""}…
             </p>
           )}
-          {phase.kind === "villain" && !alert && !seeking(hand) && (
+          {phase.kind === "villain" && !alert && !passing && !seeking(hand) && (
             <p role="status" className="flex items-center gap-2 text-sm text-muted">
               <span className="inline-block h-2 w-2 animate-pulse rounded-full bg-accent" />
               {seatLabel(phase.seat, hand.players)} is thinking…
             </p>
           )}
-          {phase.kind === "deal" && <p className="text-sm text-muted">Dealing the {phase.street}…</p>}
+          {phase.kind === "deal" && !passing && <p className="text-sm text-muted">Dealing the {phase.street}…</p>}
           {canAhead && (
             <div className="flex flex-wrap items-center gap-2 text-sm">
               <button
@@ -616,7 +618,7 @@ function OneTable({ room, snap, active, side }: { room: Room; snap: RoomSnapshot
               </span>
             </div>
           )}
-          {phase.kind === "hero" && !answer && !failed && (
+          {phase.kind === "hero" && !answer && !failed && !passing && (
             <p role="status" className="flex items-center gap-2 text-sm">
               <span className="inline-block h-2 w-2 animate-pulse rounded-full bg-accent" />
               {answering(sim, hand)}…
@@ -640,7 +642,7 @@ function OneTable({ room, snap, active, side }: { room: Room; snap: RoomSnapshot
               ))}
             </div>
           )}
-          {phase.kind === "hero" && (
+          {phase.kind === "hero" && !passing && (
             <HintReveal
               key={spotKey}
               keys={keyable}
@@ -665,8 +667,9 @@ function OneTable({ room, snap, active, side }: { room: Room; snap: RoomSnapshot
               <FallbackMoves hand={hand} onMove={(a) => room.ungraded(a)} />
             </div>
           )}
-          {hand.result && (phase.kind === "over" || hand.run) && (
+          {hand.result && !passing && (phase.kind === "over" || hand.run) && (
             <div className="flex flex-wrap items-center gap-3">
+              {stalled && <p className="basis-full text-sm text-warn">{HUNT_STOPPED}</p>}
               <p role="status" className="text-sm">
                 {hand.result.folded
                   ? "You folded"
@@ -708,15 +711,17 @@ function OneTable({ room, snap, active, side }: { room: Room; snap: RoomSnapshot
                 Next hand
                 <Kbd>N</Kbd>
               </button>
-              <KeepHand
-                kept={kept?.key === keyOf(session, hand) ? kept : null}
-                all={keepAll}
-                onKeep={() => room.keep()}
-                onAll={(all) => {
-                  setSettings({ keepHands: all });
-                  if (all && kept?.key !== keyOf(session, hand)) room.keep();
-                }}
-              />
+              {!stalled && (
+                <KeepHand
+                  kept={kept?.key === keyOf(session, hand) ? kept : null}
+                  all={keepAll}
+                  onKeep={() => room.keep()}
+                  onAll={(all) => {
+                    setSettings({ keepHands: all });
+                    if (all && kept?.key !== keyOf(session, hand)) room.keep();
+                  }}
+                />
+              )}
             </div>
           )}
         </section>

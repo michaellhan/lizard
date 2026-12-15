@@ -295,6 +295,8 @@ describe("a decision after Reveal, in a hand kept", () => {
     expect(validHand(rec as unknown as Record<string, unknown>)).toBe(true);
     const late = practiceRecord({ ...h, decisions: [dec("preflop", false), { ...dec("flop", false), timedOut: true as const }] } as unknown as PracticeHand, SESSION, AT);
     expect(late).toMatchObject({ revealed: ["flop|1"], ungraded: { "flop|1": "time" } });
+    const passed = practiceRecord({ ...h, decisions: [dec("preflop", false), { ...dec("flop", false), auto: true as const }] } as unknown as PracticeHand, SESSION, AT);
+    expect(passed).toMatchObject({ revealed: ["flop|1"], ungraded: { "flop|1": "auto" } });
     expect(asideWords(late)).toBe("One decision out of time (checked or folded for you): not graded.");
     // (a hand from a newer build, or one from before)
     expect(asideWords({ revealed: ["flop|1"], ungraded: { "flop|1": "later" as never } })).toBe("One decision set aside: not graded.");

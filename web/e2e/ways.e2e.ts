@@ -74,3 +74,33 @@ test("Time limit: the clock shown at your decision, and out of time the hand is 
   await expect(score).toContainText("Out of time1");
   expect(problems.errors).toEqual([]);
 });
+
+test("Only close decisions: the rest played for you and said so, and the table stops at one that's close", async ({ page, problems }) => {
+  test.setTimeout(180_000);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await session(page, async () => {
+    const pick = page.getByRole("combobox", { name: "Decisions" });
+    await pick.selectOption("2");
+    await expect(page.getByText(/^A decision is close when the EVs of its two best actions are within 2% of the pot/)).toBeVisible();
+  });
+  const score = page.getByRole("region", { name: "Score" });
+  const next = page.getByRole("button", { name: "Next hand" });
+  // (which decisions are close is the cards': played on until one has been played for you, each stop a graded decision of yours)
+  let mine = 0;
+  for (let k = 0; k < 25 && !(mine && (await score.innerText()).includes("Played for you")); k++) {
+    await expect(options(page).first().or(next)).toBeVisible({ timeout: 90_000 });
+    expect(await overflow(page)).toBeLessThanOrEqual(0);
+    if (await next.isVisible()) await next.click();
+    else {
+      await options(page).last().click();
+      mine += 1;
+      await expect(score).toContainText(`Decisions graded${mine}`);
+    }
+  }
+  expect(mine).toBeGreaterThan(0);
+  await expect(score).toContainText(/Played for you\d+/);
+  // (what the totals leave out is said under what they're graded against)
+  await score.getByText(/^Graded against/).click();
+  await expect(page.getByText(/\d+ decisions? played for you as not close.*: in no grade, total or streak/)).toBeVisible();
+  expect(problems.errors).toEqual([]);
+});

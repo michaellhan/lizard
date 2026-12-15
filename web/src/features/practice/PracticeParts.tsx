@@ -33,7 +33,7 @@ import { mistakes, recent, type Reviewed } from "./review";
 import { LEVEL_HANDS, leftOf, levelOf } from "./tournamentPlay";
 import { sessionUnit, type Kept, type PracticeSession } from "./session";
 import { retrySpot, SessionRetry } from "./SessionRetry";
-import { gradedByWords, MIX_EV_RULE, MIX_RULE, mixLossText, mixRead, mixScoreText, mixSums, rollHint, rollRead, timeoutWords, type Roll } from "./ways";
+import { autoWords, gradedByWords, MIX_EV_RULE, MIX_RULE, mixLossText, mixRead, mixScoreText, mixSums, rollHint, rollRead, timeoutWords, type Roll } from "./ways";
 
 export const fmt = (x: number) => String(Math.round(x * 100) / 100);
 export { optionLabel };
@@ -134,6 +134,7 @@ export function ScoreStrip({ session, acc, loss, lossPct, recheck, children }: {
     session.opts.exploit && !!session.read?.off && `${many(session.read.off, "hand")} left out of Net against the profile.`,
     !!session.rolls && `You took the action your number pointed to at ${session.rolls.hit} of ${many(session.rolls.n, "graded decision")}. No grade goes by the number.`,
     !!session.timeouts && `${timeoutWords(session.timeouts)}: checked or folded for you, and in no grade, total or streak.`,
+    !!session.auto && `${autoWords(session.auto, session.passed ?? 0)}: in no grade, total or streak${session.passed ? ", and those hands aren't counted" : ""}.`,
     !!session.revealed && `${session.revealed} revealed decision${session.revealed === 1 ? "" : "s"} not graded.`,
     s.ne > 0 && SCORE_LOSS_WORDS,
     !!recheck && (recheck.on || recheck.done > 0 || recheck.failed > 0) && RECHECK_WORDS,
@@ -156,6 +157,7 @@ export function ScoreStrip({ session, acc, loss, lossPct, recheck, children }: {
       {mixes.unsolved && item("Mix score, not a solve", mixScoreText(mixes.unsolved))}
       {!!mixes.solved?.ne && item("EV lost per mix", mixLossText(mixes.solved, sessionUnit(session.opts)))}
       {!!session.timeouts && item("Out of time", String(session.timeouts))}
+      {!!session.auto && item("Played for you", String(session.auto))}
       {session.rolls && item("By your number", `${session.rolls.hit} of ${session.rolls.n}`)}
       {!session.opts.preflopOnly && !session.opts.tournament && !session.opts.exploit && item("Net", `${signed(session.net)}bb`)}
       {session.opts.exploit && item("Net against the profile", session.read?.hands ? `${signed(session.read.net)}bb · ${many(session.read.hands, "hand")}` : "–")}
@@ -523,6 +525,29 @@ export function YourNumber({ n, to }: Roll) {
   return (
     <p role="status" aria-label="Random number" className="text-xs text-muted">
       Your number <span className="mx-0.5 rounded border border-accent px-1.5 py-0.5 font-mono text-base font-semibold text-text">{n}</span> {rollHint(to)}
+    </p>
+  );
+}
+
+/** A hand going by in a session of close decisions only (ways.ts): what's being looked for, and, not read out at each, how
+ * many have gone. */
+export function Looking({ passed }: { passed: number }) {
+  return (
+    <p className="flex items-center gap-2 text-sm text-muted">
+      <span aria-hidden className="inline-block h-2 w-2 animate-pulse rounded-full bg-accent" />
+      <span role="status">Looking for a close decision…</span>
+      {passed > 0 && <span className="text-xs">{many(passed, "hand")} gone by so far</span>}
+    </p>
+  );
+}
+
+/** Your moves in this hand that were played for you as not close, each with what answered it. */
+export function PlayedForYou({ hand }: { hand: PracticeHand }) {
+  const moves = hand.decisions.filter((d) => d.auto);
+  if (!moves.length) return null;
+  return (
+    <p className="text-xs text-muted">
+      Played for you, as not close: {moves.map((d) => `${d.street} ${optionLabel(d.chose, d.mix.find((a) => a.action === d.chose)?.amount)} (${d.provenance ? sourceLabel(d.provenance.source) : "no source kept"})`).join(", ")}.
     </p>
   );
 }

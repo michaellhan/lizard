@@ -13,6 +13,9 @@
 //
 // The time limit (`clock`): seconds for each decision, at the table in front. What runs out is checked or folded for you:
 // a move you didn't choose, so it's in no total but the count of them, and Analyze's stats leave it out.
+//
+// Only close decisions (`close`): the session stops for you where the two best actions are nearly worth the same, and
+// plays the answer's best at any other, again a move you didn't choose. A hand that had nothing close goes by uncounted.
 import { seeded } from "@/poker/table";
 import { TOL, whoOf, type Grade } from "@/grading/grade";
 import type { ResultSource } from "@/solver/types";
@@ -25,6 +28,10 @@ export type RollEnd = "high" | "low";
 export const CLOCKS = [7, 15, 25, 40] as const;
 export type ClockSeconds = (typeof CLOCKS)[number];
 
+/** How close the two best actions' EVs are for a decision to be a close one, % of the pot. */
+export const CLOSES = [1, 2, 5] as const;
+export type ClosePct = (typeof CLOSES)[number];
+
 /** The part of a session's setup that says how its decisions are put to you. Each is left out where it's off, so a setup
  * kept before there was one is the same setup. */
 export interface PlayWays {
@@ -33,6 +40,8 @@ export interface PlayWays {
   answer?: "freq";
   /** seconds for each decision */
   clock?: ClockSeconds;
+  /** only decisions whose two best actions are this close, % of the pot, are put to you */
+  close?: ClosePct;
 }
 
 const ENDS: readonly unknown[] = ["high", "low"];
@@ -46,20 +55,22 @@ export function readWays(o: Record<string, unknown>): PlayWays | null {
   if (answer !== undefined && answer !== "freq") return null;
   const clock = o.clock ?? undefined;
   if (clock !== undefined && !(CLOCKS as readonly unknown[]).includes(clock)) return null;
-  return { ...(rng ? { rng: rng as RollEnd } : {}), ...(answer ? { answer } : {}), ...(clock ? { clock: clock as ClockSeconds } : {}) };
+  const close = o.close ?? undefined;
+  if (close !== undefined && !(CLOSES as readonly unknown[]).includes(close)) return null;
+  return { ...(rng ? { rng: rng as RollEnd } : {}), ...(answer ? { answer } : {}), ...(clock ? { clock: clock as ClockSeconds } : {}), ...(close ? { close: close as ClosePct } : {}) };
 }
 
 /** A link's params for them (setupLink.ts), and what's in one, to be read as a kept setup's is. */
-export const WAY_PARAMS = ["rng", "answer", "clock"] as const;
-const NUMBERS: ReadonlySet<string> = new Set(["clock"] satisfies (keyof PlayWays)[]);
+export const WAY_PARAMS = ["rng", "answer", "clock", "close"] as const;
+const NUMBERS: ReadonlySet<string> = new Set(["clock", "close"] satisfies (keyof PlayWays)[]);
 export const linkedWays = (p: URLSearchParams): PlayWays => Object.fromEntries(WAY_PARAMS.flatMap((k) => (p.has(k) ? [[k, NUMBERS.has(k) ? Number(p.get(k)) : p.get(k)]] : [])));
 
 /** The ways of a setup alone. */
-export const waysOf = (o: PlayWays): PlayWays => ({ ...(o.rng ? { rng: o.rng } : {}), ...(o.answer ? { answer: o.answer } : {}), ...(o.clock ? { clock: o.clock } : {}) });
+export const waysOf = (o: PlayWays): PlayWays => ({ ...(o.rng ? { rng: o.rng } : {}), ...(o.answer ? { answer: o.answer } : {}), ...(o.clock ? { clock: o.clock } : {}), ...(o.close ? { close: o.close } : {}) });
 
 /** A setup's ways in words, each on its own. */
 export const waysWords = (o: PlayWays): string[] =>
-  [o.rng ? `random number (${o.rng} is aggressive)` : "", o.answer ? "answering by frequency" : "", o.clock ? `${o.clock} s a decision` : ""].filter(Boolean);
+  [o.rng ? `random number (${o.rng} is aggressive)` : "", o.answer ? "answering by frequency" : "", o.clock ? `${o.clock} s a decision` : "", o.close ? `close decisions only (within ${o.close}% of the pot)` : ""].filter(Boolean);
 
 // ---- the random number
 
@@ -307,3 +318,37 @@ export const clockWarns = (limit: number) => (limit >= 15 ? 5 : 3);
 
 /** "3 decisions ran out of time", for a session's totals. */
 export const timeoutWords = (n: number) => `${n} decision${n === 1 ? "" : "s"} ran out of time`;
+
+// ---- only close decisions
+
+/** Where the answer has no EV for every action, as the charts haven't: how often the second most played action is played
+ * at least, for the decision to be a close one. */
+export const CLOSE_FREQ = 0.2;
+
+/** Whether a decision is a close one: the two best actions' EVs within `pct`% of the pot of each other, or, with no EV for
+ * every action, the second most played at CLOSE_FREQ or more. One with a single action isn't. */
+export function isClose(mix: EvMix, pot: number, pct: ClosePct): boolean {
+  if (mix.length < 2) return false;
+  const second = (xs: number[]) => xs.sort((a, b) => b - a)[1]!;
+  if (mix.every((a) => a.ev !== null)) {
+    const evs = mix.map((a) => a.ev!);
+    return Math.max(...evs) - second(evs) <= (pct / 100) * pot + 1e-9;
+  }
+  const total = mix.reduce((x, a) => x + Math.max(0, a.freq || 0), 0);
+  return total > 0 && second(mix.map((a) => Math.max(0, a.freq || 0))) / total >= CLOSE_FREQ - 1e-9;
+}
+
+/** The hands in a row with nothing close that go by before the session waits for you, and ms each stays. */
+export const HUNT_MAX = 40;
+export const HUNT_PAUSE = 250;
+
+/** The rule, as the form says it. */
+export const closeRule = (pct: ClosePct) =>
+  `A decision is close when the EVs of its two best actions are within ${pct}% of the pot of each other, or, where the answer has no EVs (the charts), when its second most played action is played ${CLOSE_FREQ * 100}% of the time or more. Any other decision is played for you, by the answer's best action: no grade or stat has it. A hand with nothing close goes by uncounted, and after ${HUNT_MAX} such hands in a row the session waits for you.`;
+export const HUNT_STOPPED = `${HUNT_MAX} hands in a row had no close decision. Next hand looks on.`;
+
+/** "12 decisions played for you as not close, 3 whole hands among them": for a session's totals. */
+export const autoWords = (n: number, hands: number) => `${n} decision${n === 1 ? "" : "s"} played for you as not close${hands ? `, ${hands} whole hand${hands === 1 ? "" : "s"} among them` : ""}`;
+
+/** Whether you've had a decision in the hand: one played for you as not close isn't one (one that ran out of time was). */
+export const acted = (h: { decisions: readonly { auto?: true }[] }) => h.decisions.some((d) => !d.auto);

@@ -1,7 +1,7 @@
 // The ways a session puts its decisions to you (ways.ts): the random number's ranges, which must cover 1 to 100 once and
 // follow the rule said on screen, and what each option is read back as.
 import { describe, expect, it } from "vitest";
-import { asksMix, drawnAt, gradedByWords, linkedWays, mixRead, mixScoreText, mixSums, mixTally, pointedAt, readShares, readWays, rollAt, rollRanges, rollRead, rollRule, rollTally, scoreMix, waysOf, waysWords, type RollEnd } from "./ways";
+import { acted, asksMix, autoWords, closeRule, drawnAt, gradedByWords, isClose, linkedWays, mixRead, mixScoreText, mixSums, mixTally, pointedAt, readShares, readWays, rollAt, rollRanges, rollRead, rollRule, rollTally, scoreMix, waysOf, waysWords, type RollEnd } from "./ways";
 
 // (in an answer's own order, the raise first, as the charts list them)
 const MIX = [
@@ -155,6 +155,34 @@ describe("an answer by frequency", () => {
   });
 });
 
+describe("only close decisions", () => {
+  const evs = (...ev: (number | null)[]) => ev.map((e, i) => ({ action: `a${i}`, freq: i ? 0 : 1, ev: e }));
+  it("are those whose two best EVs are within the share of the pot asked for, whatever the mix", () => {
+    // (10 bb in the pot: 2% is 0.2 bb)
+    expect(isClose(evs(1, 1.2, -4), 10, 2)).toBe(true);
+    expect(isClose(evs(1, 1.21, -4), 10, 2)).toBe(false);
+    expect(isClose(evs(1, 1.21, -4), 10, 5)).toBe(true);
+    expect(isClose(evs(-3, -3.05), 10, 1)).toBe(true);
+    expect(isClose(evs(1), 10, 5)).toBe(false);
+  });
+
+  it("go by frequency where an action has no EV", () => {
+    const mix = (...f: number[]) => f.map((freq, i) => ({ action: `a${i}`, freq, ev: null }));
+    expect(isClose(mix(0.8, 0.2, 0), 10, 1)).toBe(true);
+    expect(isClose(mix(0.81, 0.19), 10, 5)).toBe(false);
+    expect(isClose(mix(1), 10, 5)).toBe(false);
+    expect(isClose([{ action: "fold", freq: 0.75, ev: 0 }, { action: "call", freq: 0.25, ev: null }], 10, 1)).toBe(true);
+  });
+
+  it("say their rule and what was played for you", () => {
+    expect(closeRule(2)).toMatch(/within 2% of the pot of each other, or, where the answer has no EVs \(the charts\), when its second most played action is played 20% of the time or more/);
+    expect(autoWords(1, 0)).toBe("1 decision played for you as not close");
+    expect(autoWords(12, 3)).toBe("12 decisions played for you as not close, 3 whole hands among them");
+    expect(acted({ decisions: [{ auto: true }] })).toBe(false);
+    expect(acted({ decisions: [{ auto: true }, {}] })).toBe(true);
+  });
+});
+
 describe("a setup's ways", () => {
   it("are read back as the form offers them, left out where off, and refused where they're nothing it does", () => {
     expect(readWays({ rng: "low", other: 1 })).toEqual({ rng: "low" });
@@ -172,6 +200,10 @@ describe("a setup's ways", () => {
     expect(readWays({ clock: "15" })).toBeNull();
     expect(linkedWays(new URLSearchParams("clock=7&rng=low&play=full"))).toEqual({ rng: "low", clock: 7 });
     expect(waysWords({ clock: 25 })).toEqual(["25 s a decision"]);
+    expect(readWays({ close: 2 })).toEqual({ close: 2 });
+    expect([readWays({ close: 3 }), readWays({ close: "2" }), readWays({ close: true })]).toEqual([null, null, null]);
+    expect(linkedWays(new URLSearchParams("close=5"))).toEqual({ close: 5 });
+    expect(waysWords({ close: 2 })).toEqual(["close decisions only (within 2% of the pot)"]);
     expect([asksMix({ answer: "freq" }, 1), asksMix({ answer: "freq" }, 2), asksMix({}, 1)]).toEqual([true, false, false]);
   });
 });

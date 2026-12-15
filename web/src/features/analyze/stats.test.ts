@@ -56,6 +56,8 @@ describe("stats", () => {
     const cut = handStats(srp, undefined, undefined, { [flop]: "time" })!;
     expect(cut.at).toEqual({ vpip: true, pfr: true, rfi: true });
     expect(cut.bets.map((b) => b.street)).toEqual(["turn", "river"]);
+    // (one played for you as not close is the same)
+    expect(handStats(srp, undefined, undefined, { [flop]: "auto" })).toEqual(cut);
     // a move drawn from your own frequencies is yours
     expect(handStats(srp, undefined, undefined, { [flop]: "mix" })).toEqual(handStats(srp));
   });

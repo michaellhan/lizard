@@ -283,6 +283,11 @@ function Dock({ room, snap, state, head }: { room: Room; snap: RoomSnapshot; sta
             )}
           </div>
         )}
+        {t.stalled && (
+          <button type="button" className="rounded-md border border-border px-3 py-1.5 hover:bg-surface-2" onClick={() => room.dealFinished()}>
+            Look on
+          </button>
+        )}
         {!ready && next !== undefined && (
           <p>
             Table {next + 1} is waiting for you ·{" "}
@@ -291,7 +296,7 @@ function Dock({ room, snap, state, head }: { room: Room; snap: RoomSnapshot; sta
             </button>
           </p>
         )}
-        {!ready && next === undefined && state.tone !== "fail" && (
+        {!ready && next === undefined && state.tone !== "fail" && !t.stalled && (
           <p className="flex items-center gap-2 text-muted">
             <Spinner />
             {busy ? `No table needs you yet: working on ${busy} table${busy === 1 ? "" : "s"}.` : "Dealing the next hands…"}

@@ -159,12 +159,12 @@ function factOf(x: Step): MoveFact {
 }
 
 /** Why a move in a Practice hand wasn't one you made (data/db.ts SetAside). */
-const MADE_FOR_YOU: ReadonlySet<string> = new Set(["time"] satisfies SetAside[]);
+const MADE_FOR_YOU: ReadonlySet<string> = new Set(["time", "auto"] satisfies SetAside[]);
 
 /** One hand's stats (null where the replay stopped short of the history: it's left out). `playedFor`: the record's, where
  * Practice played your preflop, so none of it counts; from the flop it's yours, on the line as it stood (c-betting a raise
  * drawn for you is a c-bet). `text`: the history, for what it says you won (without it, no "River call won"). `ungraded`:
- * the record's, whose moves made for you (out of time) are no more yours than a preflop played for you: none is an
+ * the record's, whose moves made for you (out of time, or not close) are no more yours than a preflop played for you: none is an
  * opportunity or a size, and what's said of the whole hand or street isn't said of one with such a move in it. A move
  * drawn from your own frequencies is yours. */
 export function handStats(r: ReplayedHand, playedFor?: HandRecord["playedFor"], text?: string, ungraded?: HandRecord["ungraded"]): HandStats | null {

@@ -1,6 +1,6 @@
 // The setup's fields for how a session puts its decisions to you (ways.ts): each off until you set it, and what it does
 // said under them once you have, as a phone has no tooltip.
-import { CLOCK_RULE, CLOCKS, MIX_EV_RULE, MIX_RULE, rollRule, type ClockSeconds, type PlayWays, type RollEnd } from "./ways";
+import { CLOCK_RULE, CLOCKS, CLOSES, closeRule, MIX_EV_RULE, MIX_RULE, rollRule, type ClockSeconds, type ClosePct, type PlayWays, type RollEnd } from "./ways";
 
 const SELECT = "rounded border border-border bg-surface-2 px-1.5 py-1";
 /** `ways` with one of them set, or gone from it: a way that's off is left out, so the setup is the one it was before. */
@@ -18,6 +18,7 @@ export function WaysFields({ ways, onWays }: { ways: PlayWays; onWays: (w: PlayW
     },
     ways.answer && { k: "answer", says: `You give each action a share of 100%. ${MIX_RULE} ${MIX_EV_RULE} The hand goes on with a move drawn from your mix, which gets no grade. At one table; at several you pick a move as usual.` },
     ways.clock && { k: "clock", says: CLOCK_RULE },
+    ways.close && { k: "close", says: closeRule(ways.close) },
   ].filter((x): x is { k: string; says: string } => !!x);
   return (
     <fieldset className="flex basis-full flex-wrap items-center gap-2">
@@ -65,6 +66,24 @@ export function WaysFields({ ways, onWays }: { ways: PlayWays; onWays: (w: PlayW
           {CLOCKS.map((s) => (
             <option key={s} value={s}>
               {s} seconds
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="flex items-center gap-1">
+        <span className="text-muted">Decisions</span>
+        <select
+          aria-label="Decisions"
+          aria-describedby={ways.close ? "ways-close" : undefined}
+          title="Every decision, or only those where the two best actions are close"
+          value={ways.close ?? ""}
+          onChange={(e) => onWays(put(ways, "close", (Number(e.target.value) || undefined) as ClosePct | undefined))}
+          className={SELECT}
+        >
+          <option value="">All</option>
+          {CLOSES.map((x) => (
+            <option key={x} value={x}>
+              Only close: within {x}% of the pot
             </option>
           ))}
         </select>

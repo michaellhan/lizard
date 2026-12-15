@@ -79,6 +79,9 @@ export interface Decision {
   answered?: MixAnswer;
   /** you ran out of time (ways.ts), so it was checked or folded for you: no grade, and no move of yours in any stat */
   timedOut?: true;
+  /** not a close decision, in a session that asks only for those (ways.ts), so the answer's best was played for you: no
+   * grade, and no move of yours in any stat */
+  auto?: true;
 }
 
 /** What Quick said of a decision that was then re-checked at Fast (recheck.ts): its verdict, the action it named best, the

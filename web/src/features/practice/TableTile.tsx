@@ -18,6 +18,7 @@ import { boardShown, needsIndex, phaseOf, potLabel, runEnd, seeking, setupOf, sh
 import { recheckWords } from "./recheck";
 import type { RoomTable } from "./room";
 import { useHandSounds } from "./sounds";
+import { HUNT_MAX } from "./ways";
 
 /** A hand's end in a line. */
 export function resultLine(r: HandResult): string {
@@ -34,6 +35,7 @@ export function verdictLine(d: Decision): { text: string; title?: string } {
   const p = d.provenance;
   const source = p ? `${p.approximate ? "≈ " : ""}${describeProvenance(p).split(" · ")[0]}` : sourceLabel("unknown");
   if (!g && d.answered?.score !== undefined) return { text: `Mix score ${d.answered.score} of 100 · ${d.street} · ${source}`, ...(p ? { title: describeProvenance(p) } : {}) };
+  if (d.auto) return { text: `Played for you, not close · ${d.street} · ${d.chose} · ${source}`, ...(p ? { title: describeProvenance(p) } : {}) };
   if (d.timedOut) return { text: `Time ran out · ${d.street} · ${d.chose}, not graded` };
   if (!g) return { text: `Not graded · ${d.street} · ${d.chose}` };
   const gave = !g.byEv ? "by frequency" : g.loss > 0.005 ? `−${bb(g.loss)}${evUnit(p)}` : "no EV lost";
@@ -61,6 +63,8 @@ export function stateOf(t: RoomTable, i: number, queue: readonly number[]): Tabl
   const state = (tone: TableState["tone"], text: string, spin = false, place = 0): TableState => ({ tone, text, spin, place });
   if (t.spent) return state("fail", t.error ?? "Nothing more to deal.");
   if (failed) return state("fail", moving ? `${seatLabel(moving.seat, h.players)}'s move failed: ${failed}` : `No answer to grade this spot against: ${failed}`);
+  if (t.passing) return state("seek", "Looking for a close decision…", true);
+  if (t.stalled) return state("over", `No close decision in ${HUNT_MAX} hands`);
   if (h.result) return state("over", resultLine(h.result));
   if (needsIndex(h)) return state("seek", "Loading the flop library…", true);
   if (seeking(h)) return state("seek", `Dealing ${potLabel(h.pot!)}…`, true);
@@ -116,7 +120,7 @@ const seatCols = (n: number) => ({ "--seats": n <= 5 ? n : Math.ceil(n / 2), "--
 /** `i`: its place, from 0. `front`: it's the table in front (on a phone the only one drawn). */
 export function TableTile({ i, t, state, front, onPick, onRetry }: { i: number; t: RoomTable; state: TableState; front: boolean; onPick: () => void; onRetry: () => void }) {
   const h = t.hand;
-  useHandSounds(h);
+  useHandSounds(h, t.passing);
   const sim = simOf(h);
   const out = h.board.slice(0, h.shown);
   const made = out.length >= 3 && !h.result?.folded ? handName(rank7([...h.hands[h.hero]!, ...out])) : null;
