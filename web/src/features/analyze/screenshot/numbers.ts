@@ -101,6 +101,8 @@ export interface Stakes {
   ante?: number;
   /** one ante, the big blind's, for the table */
   bbAnte?: number;
+  /** The big blind's ante was named, its amount not read: one big blind was taken. */
+  anteGuessed?: true;
   /** the straddle posted */
   straddle?: number;
 }
@@ -141,13 +143,14 @@ export function readBlinds(lines: readonly OcrLine[]): Read<Stakes> | null {
   const { box } = line;
   const level = lines.filter((l) => l !== line && Math.abs(l.box.y + l.box.h / 2 - (box.y + box.h / 2)) <= 0.8 * Math.max(box.h, l.box.h) && l.box.x > box.x && !/p[o0]t\b/i.test(l.text));
   const rest = [line.text.slice(BLINDS.exec(line.text)?.index ?? 0), ...level.sort((a, b) => a.box.x - b.box.x).map((l) => l.text)].join(" ");
-  return { ...best, value: { ...best.value, ...forcedOf(rest, best.value) } };
+  const forced = forcedOf(rest, best.value);
+  return { ...best, conf: forced.anteGuessed ? Math.min(best.conf, 0.5) : best.conf, value: { ...best.value, ...forced } };
 }
 
 /** The ante or the straddle in the text from the blinds on: "400/800 ante 100", "400/800/100", "400/800 (100)", "BB ante
  * 800", "$1/$2/$4", "straddle $4". A number on its own goes by its size: at most half a big blind is an ante a seat, one
  * big blind the big blind's ante, two a straddle. */
-export function forcedOf(text: string, b: { sb: number; bb: number }): Pick<Stakes, "ante" | "bbAnte" | "straddle"> {
+export function forcedOf(text: string, b: { sb: number; bb: number }): Pick<Stakes, "ante" | "bbAnte" | "anteGuessed" | "straddle"> {
   const N = "([$€£¥₹]?\\s?\\d[\\d.,]*\\s?[kKmM]?)";
   const num = (m: RegExpExecArray | null) => (m ? (parseAmount(m[1]!.replace(/[.,]+$/, ""))?.value ?? 0) : 0);
   const after = text.replace(BLINDS, " | ");
@@ -156,8 +159,11 @@ export function forcedOf(text: string, b: { sb: number; bb: number }): Pick<Stak
   if (straddle && straddle > b.bb && straddle <= 4 * b.bb) return { straddle };
   const bbAnte = num(new RegExp(`(?:bb|big\\s*blind)\\s*ante:?\\s*${N}`, "i").exec(after)) || num(new RegExp(`bba:?\\s*${N}`, "i").exec(after)) || num(new RegExp(`${N}\\s*(?:bba|bb\\s*ante)`, "i").exec(after));
   if (bbAnte && bbAnte >= 0.5 * b.bb && bbAnte <= 2 * b.bb) return { bbAnte };
+  // (a big blind's ante named, its amount cut off or misread: it is one big blind at nearly every table)
+  if (/\b(?:bb|big\s*blind)\s*ante|\bbba\b/i.test(after)) return { bbAnte: b.bb, anteGuessed: true };
   const ante = num(new RegExp(`ante:?\\s*${N}`, "i").exec(after)) || num(new RegExp(`${N}\\s*ante`, "i").exec(after));
-  if (ante) return eq(ante, b.bb) ? { bbAnte: ante } : ante < b.bb ? { ante } : {};
+  // (less than a fiftieth of a big blind is an amount cut short)
+  if (ante) return eq(ante, b.bb) ? { bbAnte: ante } : ante < b.bb && ante >= 0.02 * b.bb ? { ante } : {};
   const third = num(new RegExp(`^\\s*\\|\\s*/\\s*${N}`).exec(after)) || num(new RegExp(`^\\s*\\|\\s*[(\\[{]\\s*${N}\\s*[)\\]}]`).exec(after));
   if (!third) return {};
   if (eq(third, 2 * b.bb)) return { straddle: third };

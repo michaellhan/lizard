@@ -259,6 +259,8 @@ const fieldClass = (mark: Mark | "edited" | undefined) => `rounded border bg-sur
 
 const cardsOf = (s: string) => parseCards(s.replace(/10/g, "T")) ?? [];
 
+const streetWords = (s: Street) => (s === "preflop" ? s : `the ${s}`);
+
 const BASIS: Record<Basis, { sign: string; tone: string; words: string }> = {
   read: { sign: "", tone: "", words: "" },
   worked: { sign: "~", tone: "text-warn", words: "worked out" },
@@ -429,7 +431,7 @@ function SpotForm({ img, reading }: { img: Img; reading: Reading }) {
                   <>
                     {formatAmount(r.blinds.value.sb, "money", r.currency)} / {formatAmount(r.blinds.value.bb, "money", r.currency)}
                     {r.blinds.value.ante ? `, an ante of ${formatAmount(r.blinds.value.ante, "money", r.currency)} each` : ""}
-                    {r.blinds.value.bbAnte ? `, a big blind ante of ${formatAmount(r.blinds.value.bbAnte, "money", r.currency)}` : ""}
+                    {r.blinds.value.bbAnte ? `, a big blind ante ${r.blinds.value.anteGuessed ? "(its amount not read, taken as" : "of"} ${formatAmount(r.blinds.value.bbAnte, "money", r.currency)}${r.blinds.value.anteGuessed ? ")" : ""}` : ""}
                     {r.blinds.value.straddle ? `, a straddle of ${formatAmount(r.blinds.value.straddle, "money", r.currency)}` : ""} <MarkTag mark={r.blinds.conf >= 0.6 ? "read" : "check"} />
                   </>
                 ) : (
@@ -540,7 +542,7 @@ function SpotForm({ img, reading }: { img: Img; reading: Reading }) {
                 <select id={id} aria-describedby={describedBy} value={v.street} onChange={(e) => set("street", e.target.value as Street)} className={fieldClass(marks.street)}>
                   {STREETS.slice(0, line ? STREETS.indexOf(line.street) + 1 : undefined).map((s) => (
                     <option key={s} value={s}>
-                      {!line ? `the ${s}` : s === line.street ? `the ${s}, where the picture is` : `the start of the ${s}`}
+                      {!line ? streetWords(s) : s === line.street ? `${streetWords(s)}, where the picture is` : `the start of ${streetWords(s)}`}
                     </option>
                   ))}
                 </select>

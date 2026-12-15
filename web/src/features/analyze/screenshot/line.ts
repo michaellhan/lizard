@@ -496,7 +496,7 @@ function cases(c: Chips): Case[] {
   const pots: { all?: number | undefined; before?: number | undefined; cost: number; says?: string }[] = [];
   const { all, before, either } = c.pot;
   if (all !== undefined || before !== undefined) pots.push({ all, before, cost: 0 });
-  else if (either !== undefined) pots.push({ all: either, cost: 0, says: inFront > near && !pre ? "with the bets in front in it" : "" }, ...(inFront > near ? [{ before: either, cost: 0.4, says: pre ? "" : "without the bets in front" }] : []));
+  else if (either !== undefined) pots.push({ all: either, cost: 0, says: inFront > near && !pre ? "with the bets in front counted in it" : "" }, ...(inFront > near ? [{ before: either, cost: 0.4, says: pre ? "" : "as without the bets in front" }] : []));
   else pots.push({ cost: 0 });
   const out: Case[] = [];
   const wide = near * Math.max(2, Math.sqrt(c.seats.filter((s) => s.bet > 0).length + 1) + 1);
@@ -507,7 +507,7 @@ function cases(c: Chips): Case[] {
     const mid = start ?? (p.all !== undefined ? p.all - inFront : undefined);
     const agree = (bets === undefined || Math.abs(bets - inFront) <= wide) && (!pre || p.before === undefined || Math.abs(p.before - antes) <= wide);
     if (agree) {
-      out.push({ c, before: mid ?? null, cost: p.cost, notes: p.says ? [`The picture doesn't say whether its pot counts this street's bets: taken ${p.says}.`] : [] });
+      out.push({ c, before: mid ?? null, cost: p.cost, notes: p.says ? [`Pot taken ${p.says}: the picture doesn't say.`] : [] });
       continue;
     }
     // an ante nobody printed

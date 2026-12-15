@@ -70,18 +70,16 @@ describe("the betting on the synthetic tables", () => {
     for (const { t, r } of reads) for (const s of r.layout!.seats) if (t.foldsShow && t.folded.length) expect(s.in, `${t.file} ${s.pos}`).toBe(!t.folded.includes(s.pos!));
   });
 
-  // (the two known misreadings in the set: an action printed on a plate in hand-009, and its big blind's ante)
-  it("reads the action labels, the antes and the straddle, but for hand-009's", () => {
+  // (the one known misreading: in hand-009 a seat's tag is drawn over the blinds' line. Its ante is cut short, taken as a
+  // big blind and marked to check; the tag isn't read as the seat's)
+  it("reads the action labels, the antes and the straddle, but for a tag drawn over other text", () => {
     for (const { t, r } of reads) {
       const b = r.blinds?.value;
       expect(near(b?.sb, t.sb) && near(b?.bb, t.bb), t.file).toBe(true);
-      if (t.file === "hand-009.png") {
-        expect(b?.bbAnte).toBeUndefined();
-        continue;
-      }
+      expect(r.blinds!.conf >= 0.6, t.file).toBe(t.file !== "hand-009.png");
       expect([b?.ante ?? 0, b?.bbAnte ?? 0], t.file).toEqual([t.ante, t.bbAnte]);
       expect(!!b?.straddle || r.layout!.seats.some((s) => s.label?.kind === "straddle"), t.file).toBe(t.straddle);
-      for (const s of r.layout!.seats) expect(s.label?.kind ?? null, `${t.file} ${s.pos}`).toBe(t.labels[s.pos!] ?? null);
+      for (const s of r.layout!.seats) expect(s.label?.kind ?? null, `${t.file} ${s.pos}`).toBe(t.file === "hand-009.png" && s.pos === "UTG" ? null : (t.labels[s.pos!] ?? null));
     }
   });
 
@@ -102,7 +100,7 @@ describe("the betting on the synthetic tables", () => {
         "006 flop 1",
         "007 turn 1",
         "008 turn not offered",
-        "009 turn not offered",
+        "009 turn 5",
         "010 river not offered",
         "011 over not offered",
       ]

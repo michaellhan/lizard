@@ -125,7 +125,7 @@ try {
     console.log(`${basename(file)}  ${r.width}x${r.height}, ${(got.ms / 1000).toFixed(1)} s`);
     row("you", r.hero ? cards(r.hero.cards) : "not read");
     row("board", r.groups.board.length ? cards(r.groups.board) : "none");
-    row("blinds", b ? `${b.sb}/${b.bb}${b.ante ? `, ante ${b.ante} each` : ""}${b.bbAnte ? `, big blind ante ${b.bbAnte}` : ""}${b.straddle ? `, straddle ${b.straddle}` : ""}${sure(r.blinds.conf)}` : "not read");
+    row("blinds", b ? `${b.sb}/${b.bb}${b.ante ? `, ante ${b.ante} each` : ""}${b.bbAnte ? `, big blind ante ${b.anteGuessed ? "(amount not read) " : ""}${b.bbAnte}` : ""}${b.straddle ? `, straddle ${b.straddle}` : ""}${sure(r.blinds.conf)}` : "not read");
     row("pot", got.pots.length ? got.pots.map((p, i) => p + sure(r.pots[i].conf)).join("; ") : "not read");
     if (!r.layout) row("seats", "not read");
     r.layout?.seats.forEach((s, i) => {

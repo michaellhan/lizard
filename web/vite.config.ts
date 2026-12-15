@@ -106,6 +106,8 @@ function ocrFiles(): Plugin {
         const file = files[name];
         if (!file) return next();
         res.setHeader("Content-Type", name.endsWith(".js") ? "text/javascript" : name.endsWith(".gz") ? "application/gzip" : "text/plain");
+        // (a worker of a cross-origin isolated page has to ask for the same: this answer goes out before Vite's headers)
+        res.setHeader("Cross-Origin-Embedder-Policy", "require-corp");
         res.end(file());
       });
     },

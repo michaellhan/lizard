@@ -147,13 +147,14 @@ export function lookAt(img: Img): { ink: Ink; table: (lines: readonly OcrLine[])
 export async function readPicture(img: Img, ocr: Ocr, step: (what: string, done: number) => void = () => undefined): Promise<Reading> {
   const { ink, table } = lookAt(img);
   let lines: OcrLine[] = [];
-  let failed: string | null = null;
+  let failed = "";
   try {
     lines = await readLines(ink, ocr, (done) => step("recognizing text", done));
   } catch (e) {
-    failed = e instanceof Error ? e.message : String(e);
+    // (Tesseract's worker can fail without saying why)
+    failed = `The text reader didn't start${e ? ` (${e instanceof Error ? e.message : String(e)})` : ""}, so no number was read: the cards were.`;
   }
   const r = table(lines);
-  if (failed) r.notes.unshift(`The text reader didn't start (${failed}), so no number was read: the cards were.`);
+  if (failed) r.notes.unshift(failed);
   return r;
 }

@@ -90,6 +90,13 @@ describe("the ante and the straddle beside the blinds", () => {
     expect(bb / sb).toBe(2);
     expect(rest).toEqual(forced);
   });
+  it("takes a big blind's ante whose amount was cut off as one big blind, to check", () => {
+    const cut = readBlinds([line("Blinds 1,000/2,000, BB ante 2,{")])!;
+    expect(cut.value).toEqual({ sb: 1000, bb: 2000, bbAnte: 2000, anteGuessed: true });
+    expect(cut.conf).toBeLessThan(0.6);
+    expect(readBlinds([line("Blinds 1,000/2,000, BB ante 2,000")])!.conf).toBeGreaterThanOrEqual(0.6);
+    expect(readBlinds([line("Blinds 1,000/2,000 ante 2")])!.value).toEqual({ sb: 1000, bb: 2000 });
+  });
   it("takes one printed level with the blinds, after them", () => {
     expect(readBlinds([line("Blinds 50/100", 10, 10), line("Ante 10", 200, 10)])?.value).toEqual({ sb: 50, bb: 100, ante: 10 });
     expect(readBlinds([line("Blinds 50/100", 10, 10), line("Ante 10", 200, 300)])?.value).toEqual({ sb: 50, bb: 100 });

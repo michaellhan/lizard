@@ -33,8 +33,8 @@ test("A screenshot reads into the form, offline once loaded, and opens in Study"
   await expect(form.getByLabel("Board")).toHaveValue("Kh5h6h");
   await expect(form.getByLabel("Players")).toHaveValue("6");
   await expect(form.getByLabel("Your seat")).toHaveValue("CO");
-  // the line before the flop isn't in a picture: a default, said so
-  await expect(page.getByText("A screenshot doesn’t show the betting: say how the pot was made.")).toBeVisible();
+  // the betting isn't drawn on this one: the lines that fit its chips, none of it marked read off the image
+  await expect(form.getByRole("group", { name: /^The betting/ })).toBeVisible();
 
   // every OCR file from this site
   expect(ocr.length).toBeGreaterThan(0);
@@ -57,5 +57,38 @@ test("A screenshot reads into the form, offline once loaded, and opens in Study"
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
 
   expect(sent).toEqual([]);
+  expect(problems.errors).toEqual([]);
+});
+
+test("The betting on a screenshot opens Study on the decision it shows, after the line chosen", async ({ page, problems }) => {
+  await page.goto("/lizard/analyze/?tab=import&from=screenshot");
+  const panel = page.getByRole("region", { name: "From a screenshot" });
+  // a limped or raised flop, three still in: you checked, one bet 3.39, the next called it, and it's on you
+  await panel.getByLabel("Choose a screenshot").setInputFiles(join(FIXTURES, "betting/hand-005.png"));
+  const form = panel.getByRole("form", { name: "The spot" });
+  await expect(form).toBeVisible({ timeout: 120_000 });
+  await expect(form.getByLabel("Your seat")).toHaveValue("BB");
+  await expect(panel.getByRole("region", { name: "What was read" })).toContainText(/In front this street:.*\$3\.39.*\$3\.39/);
+
+  // what stands on the picture is said as read; what came before the flop as worked out, with more than one way to it
+  const lines = form.getByRole("radiogroup", { name: "The line of play" });
+  await expect(form.getByText(/One picture can fit more than one line of play/)).toBeVisible();
+  const first = lines.getByRole("radio").first();
+  await expect(first).toBeChecked();
+  const said = lines.locator("label").first();
+  await expect(said).toContainText("BB checks, UTG bets 6.78, HJ calls");
+  await expect(said).toContainText(/UTG raises to 3\.26~ \(worked out\)/);
+
+  const study = form.getByRole("link", { name: "Open in Study" });
+  const likeliest = await study.getAttribute("href");
+  expect(new URLSearchParams(likeliest!.split("?")[1]).get("flop")).toBe("BB:x,UTG:b6.78,HJ:c");
+  await lines.getByRole("radio").nth(1).check();
+  await expect(study).not.toHaveAttribute("href", likeliest!);
+  await first.check();
+  await expect(study).toHaveAttribute("href", likeliest!);
+
+  await study.click();
+  await expect(page).toHaveURL(/\/lizard\/study\?p=6/);
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   expect(problems.errors).toEqual([]);
 });

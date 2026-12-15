@@ -47,7 +47,7 @@ export function marksOf(t, r, lines, ideal) {
   const b = r.blinds?.value;
   add("blinds", eq(b?.sb, t.sb) && eq(b?.bb, t.bb));
   if (t.ante) add("ante", eq(b?.ante, t.ante));
-  if (t.bbAnte) add("big blind ante", eq(b?.bbAnte, t.bbAnte));
+  if (t.bbAnte) add("big blind ante", !b?.anteGuessed && eq(b?.bbAnte, t.bbAnte));
   if (t.straddle) add("straddle", b?.straddle || seats.some((s) => s.label?.kind === "straddle"));
   if (!t.ante && !t.bbAnte && !t.straddle) add("no ante or straddle", !b?.ante && !b?.bbAnte && !b?.straddle);
   add("pot", t.pot === null ? !r.pot : eq(r.pot?.value.value, t.pot));
