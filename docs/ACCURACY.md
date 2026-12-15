@@ -4663,6 +4663,7 @@ published preflop solves imply can't both be right, and only lz4's matches the p
    0.15%-of-the-pot stopping rule, the river-blind and dealt trees' abstraction) pays the aggressor too much, that is the
    fix, for the library as well. If the library is right, the published preflop solves' postflop (their own
    abstractions) is what lz4's corrections imitate, and the owner chooses which reference the preflop solver should match.
+   Answered in section 43: the library is right on its own tree, and neither a richer menu nor the rake explains the gap.
 2. **A class-level game can't carry the values.** The pair fit misses by 0.02-0.12 of the pot per class at the solve's
    own ranges (40.7), and the misses are largest where a range pays off big pairs. A preflop solve on solved values would
    need values solved at its own ranges and iterated to a fixed point: on the library's current tree a 3bet spot takes
@@ -5169,3 +5170,263 @@ Mistake-or-worse confirmation as the line moves (picks past the line):
 - **Old decisions.** Decisions kept before 2026-11-18 still count all their loss. Fallback decisions kept with a
   `clearWhy` before this change keep their stored Blunder.
 
+
+## 43. Which postflop is right: library spots solved exactly by the independent reference (2026-12-14)
+
+Section 40.9's first question. The flop library's solves give the preflop aggressor 1-6 points of the pot more than
+lz4's calibrated flop values (40.3), and a preflop solve on them is further from the published 6-max 100bb solves than
+lz4 (40.4). Either the library's postflop pays the aggressor too much (its tree, its card abstraction, its stopping
+rule), or the postflop the published solves imply pays it less than a full solve of the same game does. Here three
+library spots are solved again, flop by flop, with every turn and river card dealt to every combo, by the reference of
+section 14, which shares no code with the engine. Each hand class's share of the pot is compared three ways: the
+library's stored value, the exact solve of the same game, and lz4's. Then the same flops are solved on a richer bet-size
+menu, and with the published solves' rake. Research only: nothing in `engine/`, `web/` or the stored games changed, no
+grade moved, and lz4 stays shipped. **[M]**
+
+**Answer: (c).** On the library's current tree its values are right to 0.2 points of the pot or better. The older,
+river-blind tree pays a 3bet pot's aggressor 1.5 points too much, but that is a fraction of the gap. Neither the
+stopping rule (0.01 points), a richer menu (0.2 points toward the caller) nor the rake (0.4 points, toward the
+aggressor) closes the 2.5-5.3 points between an exact solve and lz4. Nor do they close the 0.7-1.3 point level shifts
+the published solves ask for on top of the library (40.6). So the postflop that lz4's calibration implies is not the
+full solve of the library's game.
+
+### 43.1 The reference at a flop root
+
+`scripts/benchmarks/refsolver/flop.py` plays `hu.py`'s game laid out by street, so that a library spot fits: the tree
+from `rules.hu_tree`, its chips and rake, its DCFR and its exact best response.
+
+- **Layout.** The flop's nodes hold one row, the turn's one row per turn card, and the river's 48 rows per turn card.
+- **Showdowns.** Each one is a single matrix product per turn card: the 48 rivers' win tables (int8, from
+  `refsolver.cards.score`) times the opponent's reach.
+- **Turn cards** are dealt up to the flop's suit symmetries. This is exact for suit-symmetric ranges, which is checked.
+- **Speed and size.** The turn cards are split over worker processes, and the arrays are float32.
+- **Independence.** It imports nothing from the engine; `test_reference.py`'s check covers the package.
+
+`scripts/benchmarks/flop_exact.py` drives it from a job file, one flop after another, to a target exploitability. The
+exploitability is half the sum of both sides' gains by the exact best response, in % of the pot, checked every 25
+iterations. For each flop it writes:
+
+- each combo's pot share at the flop root, and its deal weight;
+- the root's strategies;
+- the iterations, time and memory, and both range shares at each check.
+
+`scripts/pf/exact_flops.py` (engine side) writes the jobs from the library's build stage (`prep`) and compares
+(`compare`).
+
+**Checked.** `test_reference.py`, class `FlopRoot`, has 7 tests; the whole suite (40 tests) passes.
+
+- **Against `hu.HUGame` on the same game** (a 14bb stack, so that the board game fits): values, both best responses and
+  strategies agree to 1e-9 of the pot after 12 iterations. This holds with the turn symmetry on and off, and with two
+  workers.
+- **With a 5% rake capped at 1.5:** they agree to 1e-15 for 6 iterations. At the 7th, a regret within 1e-15 of zero
+  changes sign in one solver and not the other, as it may between any two orders of float operations.
+- **Other checks:** shares add up to the pot; float32 stays within 0.03% of the pot of float64 after 30 iterations; combos
+  are read in any spelling.
+- **Same tree as the engine:** at the four pots used here, the reference's tree (`rules.hu_tree` with the library's
+  sizes) equals the engine's full-deal `Config` node for node (`compare.hu_tree_diff`: 521, 521, 895 and 1,023 nodes).
+- **Deal weights:** on every flop below, each class's deal weights equal the library's to 2e-16.
+
+**Cost.** On this Mac, one thread, a rainbow flop: an iteration takes
+
+- 1.3 s for `3bp_bb_btn` (34 MB of state per turn card);
+- 1.6 s for `srp_utg_hj` (44 MB);
+- 0.6 s for `3bp_sb_utg` (1.5 s on the richer menu; 33 MB).
+
+On the mini under `heavy` (utility QoS), 2-3 times that in CPU. Every process stayed under 0.72 GB with the turn cards
+split two to five ways.
+
+### 43.2 Setup
+
+Three 6-max 100bb spots, at the library's own ranges (its build stage's `ranges.json`, the charts' ranges entering the
+flop), pot, stack and bet sizes, with no rake (the library has none):
+
+| Spot | Aggressor | Pot / stack | Combos (oop / ip) | The library's tree | Aggressor's share: library / lz4 |
+|---|---|---|---|---|---|
+| `3bp_bb_btn` | BB, out of position | 20.5 / 90 | 276 / 278 | river dealt (1,755 flops) | 0.5725 / 0.5452 |
+| `3bp_sb_utg` | SB, out of position | 21 / 90 | 96 / 128 | river dealt on 249 of its 552 flops, river blind on 303 | 0.6575 / 0.5949 |
+| `srp_utg_hj` | UTG, out of position | 6.5 / 97.5 | 282 / 84 | river blind (1,755 flops) | 0.5192 / 0.4745 |
+
+`3bp_sb_utg` is the 3bet spot furthest from lz4 (6.3 points); `3bp_bb_btn` is the one 40.9 named.
+
+**The library's menu.** Flop bets of 33% and 75% of the pot, a flop raise of 50%, turn and river bets and raises of 75%,
+at most two raises a street, all-in when the stack is at most 2.5 pots.
+
+**The library's solves.** Each flop on its abstraction: turns by class, and the river either dealt in 64 strength buckets
+per river card or, on the older tree, played blind on the turn's boards. It runs 200 iterations, then 100 at a time
+until under 0.15% of the pot by its own measure. On the flops here that took 231, 238 and 350 iterations on average and
+ended at 0.110%, 0.102% and 0.107% (`3bp_bb_btn`, `3bp_sb_utg`, `srp_utg_hj`).
+
+**The reference's solves.** Every turn and river is dealt to every combo, on the same menu, from 200 iterations (250 in
+the single-raised pot), checked every 25, until under 0.15% of the pot by the exact best response.
+
+**Flops.** A systematic sample by weight in texture order (`flop_library.representative_flops(16)`, each flop standing
+for 22,100/16 deals), as `resolve_at_game.py` samples.
+
+- `3bp_bb_btn`: all 16.
+- `srp_utg_hj`: every second, 8 flops, to keep within the CPU budget.
+- `3bp_sb_utg`: its 552 flops don't hold that sample, so it takes 16 flops spread the same way over its own largest
+  representative set, 10 of them on the river-blind tree.
+
+**Estimates.**
+
+- **The source data.** Per flop and class, the deal-weighted sums of each source's shares. The library's share over all
+  its flops is known (W16's `libvals.json`).
+- **The exact share over all flops** is the library's share less the paired difference library − exact on the sample: a
+  ratio estimator over the flops, with its standard error from the flops' spread. The flop-to-flop spread is large (one
+  aggressor's share runs from 0.24 to 0.75 across the flops), but it mostly cancels in the pairing.
+- **Per-class errors** are means of |error| over the side's deals, with standard errors by resampling the flops (1,000
+  draws).
+- **lz4's value for a class** is `pf_model.flop_model(100)`'s share against the other side's class range in the library's
+  ranges, as `resolve_at_game.py` reads it.
+- **Standard errors** count only the flop sample; the solves' own leftover is in 43.4.
+
+### 43.3 The library against the exact solve of its own game, and both against lz4
+
+The aggressor's share of the pot over all the spot's flops (the caller's is the mirror, to the solves' leftover):
+
+| Spot (flops solved) | Library | Exact | Library − exact | lz4 | Exact − lz4 |
+|---|---:|---:|---:|---:|---:|
+| `3bp_bb_btn` (16), river dealt | 0.5725 | 0.5706 ± 0.0006 | +0.0018 ± 0.0006 | 0.5452 | +0.025 |
+| `3bp_sb_utg` (16) | 0.6575 | 0.6483 ± 0.0023 | +0.0092 ± 0.0023 | 0.5949 | +0.053 |
+| ... its river-dealt flops (6) | | | −0.0001 ± 0.0015 | | |
+| ... its river-blind flops (10) | | | +0.0150 ± 0.0019 | | |
+| `srp_utg_hj` (8), river blind | 0.5192 | 0.5224 ± 0.0035 | −0.0031 ± 0.0035 | 0.4745 | +0.048 |
+
+Per class, the mean |error| in pot shares, aggressor / caller:
+
+| Spot | Library vs exact | Exact vs lz4 | Library vs lz4 | Exact vs lz4, signed (aggressor) |
+|---|---|---|---|---:|
+| `3bp_bb_btn` | 0.003 ± 0.000 / 0.007 ± 0.001 | 0.033 ± 0.001 / 0.028 ± 0.001 | 0.034 / 0.032 | +0.025 ± 0.001 |
+| `3bp_sb_utg` | 0.011 ± 0.005 / 0.013 ± 0.004 | 0.055 ± 0.002 / 0.080 ± 0.002 | 0.063 / 0.086 | +0.053 ± 0.002 |
+| `srp_utg_hj` | 0.010 ± 0.003 / 0.012 ± 0.003 | 0.048 ± 0.004 / 0.048 ± 0.004 | 0.045 / 0.046 | +0.048 ± 0.003 |
+
+**The library is right on its own tree.**
+
+- **River dealt (its current tree).** It is within 0.2 points of the exact solve over a spot. Per flop, the aggressor's
+  shares agree to within 0.006 on all 22 river-dealt flops (e.g. `3bp_bb_btn` on 8c6d4h: 0.431 against 0.425). Per class
+  the error is 0.003-0.007 of the pot, a tenth of how far either source is from lz4.
+- **River blind, single-raised pot.** In `srp_utg_hj` it is just as good: −0.3 ± 0.4 points.
+- **River blind, 3bet pot.** In `3bp_sb_utg` it pays the aggressor 1.5 ± 0.2 points too much, on each of the ten flops
+  (0.8 to 2.5 points). That is real, but it is a quarter of that spot's gap to lz4.
+
+**Its strategies match less well than its values.**
+
+- In `3bp_bb_btn`, the BB's first action on the library: check 0.23, bet 33% 0.42, bet 75% 0.35. Exact: 0.24, 0.37, 0.39.
+- In `3bp_sb_utg`: library 0.09 / 0.60 / 0.31 against exact 0.13 / 0.32 / 0.55. Mostly on the river-blind flops.
+
+The two sizes are near substitutes, so the pot shares hardly move.
+
+**lz4 is not a level away.** Per class, lz4 differs from the exact solve by 0.03-0.08 of the pot, with a shape of its
+own. Facing the SB's 3bet, lz4 gives UTG's JJ 0.667 of the pot, and the exact solve 0.488; AQs 0.511 against 0.316; AKo
+0.625 against 0.500. Meanwhile the SB's AQo gets 0.323 against 0.403.
+
+### 43.4 Convergence
+
+- **The pilot flop.** Jc7d3h, solved to the stopping rule and on to 500 iterations: `3bp_bb_btn` at 275 iterations
+  (0.134% of the pot) against 500 (0.040%) moves the aggressor's share by 0.0001; `srp_utg_hj` at 350 (0.143%) against
+  500 (0.093%), by 0.0001.
+- **Across all 56 solves**, from the first check under 0.3% of the pot to the stop, the aggressor's range share moves by
+  at most 0.0008.
+
+The 0.15% stopping rule costs nothing measurable, for the library or for these solves.
+
+### 43.5 A richer menu, and the rake
+
+**Richer menu.** `3bp_sb_utg`'s first 8 flops (every second of its 16) on:
+
+- flop bets of 33%, 75% and 125%;
+- turn bets of 50% and 100%;
+- river bets of 50%, 100% and 150%;
+- a raise per street (flop 50%, turn and river 75%), at most two;
+- all-in when the stack is at most 4 pots.
+
+This is closer to the several-size menus of commercial solves. The aggressor's share moves −0.0018 ± 0.0009 (paired
+against the library's menu on the same flops), so 0.6465 ± 0.0025 over all flops. Per class it moves 0.004 (aggressor)
+and 0.007 (caller), and its distance from lz4 is 0.053 / 0.078 against 0.055 / 0.080. The menu moves value toward the
+caller, as expected, but by a tenth of a 3bet pot's 0.7-point fitted shift (40.6) and a thirtieth of the gap to lz4.
+Cost: 334 iterations on average to 0.140%, 1.97 CPU hours, 0.66 GB a process.
+
+**Rake.** The same 8 flops on the library's menu at the published solves' rake: 5% of the pot, capped at 4bb, taken on
+folds and showdowns alike (the board game's rule).
+
+- **How much it takes.** 0.0965 of the pot (2.0bb of 21).
+- **How it splits.** Aggressor 0.5421, caller 0.3615. The aggressor's fraction of what is left, less its unraked share,
+  is +0.0041 ± 0.0031, and per class +0.004 / −0.004. The preflop engine assumes this is 0: `pf_game._pot_eff` takes the
+  rake off every class's share alike. Within its error that holds, and if anything rake pays the aggressor slightly more.
+  It doesn't explain the gap.
+- **What the engine charges.** A pot that sees a flop is short `RAKE_GROWTH` 2.5 times the flop pot's rate: 2.6bb, 0.125
+  of a 21bb pot, against the 0.097 a full solve of this spot actually pays. A side finding, taken up in 43.6.
+
+### 43.6 Conclusion and recommendation
+
+**(c).** In full:
+
+- **The library's abstraction is not what's off.** On its current tree its values are within 0.2 points of the exact
+  solve. On the older river-blind tree, one 3bet spot is 1.5 points high on the affected flops; the single-raised spot is
+  not off.
+- **The convergence is not it.** 0.01 points.
+- **The menu is not it.** A richer menu moves 0.2 points to the caller.
+- **The rake is not it.** It moves 0.4 points the other way.
+- **What remains.** An exact solve of the library's game pays the aggressor 2.5-5.3 points more than lz4 in these three
+  spots.
+- **The fitted shifts are not met either.** The level shifts that the published solves themselves ask for on top of the
+  library (40.6: −1.3 points in a single-raised pot and −0.7 in a 3bet pot with the aggressor out of position) are not
+  met by anything measured here.
+
+So the postflop that lz4's calibration implies is not a full solve of this game, on this menu or a richer one.
+
+**What lz4's calibration implies need not be the published solves' own postflop.** lz4's ten corrections were fitted
+inside Lizard's class-level game, whose other parts are approximations too, and they absorb whatever those get wrong.
+Two parts fit the direction (a postflop that pays the caller more makes calling look better):
+
+- **The rake charge.** The engine charges a 3bet pot 0.125 of the pot, where the exact solve pays 0.097. The extra rake
+  makes calling a 3bet worse, and lz4's extra caller share is one way to pay it back. It would account for at most about
+  a point of the caller's share, not five.
+- **The class-level structure itself.** 40.7: the pair fit misses by 0.02-0.12 of the pot per class at the preflop
+  solve's own ranges.
+
+The published solves' own postflop (their card abstraction and menu) is the third candidate.
+
+**How to show which.** Each candidate gets a direct test:
+
+- **The published postflop, directly.** Take per-hand EVs from a published preflop solution at a node where a hand flats
+  a 3bet (BTN against the BB's 3bet). Turn them into flop shares: share = (EV of the call + what the hand has put in) /
+  the pot after rake. Compare those with the exact shares here, at the published ranges. The sources in
+  `solver/tests/preflop_refs.py` give frequencies only, so this needs a source that shows EVs (an owner step).
+- **The rake, by Lizard alone.** Measure the rake per pot type exactly: here 0.097 of a 3bet pot; a single-raised spot
+  takes one raked run, 8 flops and about 3 CPU hours. Then score lz4 and lz5 on the published solves (`eval_flopvals.py`)
+  with the engine's rake charge set to those fractions instead of `RAKE_GROWTH`. Cost: about 4 CPU hours of the mini in
+  all.
+  - If lz5 comes within lz4's 1.96 points, the rake charge was what lz4's corrections were absorbing, and solved flop
+    values become shippable.
+  - If it doesn't, the published solves' postflop is the remaining explanation. The owner then chooses which reference
+    the preflop solver should match: the published solves (lz4, as now) or a full postflop solve (lz5's path, which then
+    needs values solved at the preflop solve's own ranges, 40.9 item 2).
+
+**For the preflop solver: lz4 stays shipped**, with no grade or engine change. The data doesn't say lz5's values are
+wrong; it says they are not what the published solves imply. The next step is the rake measurement and rescore above,
+about 4 CPU hours.
+
+**For the library:** its entries on the older river-blind tree over-pay a 3bet pot's aggressor by about 1.5 points. 40.1
+lists five 3bet spots with 294-318 of their flops on that tree. Re-solving those entries on the dealt tree (about 25 s
+and 1.4 GB a flop, 40.9) would fix it: about 10 CPU hours for some 1,500 flops. That is worth doing before library
+values feed a preflop solve, not urgent otherwise.
+
+**Runs.** On the mini, `~/projects/poker/lizard/library-build/runs/w16b-exact/`:
+
+- `out/<job>/<flop>.json`: each solve's per-combo shares, deal weights, root strategies, history and cost; 2.6 MB in all.
+- `res/<spot>.json`: the comparisons above.
+- `jobs/`: the job files.
+- `code-*`: the frozen code. `code-bb28188` and `code-07e1079` are this branch's `b439134` and `ea9bb35` before the
+  rebase.
+
+The 56 solves, two convergence checks and two pilots took **10.9 CPU hours** in all:
+
+- `3bp_bb_btn`: 2.9 hours;
+- `srp_utg_hj`: 2.9;
+- `3bp_sb_utg`: 0.8;
+- the richer menu: 2.0;
+- the rake: 0.45;
+- the convergence checks and pilots: 1.9.
+
+They ran beside W17 and W18 under `heavy`, each process under 0.72 GB.

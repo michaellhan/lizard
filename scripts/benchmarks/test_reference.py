@@ -394,6 +394,88 @@ class FourWay(unittest.TestCase):
         self.assertLess(sum(r["gain"]), first / 20)
 
 
+class FlopRoot(unittest.TestCase):
+    """refsolver.flop (a flop root laid out by street) plays hu.py's game: same values, best responses and strategies."""
+    MENU = menu([0.75], (0.75,), 2, 2.5)            # pot 20, stack 14: all-ins on the flop and turn run the cards out
+
+    @staticmethod
+    def game(board, oop="KQs,77,A2s,98s", ip="AKs,KJo:0.5,QQ,JTs"):
+        b = strip(board)
+        return b, [C.parse_range(oop, b), C.parse_range(ip, b)]
+
+    def flop(self, board, iters, **kw):
+        from refsolver.flop import FlopGame
+        b, r = self.game(board)
+        g = FlopGame(b, r, 20.0, 14.0, self.MENU, **{"dtype": np.float64, **kw})
+        g.iterate(iters)
+        return g
+
+    def test_matches_the_board_game(self):
+        # two-tone: the turn cards dealt up to the flop's suit swap
+        b, r = self.game("Ks 7s 2d")
+        ref = HUGame(Holdem(b, r), hu_tree(HUSpec(3, 20.0, 14.0, self.MENU)))
+        DCFR(ref).run(12)
+        want = ref.gains(ref.average())
+        g = self.flop("Ks 7s 2d", 12)
+        self.assertLess(len(g.deal.turns), 49)
+        got = g.gains()
+        for k in ("value", "br"):
+            np.testing.assert_allclose(got[k], want[k], atol=1e-9)
+        np.testing.assert_allclose(g.average()[(3, g.lay.root.id)][0], ref.average()[""][0], atol=1e-9)
+        g.close()
+
+    def test_rake_matches_the_board_game(self):
+        # 5% capped at 1.5: the cap binds once the pot passes 30 (pot 20, stack 14). Six iterations: at the seventh a
+        # regret within 1e-15 of zero falls on different sides in the two (sums in another order) and the
+        # trajectories part by 1e-6, growing (unraked, they stay together)
+        b, r = self.game("Ks 7s 2d")
+        ref = HUGame(Holdem(b, r), hu_tree(HUSpec(3, 20.0, 14.0, self.MENU)), Chips(0.05, 1.5))
+        DCFR(ref).run(6)
+        want = ref.gains(ref.average())
+        g = self.flop("Ks 7s 2d", 6, rake=(0.05, 1.5))
+        got = g.gains()
+        for k in ("value", "br"):
+            np.testing.assert_allclose(got[k], want[k], atol=1e-9)
+        self.assertLess(sum(got["value"]), -0.5)               # the rake leaves the table
+        g.close()
+
+    def test_symmetry_and_workers_change_nothing(self):
+        base = self.flop("Ks 7s 2s", 8, iso=False)
+        v = base.root_values("avg")
+        for kw in ({"iso": True}, {"iso": True, "workers": 2}):
+            g = self.flop("Ks 7s 2s", 8, **kw)
+            for p in (0, 1):
+                np.testing.assert_allclose(g.root_values("avg")[p], v[p], atol=1e-9)
+            g.close()
+        self.assertEqual(len(self.flop("Ks 7s 2s", 0).deal.turns), 23)
+
+    def test_shares_add_up_to_the_pot(self):
+        g = self.flop("Kh Kd 7c", 6)
+        sh = g.shares()
+        tot = sum(float(s["deal"] @ s["share"]) for s in sh)
+        self.assertAlmostEqual(tot / g.deal.pairs, 1.0, places=9)
+        self.assertAlmostEqual(float(sh[0]["deal"].sum()), g.deal.pairs, places=6)
+
+    def test_float32_stays_close(self):
+        a, b = self.flop("Ks 7s 2d", 12).gains(), self.flop("Ks 7s 2d", 12, dtype=np.float32).gains()
+        self.assertLess(abs(a["value"][0] - b["value"][0]), 1e-3 * 20.0)
+
+    def test_ranges_must_be_suit_symmetric(self):
+        from refsolver.flop import FlopGame
+        b = strip("Ks 7s 2s")
+        lop = {"AhQh": 1.0, "AdQd": 1.0}                    # not the clubs: the flop's suit swaps don't keep it
+        with self.assertRaises(ValueError):
+            FlopGame(b, [lop, C.parse_range("QQ", b)], 20.0, 14.0, self.MENU, iso=True)
+        FlopGame(b, [lop, C.parse_range("QQ", b)], 20.0, 14.0, self.MENU, iso=False)
+
+    def test_any_combo_spelling(self):
+        from refsolver.flop import Deal3
+        b = strip("Ks 7s 2d")
+        d = Deal3(b, [{"2c2h": 1.0, "2h2c": 1.0, "QhQd": 0.5}, {"AsKs": 1.0}], iso=False)    # AsKs: blocked
+        self.assertEqual(d.n, [2, 0])
+        self.assertEqual(d.names[0], sorted(["2h2c", "QhQd"]))
+
+
 class PrizeEquity(unittest.TestCase):
     def test_by_hand(self):
         # 50 / 30 / 20 chips for 100 / 0: the chips' shares of first place

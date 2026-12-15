@@ -7273,3 +7273,37 @@ Workstream W11 of the second GAP_PLAN run (ACCURACY section 18.13).
   `pf_solve` internals (`answer`, `spec_of`, `held`, `walk`, `_values`) and `pf_offpath`; the estimates the budgets go
   by; `pf_solve.answer`'s request shape; the stored keys `pfStored.ts` lists; `PF_SOLVE_DEPTHS` against `STACK_RANGE`.
   The coverage numbers and the size tolerance above are lz4's.
+
+## 2026-12-14 — W16b: which postflop is right, by the independent reference
+
+- `scripts/benchmarks/refsolver/flop.py` is new: a flop root with every turn and river card dealt to every combo, laid
+  out by street.
+  - Showdowns are batched per turn card as int8 win tables.
+  - Turn cards are dealt up to the flop's suit symmetries and split over worker processes.
+  - Arrays are float32, and the rake follows the board game's rule.
+  - It still imports no engine code.
+- `scripts/benchmarks/flop_exact.py` drives it, one flop after another, to a target exploitability.
+- `scripts/pf/exact_flops.py` writes the jobs from the library's build stage (`prep`: library or richer menu, rake,
+  subsample) and compares (`compare`). The comparison is library vs exact on the same flops, paired, with standard errors
+  over the flops, plus lz4's model, the richer menu and the rake, each paired on its own flops.
+- Measured (ACCURACY section 43): three 6-max 100bb library spots at the library's ranges, menu, pots and stacks.
+  - Flops solved exactly, each to under 0.15% of the pot by the exact best response: 16 for `3bp_bb_btn`, 16 for
+    `3bp_sb_utg`, 8 for `srp_utg_hj`.
+  - The library's values on its current, river-dealt tree are within 0.2 points of the pot of the exact solve, and
+    0.003-0.007 per class. On the older river-blind tree a 3bet pot's aggressor gets 1.5 ± 0.2 points too much
+    (`3bp_sb_utg`); the single-raised spot is right (−0.3 ± 0.4).
+  - The stopping rule moves nothing (0.01 points).
+  - A richer menu (three flop sizes, two turn, three river, all-in from 4 pots) moves 0.2 ± 0.1 points to the caller.
+  - The published solves' rake (5%, 4bb cap) moves 0.4 ± 0.3 points to the aggressor, and takes 0.097 of a 3bet pot
+    against the 0.125 the engine charges (`RAKE_GROWTH`).
+  - The exact solves pay the aggressor 2.5, 5.3 and 4.8 points more than lz4.
+- Conclusion: (c). Neither the library's abstraction nor the menu explains the gap. What lz4's calibration implies is not
+  a full solve of the game: either the published solves' own postflop, or something else in the class-level game that
+  lz4's corrections absorb. The engine's rake charge is one candidate that leans the right way.
+- lz4 stays shipped. No grade, engine, `web/` or stored-game change.
+- Next step: measure the rake per pot type exactly and rescore lz4 and lz5 with it (`eval_flopvals.py`, about 4 CPU
+  hours). Library side: re-solve the 3bet spots' river-blind entries on the dealt tree (about 10 CPU hours).
+- Gates: `python -m unittest discover -s scripts/benchmarks`: 40 tests OK, including the new `FlopRoot` class (7 tests)
+  and the no-engine-import check.
+- Cost: 10.9 CPU hours of the mini under `heavy` (`library-build/runs/w16b-exact`: `out/`, `res/`, `jobs/`, the frozen
+  `code-*`), every process under 0.72 GB. gtosolver's data was not touched.
