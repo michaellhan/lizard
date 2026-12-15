@@ -153,6 +153,13 @@ describe("a game no stored solve is of, solved for the grade", () => {
     };
     expect(await new PfDemand(never, { budgetS: 600 }).node(STATE)).toEqual({ unsolved: "This game's preflop (2 players, 33bb) wasn't solved: the solver kept stopping it." });
   });
+  it("says in words that the worker ran out of memory, and leaves the game to a later run", async () => {
+    const trace = "Traceback (most recent call last):\n    ^^^^^^^^\nnumpy._core._exceptions._ArrayMemoryError: Unable to allocate 27.3 MiB for an array with shape (9, 2344, 169) and data type float64";
+    const broken = (how: (st: AdvisorState) => Promise<SolveResult>) => async (st: AdvisorState) => ((st.preflop_solve as { run?: number }).run !== undefined ? how(st) : worker().ask(st));
+    const want = { unsolved: "This game's preflop (2 players, 33bb) wasn't solved: the solver ran out of the memory a browser tab can give it.", later: true };
+    expect(await new PfDemand(broken(() => Promise.reject(new Error(trace))), { budgetS: 600 }).node(STATE)).toEqual(want);
+    expect(await new PfDemand(broken(() => Promise.resolve({ data: { error: trace } as AdvisorResponse, provenance: {} as Provenance })), { budgetS: 600 }).node(STATE)).toEqual(want);
+  });
   it("throws on its own signal's abort, so a stopped run grades nothing more", async () => {
     const w = worker();
     const ctl = new AbortController();
