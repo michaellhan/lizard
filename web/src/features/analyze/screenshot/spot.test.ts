@@ -10,6 +10,11 @@ const seat = (pos: string, value: number, hero = false, conf = 0.9) => ({
   pos,
   hero,
   dealer: pos === "BTN",
+  bet: null,
+  label: null,
+  in: null,
+  inConf: 0,
+  inWhy: "",
 });
 
 function reading(over: Partial<Reading> = {}): Reading {
@@ -24,7 +29,9 @@ function reading(over: Partial<Reading> = {}): Reading {
     fourColour: false,
     dealer: { x: 0, y: 0, r: 10, conf: 0.9 },
     blinds: { value: { sb: 1, bb: 2 }, conf: 0.9, from: "NL 1/2" },
-    pot: { value: { value: 11, unit: "money" }, conf: 0.9, from: "Pot: 11" },
+    pot: { value: { value: 11, unit: "money" }, conf: 0.9, from: "Pot: 11", kind: "pot", box: { x: 0, y: 0, w: 1, h: 1 } },
+    pots: [],
+    buttons: null,
     unit: "money",
     currency: "",
     layout: {

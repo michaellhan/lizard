@@ -97,6 +97,8 @@ interface Ctx {
   bet: Record<string, number>;
   seat: Record<string, ChipSeat>;
   labelled: boolean;
+  /** a fold printed at a seat is this street's: some seats that left say it and others don't */
+  foldsHere: boolean;
 }
 
 interface Node {
@@ -218,7 +220,7 @@ function playStreet(x: Ctx): Played[] {
     const isLast = Math.abs(had - bet[p]!) <= near;
     // fold: nothing more went in, and the picture doesn't show it in
     if (owe > near && isLast && s.in !== true) {
-      const read = done("fold") || (pre && s.in === false && s.sure.in);
+      const read = pre ? done("fold") || (s.in === false && s.sure.in) : x.foldsHere && done("fold");
       step({ pos: p, action: "fold", basis: read ? "read" : "worked" }, { out: new Set([...n.out, p]) }, pre && n.raises === 0 ? 0.4 : had > near && n.raises > 1 ? 0.7 : 0.4);
     }
     // check or call
@@ -551,9 +553,10 @@ function solve(k: Case, wanted: { labels: boolean; seats: boolean }): Candidate[
   const antes = c.players * c.ante + c.bbAnte;
   const inv0 = Object.fromEntries(seats.map((p) => [p, c.ante + (p === "BB" ? c.bbAnte : 0)]));
   const found: { played: Played; past: Before; cost: number }[] = [];
+  const unknown = new Set<string>(); // (seats the picture doesn't show as in or out)
   const none: Before = { lines: {}, cost: 0, put: Object.fromEntries(seats.map((p) => [p, 0])), aggressor: null };
   if (pre) {
-    for (const played of playStreet({ c, street, order, from: new Set(seats), before: antes, bet, seat, labelled })) found.push({ played, past: none, cost: played.cost });
+    for (const played of playStreet({ c, street, order, from: new Set(seats), before: antes, bet, seat, labelled, foldsHere: true })) found.push({ played, past: none, cost: played.cost });
   } else {
     // who saw this street: those still in, those with chips in front, and perhaps some who left on it with none
     const sure = seats.filter((p) => seat[p]!.in === true || bet[p]! > 0 || p === c.hero || (seat[p]!.label && seat[p]!.label !== "fold" && seat[p]!.label !== "straddle"));
@@ -561,6 +564,7 @@ function solve(k: Case, wanted: { labels: boolean; seats: boolean }): Candidate[
     const gone = seats.filter((p) => !sure.includes(p) && seat[p]!.in === false);
     const saidFold = gone.filter((p) => seat[p]!.label === "fold");
     const telling = saidFold.length > 0 && saidFold.length < gone.length; // (some folds printed, others not: those are this street's)
+    unsaid.forEach((p) => unknown.add(p));
     const groups: { on: string[]; cost: number }[] = [];
     const more = subsets(unsaid, unsaid.length <= 3 ? unsaid.length : 2).map((x) => ({ x, cost: sure.length + x.length < 2 ? Infinity : (sure.length < 2 ? 0.8 * (x.length - 1) : 1.2 * x.length) }));
     for (const m of more) {
@@ -574,7 +578,7 @@ function solve(k: Case, wanted: { labels: boolean; seats: boolean }): Candidate[
     for (const g of groups.slice(0, 40)) {
       const on = seats.filter((p) => g.on.includes(p));
       const streets = STREETS.slice(0, STREETS.indexOf(street) + (c.over ? 1 : 0));
-      const played: Played[] = c.over ? [{ moves: [], toAct: null, cost: 0, bettor: null, out: new Set() }] : playStreet({ c, street, order, from: new Set(on), before: k.before ?? 6, bet, seat, labelled });
+      const played: Played[] = c.over ? [{ moves: [], toAct: null, cost: 0, bettor: null, out: new Set() }] : playStreet({ c, street, order, from: new Set(on), before: k.before ?? 6, bet, seat, labelled, foldsHere: telling });
       if (!played.length) continue;
       const best = [...played].sort((a, b) => a.cost - b.cost).slice(0, 6);
       for (const past of streetsBefore(c, streets, on, k.before === null ? null : k.before))
@@ -586,6 +590,8 @@ function solve(k: Case, wanted: { labels: boolean; seats: boolean }): Candidate[
   const seen = new Set<string>();
   for (const f of found.slice(0, 400)) {
     const lines: LineMoves = { ...noLines(), ...f.past.lines } as LineMoves;
+    // (who left before this street is only assumed where the picture doesn't show who is in)
+    if (unknown.size) lines.preflop = lines.preflop.map((m) => (m.action === "fold" && unknown.has(m.pos) ? { ...m, basis: "assumed" } : m));
     if (!c.over) lines[street] = f.played.moves;
     const key = keyOf(lines);
     if (seen.has(key)) continue;
@@ -594,7 +600,7 @@ function solve(k: Case, wanted: { labels: boolean; seats: boolean }): Candidate[
     if (!holds(c, lines, stacks, street, f.played.toAct, k.before)) continue;
     let cost = f.cost + k.cost;
     if (seats.some((p) => seat[p]!.in !== false && Math.abs(stacks[p]! - 100) <= 0.1)) cost -= 0.8;
-    out.push({ lines, street, toAct: f.played.toAct, at: c.over ? 0 : f.played.toAct ? lines[street].length : lines[street].length - 1, stacks, sb: c.sb, ante: c.ante, bbAnte: c.bbAnte, straddle: c.straddle, cost, notes: k.notes });
+    out.push({ lines, street, toAct: f.played.toAct, at: c.over ? 0 : f.played.toAct ? lines[street].length : lines[street].length - 1, stacks, sb: c.sb, ante: c.ante, bbAnte: c.bbAnte, straddle: c.straddle, cost, notes: unknown.size ? [...k.notes, "The picture doesn't show who is still in the hand: who folded before the flop is assumed."] : k.notes });
   }
   return out;
 }
@@ -684,8 +690,9 @@ export function chipsOf(r: Reading, told: Told = {}): Chips | string {
   }
   if (pos.some((p) => !p)) return "the dealer button wasn't found, so nobody's position is known: choose your seat";
   if (!r.blinds && r.unit !== "bb") return "the blinds weren't read, so the chips aren't known in big blinds";
+  if (told.cards === undefined && !r.cards.length) return "no cards were read, so the street isn't known: type the board";
   const cards = told.cards ?? (r.groups.boardGap ? -1 : r.groups.board.length);
-  if (![0, 3, 4, 5].includes(cards)) return "the board wasn't read whole, so the street isn't known: put it right";
+  if (![0, 3, 4, 5].includes(cards)) return "the board wasn't read whole, so the street isn't known: put the board right";
   const b = r.blinds?.value;
   const bb = b?.bb ?? 1;
   const unitBB = r.unit === "bb";

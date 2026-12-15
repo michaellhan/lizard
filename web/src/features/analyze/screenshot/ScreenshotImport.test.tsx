@@ -17,6 +17,11 @@ const seat = (pos: string, value: number, hero = false, conf = 0.9) => ({
   pos,
   hero,
   dealer: pos === "BTN",
+  bet: null,
+  label: null,
+  in: null,
+  inConf: 0,
+  inWhy: "",
 });
 const hero = [card("9d", 380, 480), card("Jc", 400, 480)];
 const board = [card("Kh", 300, 270), card("5h", 345, 270), card("6h", 390, 270, 0.4)];
@@ -29,7 +34,9 @@ const READING: Reading = {
   fourColour: false,
   dealer: { x: 0, y: 0, r: 10, conf: 0.9 },
   blinds: null,
-  pot: { value: { value: 8, unit: "bb" }, conf: 0.9, from: "Pot: 8 BB" },
+  pot: { value: { value: 8, unit: "bb" }, conf: 0.9, from: "Pot: 8 BB", kind: "pot", box: { x: 0, y: 0, w: 1, h: 1 } },
+  pots: [],
+  buttons: null,
   unit: "bb",
   currency: "",
   layout: { seats: [seat("CO", 120, true), seat("BTN", 300), seat("SB", 150), seat("BB", 80), seat("UTG", 400), seat("HJ", 90, false, 0.3)], middle: { x: 400, y: 300 }, hero: 0, dealer: 1 },

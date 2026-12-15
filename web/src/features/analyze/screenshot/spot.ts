@@ -143,6 +143,22 @@ export function draftOf(r: Reading): Draft {
 export type Values = { [K in keyof Draft]: Draft[K] extends Field<infer T> ? T : Draft[K] };
 export const valuesOf = (d: Draft): Values => Object.fromEntries(Object.entries(d).map(([k, v]) => [k, v && typeof v === "object" && "mark" in v && "value" in v ? v.value : v])) as Values;
 
+/** The form with a line chosen (by its place in the list; -1: your own): the street it stands on, and the stack it says you
+ * started with, unless you set one yourself. */
+export function withPlay(v: Values, play: number, ownStack: boolean): Values {
+  const c = v.betting.candidates[play];
+  return c ? { ...v, play, street: c.street, ...(ownStack ? {} : { stack: String(effectiveOf(c, v.heroPos)) }) } : { ...v, play: -1 };
+}
+
+/** The form after a change the lines rest on (how many play, your seat, the board): they are worked out again, and the
+ * likeliest chosen, unless you had set the line yourself with others to choose from. */
+export function reworked(v: Values, r: Reading, ownStack: boolean): Values {
+  const board = v.board.trim() ? parseCards(v.board.replace(/10/g, "T")) : [];
+  const own = v.play < 0 && v.betting.candidates.length > 0;
+  const betting = bettingOf(r, { players: v.players, heroPos: v.heroPos, cards: board ? board.length : -1 });
+  return withPlay({ ...v, betting }, own ? -1 : 0, ownStack);
+}
+
 const NEED: Record<Street, number> = { preflop: 0, flop: 3, turn: 4, river: 5 };
 
 /** The preflop line the form describes, every seat's action in order. */
