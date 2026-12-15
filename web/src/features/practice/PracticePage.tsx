@@ -43,6 +43,7 @@ import { SetupForm } from "./SetupForm";
 import { assumedWords, readWords } from "./exploit";
 import { answering } from "./TableTile";
 import { useHandSounds } from "./sounds";
+import { HandPicture } from "@/features/picture/HandPicture";
 import { ClockLine } from "./ClockLine";
 import { MixForm, type MixKeys } from "./MixForm";
 import { acted, asksMix, HUNT_STOPPED, rollAt, waysWords } from "./ways";
@@ -725,6 +726,7 @@ function OneTable({ room, snap, active, side }: { room: Room; snap: RoomSnapshot
                   }}
                 />
               )}
+              {!stalled && <HandPicture key={`picture|${hand.seed}|${hand.n}`} of={{ kind: "practice", hand }} />}
             </div>
           )}
         </section>

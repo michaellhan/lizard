@@ -825,6 +825,17 @@ describe("the keys", () => {
     expect(within(screen.getByRole("region", { name: "Last finished hand" })).getByRole("button", { name: "Keep in Analyze" })).toBeInTheDocument();
   });
 
+  it("makes a picture of the last finished hand, with its decision and what answered it", async () => {
+    const noCanvas = vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
+    await spots([betInto(1), facing("fold", "call")], [betInto(2), facing("fold", "call")]);
+    key("f");
+    await waitFor(() => expect(tile(1)).toHaveTextContent(/You folded/));
+    fireEvent.click(within(screen.getByRole("region", { name: "Last finished hand" })).getByRole("button", { name: "Save as picture" }));
+    const picture = within(await screen.findByRole("region", { name: "Hand picture" })).getByRole("img");
+    expect(picture).toHaveAccessibleName(/^Practice hand\..*You fold: (Best|Correct|Inaccuracy|Mistake|Blunder), .*You folded/);
+    noCanvas.mockRestore();
+  });
+
   it("tries K again where keeping failed", async () => {
     await spots([betInto(1), facing("fold", "call")], [betInto(2), facing("fold", "call")]);
     key("f");

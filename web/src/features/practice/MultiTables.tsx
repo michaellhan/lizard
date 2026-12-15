@@ -23,6 +23,7 @@ import { PRIZE_UNIT } from "@/solver/provenance";
 import { anyHandOnly, INSTANT_FLOPS, isPotDrill, phaseOf, POT_DRILLS, simOf } from "./practice";
 import { optionsAt } from "./pfGrade";
 import { flopsNote, seatOf, seatsFor, spotOf, type Room, type RoomSnapshot, type RoomTable, type Spot } from "./room";
+import { HandPicture } from "@/features/picture/HandPicture";
 import { ClockLine } from "./ClockLine";
 import { keyOf, type PracticeSession } from "./session";
 import { resultLine, Spinner, stateOf, TableTile, verdictLine, type TableState } from "./TableTile";
@@ -495,6 +496,7 @@ export function MultiTables({ room, snap, active, pressRef, side }: { room: Room
                   toDock();
                 }}
               />
+              <HandPicture of={{ kind: "practice", hand: ended.hand }} />
             </section>
           )}
           {session.review.length > 0 && <ReviewMistakes review={session.review} />}

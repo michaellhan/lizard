@@ -42,6 +42,7 @@ import { LIMITS } from "@/features/solve/setup";
 import { handOut } from "@/features/review/fromAnalyze";
 import { ADD_RULE } from "@/features/review/schedule";
 import { AddToReview } from "./AddToReview";
+import { HandPicture } from "@/features/picture/HandPicture";
 import { About } from "@/components/About";
 import { SAMPLE_NAME, sampleFiles } from "./samples";
 
@@ -835,7 +836,10 @@ function HandDetail({ hand, decisions, exploits, onSaved, onClose }: { hand: Han
           ))}
         </ul>
       )}
-      <HandNotes key={hand.id} hand={hand} onSaved={onSaved} />
+      <div className="flex flex-wrap items-center gap-2">
+        <HandPicture key={hand.id} of={{ kind: "analyze", hand, replayed: r, decisions }} />
+      </div>
+      <HandNotes key={`notes|${hand.id}`} hand={hand} onSaved={onSaved} />
     </section>
   );
 }
