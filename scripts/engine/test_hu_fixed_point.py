@@ -433,6 +433,12 @@ class RealFlop(unittest.TestCase):
         self.assertEqual(F.fine_tree(r), "dealt16")
         r[0] = 1.0
         self.assertEqual(F.fine_tree(r), "dealt6")
+        r[0] = np.linspace(1.0, 0.0, K)                                    # 2% of the heaviest, then the lightest go
+        t, n = F.trimmed(r), H.N_IN @ (F.trimmed(r) > 0).any(0)
+        self.assertTrue(F.FINE_MOST - 12 < n <= F.FINE_MOST)
+        self.assertEqual((t[0] > 0).tolist(), [True] * int((t[0] > 0).sum()) + [False] * int((t[0] == 0).sum()))
+        np.testing.assert_array_equal(F.trimmed(np.minimum(r, 0.5) * (np.arange(K) < 60))[:, 60:], 0.0)
+        np.testing.assert_array_equal(F.trimmed(r * (np.arange(K) < 60)), r * (np.arange(K) < 60))
 
     def check_shares(self, r, a):
         C = FS.meet(self.job(r)["flop"])

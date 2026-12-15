@@ -60,7 +60,8 @@ ITER_SCALE = {0: 1.5, 1: 1.0, 2: 0.8, 3: 0.6}
 FINE_PARTS, FINE_KEEP = 4, 3      # the finer tree's flops: disjoint subsets taken in turn, and how many of them are pooled
 FINE_WORKERS = 3                  # at most this many of its solves at once (up to 1 GB each)
 FINE_MENU = "one-size"            # both trees' bet sizes there, and the least weight of a class in their ranges (against the
-FINE_LEAST = 0.02                 # heaviest; a lighter one's difference is fitted on the others'): for memory
+FINE_LEAST = 0.02                 # heaviest; a lighter one's difference is fitted on the others'): for memory, as is
+FINE_MOST = 1150                  # the most combos its two ranges may hold together (the lightest classes go first)
 
 
 # ------------------------------------------------------------------------------------------------------- flop values
@@ -106,10 +107,24 @@ def tree_config(kind: str, pot: float, stack: float, rake=None, menu=None):
 
 def fine_tree(reach) -> str:
     """The finer tree for these ranges: the river dealt, by as many buckets a card as keep a process under 1 GB. Peaks
-    measured on a two-tone flop, the worst kind: 0.69 GB in 3bet pots by 16 buckets, 0.95 with 1,070 combos in the two ranges
-    by 8, 0.93 with all 1,176 by 6."""
+    measured on two-tone flops, the worst kind: 0.69 GB in 3bet pots by 16 buckets; by 8, 0.91 with 1,092 combos in the two
+    ranges; by 6, 1.03 with 1,272, so `trimmed` keeps 1,150 at most."""
     n = float(H.N_IN @ (np.asarray(reach) > 0).any(0))
-    return "dealt16" if n <= 900 else "dealt8" if n <= 1200 else "dealt6"
+    return "dealt16" if n <= 900 else "dealt8" if n <= 1100 else "dealt6"
+
+
+def trimmed(r: np.ndarray) -> np.ndarray:
+    """The ranges (2, K) the finer tree is measured at: without the classes under FINE_LEAST of their range's heaviest, nor the
+    lightest of the rest while the two ranges hold more than FINE_MOST combos."""
+    r = np.where(r < FINE_LEAST, 0.0, r)
+    w = r.max(0)
+    n = H.N_IN @ (w > 0)
+    for j in np.argsort(w, kind="stable"):
+        if n <= FINE_MOST:
+            break
+        n -= H.N_IN[j] * (w[j] > 0)
+        r[:, j] = 0.0
+    return r
 
 
 def floor(r: np.ndarray, trace: float = TRACE) -> np.ndarray:
@@ -210,9 +225,9 @@ class Run:
             self._feat = FS.Features(self.kw["features"])
         return self._feat
 
-    def solve_spots(self, tag: str, prof, pool, flops, iters, tree=None, menu=None, least=0.0):
-        """Every pot of a strategy on every flop given: {key: [per flop results]} and the ranges solved at (classes under
-        `least` left out of the solves)."""
+    def solve_spots(self, tag: str, prof, pool, flops, iters, tree=None, menu=None, trim=False):
+        """Every pot of a strategy on every flop given: {key: [per flop results]} and the ranges (solved `trimmed`, if
+        `trim`)."""
         from gto import flop_library as fl
         tree = tree or self.kw["tree"]
         at = self.game.reaches(prof)
@@ -223,7 +238,7 @@ class Run:
         for key, pot, stack in pots(self.game):
             rng[key] = np.stack([floor(at[key][p]) for p in (0, 1)])
             for f in flops:
-                reach = np.where(rng[key] < least, 0.0, rng[key])
+                reach = trimmed(rng[key]) if trim else rng[key]
                 jobs.append(dict(key=key, flop=f, pot=pot, stack=stack, reach=reach, rake=self.spec.rake,
                                  tree=fine_tree(reach) if tree == "fine" else tree, menu=menu or self.spec.flop_menu,
                                  iters=max(20, int(round(iters * ITER_SCALE[raises[key]]))),
@@ -245,10 +260,10 @@ class Run:
 def tree_delta(sample, coarse, fine, rng):
     """What a finer tree pays each class more than the quick one on each flop, as sums to divide: {key: (num, den)}, each
     (2, flops, K), by the opponent's weight in hands that fit beside the class's on the flop. Both were solved on the
-    classes of FINE_LEAST or more: 0 over 0 for the rest."""
+    `trimmed` ranges: 0 over 0 for the classes those leave out."""
     out = {}
     for key in fine:
-        r = np.where(rng[key] < FINE_LEAST, 0.0, rng[key])
+        r = trimmed(rng[key])
         num, den = np.zeros((2, len(sample), K)), np.zeros((2, len(sample), K))
         for i, f in enumerate(sample):
             C = FS.meet(f)
@@ -474,9 +489,9 @@ def iterate(run: Run, pool, start: str, step: float, log=print):
         here = None
         if fine:
             fs = sample_of(fine, FINE_PARTS, len(deltas)) if run.solver is None else run.feat.flops
-            quick, _ = run.solve_spots(f"r{k}-quick", prof, pool, fs, fine_iters, None, FINE_MENU, FINE_LEAST)
+            quick, _ = run.solve_spots(f"r{k}-quick", prof, pool, fs, fine_iters, None, FINE_MENU, True)
             with fresh_pool(min(run.kw["workers"], FINE_WORKERS)) if pool is not None else contextlib.nullcontext() as big:
-                finer, _ = run.solve_spots(f"r{k}-fine", prof, big, fs, fine_iters, "fine", FINE_MENU, FINE_LEAST)
+                finer, _ = run.solve_spots(f"r{k}-fine", prof, big, fs, fine_iters, "fine", FINE_MENU, True)
             top = max(float(s["info"][3]) for x in finer.values() for s in x if "info" in s)
             log(f"  r{k}: {fine} flops on the finer tree, {sum(float(s['info'][1]) for x in finer.values() for s in x):.0f}"
                 f" cpu s, at most {top:.0f} MB")
