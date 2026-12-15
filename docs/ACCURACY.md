@@ -5403,6 +5403,9 @@ The published solves' own postflop (their card abstraction and menu) is the thir
     the preflop solver should match: the published solves (lz4, as now) or a full postflop solve (lz5's path, which then
     needs values solved at the preflop solve's own ranges, 40.9 item 2).
 
+Measured in section 45: the single-raised pot pays what the engine charges (growth 2.50 against 2.5), and with the 3bet
+pots charged as measured lz5 scores 3.24 points and lz4 2.07, so the rake charge is not it either.
+
 **For the preflop solver: lz4 stays shipped**, with no grade or engine change. The data doesn't say lz5's values are
 wrong; it says they are not what the published solves imply. The next step is the rake measurement and rescore above,
 about 4 CPU hours.
@@ -5430,3 +5433,109 @@ The 56 solves, two convergence checks and two pilots took **10.9 CPU hours** in 
 - the convergence checks and pilots: 1.9.
 
 They ran beside W17 and W18 under `heavy`, each process under 0.72 GB.
+
+## 45. The rake a flop pot pays, measured, and the preflop models rescored with it (2026-12-14)
+
+Section 43.6 left one candidate inside Lizard's own game for what lz4's flop corrections absorb: the rake charge. The
+engine charges a pot that sees a flop rate × min(`RAKE_GROWTH` × pot, pot + 2 × behind), to the cap, with
+`advisor.RAKE_GROWTH` = 2.5 in every pot. In a 3bet pot that is 0.125 of the pot, where the exact solve of
+`3bp_sb_utg` pays 0.097 (43.5). Here the single-raised pot is measured the same way, and lz4 and lz5 are scored on the
+published solves with the rake charged as measured. Research only: the engine's `RAKE_GROWTH`, the stored games and
+every grade are unchanged. **[M]**
+
+**Answer: the rake charge is not it.** Charged as measured, lz5 is 3.24 points from the published solves, against
+3.19, so it got slightly worse. lz4 goes from 1.96 to 2.07, and lz4 with removal across seats lands at 2.04. Nothing
+beats lz4 as shipped, so the library fix and the ship path of the W16c plan were not run, and lz4 stays.
+
+### 45.1 The rake each pot type pays
+
+The reference's flop solves (section 43.1) at the published solves' rake: 5% of the pot, capped at 4bb, taken on folds
+and showdowns alike. Each run uses the library's menu, the spot's ranges, and the same flops as its unraked run. The
+expected rake is given as a share of the pot, and as the growth the engine's formula would need to charge it (rake /
+(rate × pot)). Standard errors are over the flops (a ratio estimator).
+
+| Spot | Pot / stack (SPR) | Flops | Rake, share of the pot | Growth | The engine's growth | Aggressor's fraction of what is left, less unraked |
+|---|---|---:|---:|---:|---:|---:|
+| `srp_utg_hj` | 6.5 / 97.5 (15) | 8 | 0.125 ± 0.004 | 2.50 ± 0.08 | 2.5 | −0.0007 ± 0.0051 |
+| `3bp_sb_utg` | 21 / 90 (4.3) | 8 | 0.097 ± 0.003 | 1.93 ± 0.06 | 2.5 | +0.0041 ± 0.0031 |
+
+`srp_utg_hj`'s solves took 319 iterations on average to 0.138% of the pot (2.80 CPU hours, at most 0.73 GB a process).
+
+- **Single-raised pots: the engine's 2.5 is exactly right.**
+- **3bet pots: it charges a quarter too much**, 0.6bb of a 21bb pot. A 3bet pot grows less after the flop, relative
+  to its size, because the stacks behind are only about four pots.
+- **4bet pots:** at SPR 1-2 the 4bb cap binds under either growth, so they weren't measured.
+- **The split:** in neither spot does the rake change it beyond its error. This holds the engine's other assumption,
+  that the rake comes off every class's share alike (`pf_game._pot_eff`).
+
+### 45.2 lz4 and lz5 with the rake as measured
+
+`scripts/pf/eval_flopvals.py --rake-growth 4.29=1.93,15=2.50` is an experiment parameter, not a shipped change. It
+subclasses `pf_engine.Game` so that each flop pot's growth is read by its stack-to-pot ratio (behind / pot): linear in
+log SPR between the two measured knots, and flat past them. So 3bet pots (SPR 3.5-5) get 1.9-2.0, single-raised and
+limped pots 2.5, and 4bet pots the cap. A constant 2.5 reproduces the engine's game exactly
+(`test_pf_flopvals.py`, class `RakeGrowth`).
+
+The setup is section 40.4's: the 6-max 100bb game at the references' rake on the stored games' tree, 700 iterations,
+scored on the 26 certain spots of `solver/tests/preflop_refs.py`. The two baseline runs at the engine's rake reproduce
+40.4's numbers exactly. **[M]**
+
+| Model | Rake charge | Mean error (halves 0 / 1) | Spots out / 26 | Facts off / 15 | Out of order vs 3bet | Gap vs 3bet | mbb/hand a seat |
+|---|---|---:|---:|---:|---:|---:|---:|
+| **lz4** (shipped) | engine (2.5) | **1.96** (2.08 / 1.81) | **5** | 11 | 1 | 0.256 | 0.92 |
+| lz5 | engine (2.5) | 3.19 (3.36 / 2.99) | 17 | 10 | 21 | 0.293 | 1.64 |
+| lz4 | measured | 2.07 (2.34 / 1.76) | 7 | 12 | 0 | 0.252 | 0.86 |
+| lz5 | measured | 3.24 (3.44 / 3.01) | 16 | 12 | 19 | 0.283 | 1.46 |
+| lz4, removal across seats | measured | 2.04 (2.27 / 1.78) | 7 | 12 | 4 | 0.258 | 0.92 |
+| lz5, removal across seats | measured | 3.32 (3.45 / 3.16) | 15 | 11 | 18 | 0.286 | 1.92 |
+| lz5 with lz4's 3bet and 4bet smoothing | measured | 3.36 (3.58 / 3.10) | 15 | 11 | 7 | 0.274 | 1.73 |
+
+The measured charge leaves more of every 3bet pot, so 3betting and calling 3bets both pay a little more.
+
+- **lz5:** the opener facing a 3bet comes slightly closer to the published solves (19 hands out of order against 21;
+  gap 0.283 against 0.293), but the mean error is no better (3.24 against 3.19).
+- **lz4:** it was fitted with the 2.5 charge, so moving away from it costs lz4 0.12 points and two spots.
+- **Removal across seats** gained lz4 0.09 points at the engine's charge (40.8) and gains it 0.03 here.
+
+The bar from W16 was: closer than 1.96 points with no more spots out or hand facts off. Nothing meets it, so the library
+fix (re-solving the five 3bet spots' river-blind entries on the dealt tree, about 10 CPU hours) and a rebuild were not
+run.
+
+### 45.3 Conclusion
+
+Section 43 ruled out the library's abstraction, its stopping rule, a richer menu and the rake's split. This section
+rules out the rake's size: the one piece of Lizard's own game measured so far that leaned the right way doesn't close
+any of the gap. What lz4's calibration implies stays unexplained by anything in the postflop that can be checked from
+here.
+
+That leaves two possible sources:
+
+- **The published solves' own postflop.** Their card abstraction, their menu, and how they model the flop.
+- **The class-level game's other approximations.** 40.7: the pair fit misses by 0.02-0.12 of the pot per class at the
+  solve's own ranges.
+
+**lz4 stays shipped.** No engine, stored-game, `web/` or `FEATURE_MATRIX.md` change. The engine's `RAKE_GROWTH`
+(upstream's, in `solver/`) stays at 2.5. It is right for single-raised pots and over-charges 3bet pots by about 0.03 of
+the pot, but lz4 was fitted with it and scores worse without it.
+
+**The owner's decision.** Which reference should the preflop solver match?
+
+1. **The published preflop solves**, as lz4 does now. These are the closest numbers the app can show against outside
+   references: 1.96 points, 5 spots out of 26. But its flop values are fitted corrections that a full solve of the same
+   postflop game doesn't reproduce: an exact solve pays a 3bet pot's aggressor 2.5-5.3 points more (43.3).
+2. **A full postflop solve**: lz5's path. Flop values from solves, nothing fitted to preflop references, and 3.2 points
+   from the published solves as it stands. To be internally right, it would also need values solved at the preflop
+   solve's own ranges and iterated to a fixed point (40.9 item 2). That means over 150 CPU hours a round for the 6-max
+   100bb 3bet spots alone, and 2-3 GB a process for single-raised spots on the dealt tree.
+
+The test that would settle which postflop the published solves use is an owner step. Get per-hand EVs from a published
+source at a node where a hand flats a 3bet, and turn them into flop shares: share = (EV of the call + what the hand has
+put in) / the pot after rake. Then compare those with section 43's exact shares. The current references
+(`solver/tests/preflop_refs.py`) give frequencies only.
+
+**Runs.** On the mini, `~/projects/poker/lizard/library-build/runs/`:
+
+- `w16c-rake`: the raked single-raised solves (`out/`, `jobs/`, the frozen `code-41f2a06`).
+- `w16c-eval`: the rescoring (`runs.jsonl`, `eval.log`, the frozen `code-5035d52`).
+
+The work took 3.1 CPU hours: 2.8 for the raked solves, 0.3 for the seven preflop solves.
