@@ -5218,8 +5218,23 @@ envelopes. Practice matches a stored spot by bounty format, each seat's head and
 
 **The build.** The 2,828 new spots are being built on the mini (`library-build/runs/w18-stored`, `build_stored.py all
 --missing --jobs 2` under `heavy`, 1,500 iterations each). They total 3.62 million nodes. From the first 373 spots built,
-that is about 6.5 bytes and 0.026 s of one core a node: an estimated 23.5 MB and 26 CPU hours. [Filled in when the build
-finishes: spots built, seconds, mbb/hand a seat by set, bytes.] **[M]**
+that is about 6.5 bytes and 0.026 s of one core a node: an estimated 23.5 MB and 26 CPU hours. Built: all 2,828, none
+failed, from 2026-12-14 16:34 to 2026-12-15 03:39 on the mini (11 hours, two at a time):
+
+| Set (new spots) | Spots | CPU | Distance from equilibrium, mbb/hand a seat: median, most | Bytes |
+|---|---|---|---|---|
+| Final table | 2,534 | 18.9 h | 0.076, 1.54 | 21.4 MB |
+| Bounty | 231 | 2.4 h | 0.48, 12.5 | 1.5 MB |
+| Chip EV | 63 | 0.4 h | 0.28, 11.9 | 0.3 MB |
+| All new | 2,828 | 21.6 h | | 23.2 MB |
+
+3.62 million nodes, 6.4 bytes and 0.022 s of one core a node. The whole stored set is now 3,595 spots and 29.0 MB, a
+median of 0.12 mbb/hand a seat from equilibrium (the final-table set's median 0.09, most 3.4). The large distances are
+short-stack spots, as before W18: the worst new one is "Final table, 6 left, 30bb average, short stack in the big blind,
+mystery 5 an envelope" (12.5), and among the chip EV spots the 3-left 25bb short big blind (11.9); the bounty set's most,
+14.45, is one of the 36 from before. The slowest spot took 240 s (6 left, 40bb, short stack in the big blind, PKO).
+`build_stored.py index`: 3,595 stored games, all under their games' keys now; `pfIcmBuilt.json` is one run,
+`[[0,3594]]`. **[M]**
 
 **What it costs the site.**
 
@@ -5233,12 +5248,12 @@ finishes: spots built, seconds, mbb/hand a seat by set, bytes.] **[M]**
   doesn't change it. **[M]**
 - **The worker's bundle.** The stored keys moved from a dict in `engine/pf_icm_stored.py` (89 KB raw, 17.8 KB
   compressed, with names) to `engine/pf_icm_keys.py`, written by `build_stored.py index`. At 3,595 keys that is about
-  79 KB raw and 40 KB compressed, plus 7.4 KB for `pf_icm_stored.py`: about 30 KB more in `solver.zip`, which a browser
-  fetches once per version. **[M]**
-- **The files.** One `pf/<key>.bin` per spot, about 7 KB each. The worker fetches only the spot asked; nothing is
-  precached. The site grows by the build's bytes (about 23.5 MB, estimated), well inside GitHub Pages' 1 GB.
-  `manifest.json` lists every file (about 36 bytes an entry, so about 100 KB more). It is fetched when the solver starts,
-  with `no-cache` (a 304 once a browser has it); nothing reads its file list.
+  79 KB raw and 40 KB compressed. Built: `solver.zip` went from 903,456 bytes with 767 keys to 932,884 with 3,595,
+  29.4 KB more, which a browser fetches once per version. **[M]**
+- **The files.** One `pf/<key>.bin` per spot, 8.2 KB on average. The worker fetches only the spot asked; nothing is
+  precached. The site grows by 23.2 MB (the tournament files 29.0 MB in all; `pf/` holds 4,349 files with the cash
+  grid's), well inside GitHub Pages' 1 GB. `manifest.json` lists every file: 53.0 KB before, 154.8 KB now. It is
+  fetched when the solver starts, with `no-cache` (a 304 once a browser has it); nothing reads its file list.
 
 ### 44.3 The bounty model: proportional against who busts whom
 

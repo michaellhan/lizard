@@ -7286,7 +7286,10 @@ Workstream W11 of the second GAP_PLAN run (ACCURACY section 18.13).
   (2-9 left, 10-50bb in 7 depths, 4 payout structures, the leader or short stack in every seat, two ladders), bounty 267
   (PKO across the final-table grid, 19 with unequal heads, 26 mystery), satellite 117, chip EV 177, stages 10. The web
   mirrors every set; Practice reads each seat's bounty (a Bounties row) and mystery envelopes; Study's picker and the
-  Tournaments page set them up (ACCURACY 44.2). ⟦BUILD⟧
+  Tournaments page set them up (ACCURACY 44.2). All 2,828 new spots built on the mini (2026-12-14 16:34 to
+  12-15 03:39, two at a time): 21.6 CPU hours, 3.62 million nodes, 23.2 MB (29.0 MB in all), median 0.076 mbb/hand a seat
+  from equilibrium for the final table (most 1.54), 0.48 for bounty, 0.28 for chips; `solver.zip` +29.4 KB,
+  `manifest.json` 53.0 to 154.8 KB, the first script unchanged.
 - **The bounty model (item 1).** `scripts/pf_icm/bounty_models.py`: the proportional model against a tournament's
   dynamics played out (who busts whom; KO, PKO half to the head and mystery by their rules), at the bounty spots' start
   states and re-solved (ACCURACY 44.3). At the 128 starts the gap is 0.8% of the pool at the median for PKO (3.4% at
