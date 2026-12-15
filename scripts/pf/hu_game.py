@@ -42,6 +42,7 @@ class Spec:
     stack: float = 100.0
     ante: float = 0.0                                                  # a player's, dead money
     rake: Optional[Tuple[float, Optional[float]]] = None
+    flop_menu: Optional[str] = None                                    # hu_fixed_point.MENUS (None: the library's)
 
 
 # lizard: the stored heads-up 100bb game's tree (engine/pf_solve.py's sizes). The others are the published references'
@@ -50,8 +51,9 @@ class Spec:
 SPECS = {
     "lizard": Spec("lizard"),
     "solvepoker": Spec("solvepoker", open=(2.5, 10.0, 23.0, 100.0), limp=(3.5, 11.0, 25.3, 100.0), rake=(0.05, 2.0)),
-    "preflop": Spec("preflop", open=(2.5, 10.0, 22.0, 100.0), limp=(4.0, 12.0, 100.0), rake=(0.05, 0.5)),
-    "preflop-norake": Spec("preflop-norake", open=(2.5, 10.0, 22.0, 100.0), limp=(4.0, 12.0, 100.0)),
+    "preflop": Spec("preflop", open=(2.5, 10.0, 22.0, 100.0), limp=(4.0, 12.0, 100.0), rake=(0.05, 0.5),
+                    flop_menu="one-size"),
+    "preflop-norake": Spec("preflop-norake", open=(2.5, 10.0, 22.0, 100.0), limp=(4.0, 12.0, 100.0), flop_menu="one-size"),
     "pio25": Spec("pio25", open=(2.5, 11.0, 25.0, 100.0), limp=None),
 }
 

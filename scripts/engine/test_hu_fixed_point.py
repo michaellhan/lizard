@@ -368,12 +368,25 @@ class OtherSolve(unittest.TestCase):
 
 
 class RealFlop(unittest.TestCase):
-    def job(self, reach):
-        return dict(flop=fl.representative_flops(9)[4], pot=46.0, stack=77.0, reach=reach, tree="bk32", iters=60)
+    def job(self, reach, menu=None):
+        return dict(flop=fl.representative_flops(9)[4], pot=46.0, stack=77.0, reach=reach, tree="bk64s32", iters=60,
+                    menu=menu)
 
     def test_shares(self):
         r = np.stack([F.floor(x) for x in ranges(6) ** 3])
-        a = F.solve_flop(self.job(r))
+        for menu in (None, "one-size"):
+            with self.subTest(menu=menu):
+                self.check_shares(r, F.solve_flop(self.job(r, menu)))
+
+    def test_one_size_menu(self):
+        cfg = F.tree_config("bk64s32", 5.0, 97.5, (0.05, 0.5), "one-size")
+        self.assertEqual((cfg.bet_sizes["flop"], cfg.later_sizes["raise"]["turn"], cfg.river_buckets, cfg.river_strength),
+                         ([0.5], [], 64, 32))
+        self.assertEqual(cfg.rake(5.0), 0.25)
+        self.assertEqual(cfg.rake(200.0), 0.5)
+        self.assertIsNone(F.tree_config("dealt64", 20.0, 90.0).river_buckets)
+
+    def check_shares(self, r, a):
         C = FS.meet(self.job(r)["flop"])
         tot = 0.0
         w = None
@@ -383,8 +396,6 @@ class RealFlop(unittest.TestCase):
             tot += float(m @ a["avg"][p]) / w
             self.assertGreaterEqual(float(m @ (a["br"][p] - a["avg"][p])) / w, -1e-6)
         self.assertAlmostEqual(tot, 1.0, delta=1e-4)
-        # AA's weight in the small blind's range, from a trace to all of it: its own share hardly moves, as a share
-        # against the other player's range should (what moves is the other's play against a range with aces in it)
         self.assertEqual(a["avg"].shape, (2, 1326))
         live = FS.live_mask(self.job(r)["flop"])
         self.assertTrue((a["avg"][:, ~live] == 0).all())

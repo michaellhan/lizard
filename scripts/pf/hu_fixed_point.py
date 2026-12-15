@@ -60,21 +60,35 @@ def _save(path, **kw):
     os.replace(tmp, path)
 
 
-def tree_config(kind: str, pot: float, stack: float, rake=None):
-    """The flop solve's tree: blind (the library's older one: the river bet before its card is known), dealt<k> (the
-    library's: every river dealt, k strength buckets a card), bk<k> (the turn and river by k hand buckets: 1/15 the
-    work, for trying the iteration out)."""
+# Flop menus: the library's (None), and the preflop project's (hu_other.py): half the pot with a 3x raise, then 66% and 75%
+# with no raise but all-in
+MENUS = {"one-size": dict(bet_sizes={"flop": [0.5], "turn": [0.66], "river": [0.75]},
+                          raise_sizes={"flop": [0.5], "turn": [], "river": []},
+                          later_sizes={"bet": {"turn": [0.66], "river": [0.75]}, "raise": {"turn": [], "river": []}},
+                          allin_spr=1.5)}
+
+
+def tree_config(kind: str, pot: float, stack: float, rake=None, menu=None):
+    """The flop solve's tree: bk<k>s<n> (the turn played by k hand buckets, the river by n buckets of strength on its cards:
+    the app's quick flop model; about 110 MB), bk<k> (the river by the turn's buckets, its card unseen: it pays position
+    too little), blind (the library's older tree: every turn combo, the river bet before its card is known), dealt<k>
+    (the library's: every river dealt, k strength buckets a card; over 1 GB with wide ranges)."""
     from gto import flop_library as fl
-    if kind == "blind":
-        cfg = fl.library_config()
-    elif kind.startswith("dealt"):
+    if kind.startswith("dealt"):
         cfg = fl.library_config(pot, stack)
         cfg.river_dealt = int(kind[5:])
+    elif kind == "blind":
+        cfg = fl.library_config()
     elif kind.startswith("bk"):
         cfg = fl.library_config()
-        cfg.river_buckets, cfg.turn_buckets = int(kind[2:]), True
+        turn, _, river = kind[2:].partition("s")
+        cfg.river_buckets, cfg.turn_buckets = int(turn), True
+        if river:
+            cfg.river_strength, cfg.river_strength_spr = int(river), 0.0
     else:
         raise ValueError(kind)
+    for k, v in MENUS[menu].items() if menu else ():
+        setattr(cfg, k, v)
     if rake:
         cfg.rake_rate, cfg.rake_cap = rake
     return cfg
@@ -93,7 +107,7 @@ def solve_flop(job: dict) -> dict:
     from gto.solver import solve
     t0, c0 = time.time(), _cpu()
     pot, stack = job["pot"], job["stack"]
-    cfg = tree_config(job["tree"], pot, stack, job.get("rake"))
+    cfg = tree_config(job["tree"], pot, stack, job.get("rake"), job.get("menu"))
     full = [job["reach"][1][CLASS_OF], job["reach"][0][CLASS_OF]]          # out of position first: the big blind
     sol = solve(list(job["flop"]), full[0], full[1], pot, stack, cfg=cfg, time_budget=1e9, max_iters=job["iters"])
     u = core.evaluate(sol.solver, [(sol.root, p, sol.r0, sol.r1, m) for p in (0, 1) for m in (core.AVG, core.BR)])
@@ -188,6 +202,7 @@ class Run:
             rng[key] = np.stack([floor(reach[key][p], trace) for p in (0, 1)])
             for f in flops:
                 jobs.append(dict(key=key, flop=f, pot=pot, stack=stack, reach=rng[key], tree=tree, rake=self.spec.rake,
+                                 menu=self.spec.flop_menu,
                                  iters=max(20, int(round(iters * ITER_SCALE[raises[key]]))),
                                  out=os.path.join(d, f"{key}_{fl.cards_str(f)}.npz")))
         if self.solver is not None:
