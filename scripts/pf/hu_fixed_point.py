@@ -48,7 +48,7 @@ import numpy as np  # noqa: E402
 
 import flop_sample as FS  # noqa: E402
 import hu_game as H  # noqa: E402
-from gto.pf_classes import CLASS_OF  # noqa: E402
+from gto.pf_classes import CLASS_OF, CLASSES  # noqa: E402
 
 K = H.K
 PRIOR_W = H.N_IN.astype(float)
@@ -56,7 +56,8 @@ TRACE = 1e-5                      # the least weight of a class in a flop solve,
 # iterations by pot, times --iters: the deeper the stacks against the pot, the slower a solve settles
 ITER_SCALE = {0: 1.5, 1: 1.0, 2: 0.8, 3: 0.6}
 FINE_PARTS, FINE_KEEP = 4, 3      # the finer tree's flops: disjoint subsets taken in turn, and how many of them are pooled
-FINE_MENU = "one-size"            # both trees' bet sizes there: the library's menu on the finer tree is over 1 GB
+FINE_MENU = "one-size"            # both trees' bet sizes there, and the least weight of a class in their ranges (against the
+FINE_LEAST = 0.02                 # heaviest; a lighter one's difference is fitted on the others'): for memory
 
 
 # ------------------------------------------------------------------------------------------------------- flop values
@@ -195,8 +196,9 @@ class Run:
             self._feat = FS.Features(self.kw["features"])
         return self._feat
 
-    def solve_spots(self, tag: str, prof, pool, flops, iters, tree=None, menu=None):
-        """Every pot of a strategy on every flop given: {key: [per flop results]} and the ranges solved at."""
+    def solve_spots(self, tag: str, prof, pool, flops, iters, tree=None, menu=None, least=0.0):
+        """Every pot of a strategy on every flop given: {key: [per flop results]} and the ranges solved at (classes under
+        `least` left out of the solves)."""
         from gto import flop_library as fl
         tree = tree or self.kw["tree"]
         reach = self.game.reaches(prof)
@@ -207,7 +209,8 @@ class Run:
         for key, pot, stack in pots(self.game):
             rng[key] = np.stack([floor(reach[key][p]) for p in (0, 1)])
             for f in flops:
-                jobs.append(dict(key=key, flop=f, pot=pot, stack=stack, reach=rng[key], tree=tree, rake=self.spec.rake,
+                jobs.append(dict(key=key, flop=f, pot=pot, stack=stack, tree=tree,
+                                 reach=np.where(rng[key] < least, 0.0, rng[key]), rake=self.spec.rake,
                                  menu=menu or self.spec.flop_menu,
                                  iters=max(20, int(round(iters * ITER_SCALE[raises[key]]))),
                                  out=os.path.join(d, f"{key}_{fl.cards_str(f)}.npz")))
@@ -227,14 +230,16 @@ class Run:
 
 def tree_delta(sample, coarse, fine, rng):
     """What a finer tree pays each class more than the quick one on each flop, as sums to divide: {key: (num, den)}, each
-    (2, flops, K), by the opponent's weight in hands that fit beside the class's on the flop."""
+    (2, flops, K), by the opponent's weight in hands that fit beside the class's on the flop. Both were solved on the
+    classes of FINE_LEAST or more: 0 over 0 for the rest."""
     out = {}
     for key in fine:
+        r = np.where(rng[key] < FINE_LEAST, 0.0, rng[key])
         num, den = np.zeros((2, len(sample), K)), np.zeros((2, len(sample), K))
         for i, f in enumerate(sample):
             C = FS.meet(f)
             for p in (0, 1):
-                m = (C @ rng[key][1 - p].astype(np.float32)).astype(float)
+                m = (C @ r[1 - p].astype(np.float32)).astype(float) * (r[p] > 0)[CLASS_OF]
                 d = fine[key][i]["avg"][p].astype(float) - coarse[key][i]["avg"][p]
                 num[p, i] = np.bincount(CLASS_OF, weights=m * d, minlength=K)
                 den[p, i] = np.bincount(CLASS_OF, weights=m, minlength=K)
@@ -242,15 +247,43 @@ def tree_delta(sample, coarse, fine, rng):
     return out
 
 
+def _features() -> np.ndarray:
+    """What a class's difference between two trees is fitted on where it wasn't measured: pair, suited, how connected, how
+    high, and those together."""
+    r = [["23456789TJQKA".index(x) for x in c[:2]] for c in CLASSES]
+    pair = np.array([a == b for a, b in r], float)
+    suited = np.array([c.endswith("s") for c in CLASSES], float)
+    near = np.array([max(0, 5 - abs(a - b)) / 4 for a, b in r]) * (1 - pair)
+    high, low = (np.array([f(a, b) for a, b in r]) / 12 for f in (max, min))
+    return np.stack([np.ones(K), high, low, high * low, pair, pair * high, suited, near, suited * near], 1)
+
+
+def delta_of(num, den):
+    """tree_delta's sums over some flops -> each class's difference, (2, K); a class they never held gets the value a line
+    through the measured ones' features gives it."""
+    num, den = num.sum(1), den.sum(1)
+    d, X = np.zeros((2, K)), _features()
+    for p in (0, 1):
+        on = den[p] > 0
+        if not on.any():
+            continue
+        d[p, on] = num[p, on] / den[p, on]
+        w = np.sqrt(PRIOR_W[on])[:, None]
+        A = X[on] * w
+        c = np.linalg.solve(A.T @ A + 1e-2 * w.T @ w * np.eye(X.shape[1]) / K, A.T @ (d[p, on, None] * w))[:, 0]
+        d[p, ~on] = np.clip(X[~on] @ c, d[p, on].min(), d[p, on].max())
+    return d
+
+
 def add_delta(vals, delta):
     """The finer tree's differences (tree_delta's sums, maybe pooled over rounds) added to the quick tree's values."""
     for key, (num, den) in delta.items():
         v, n = vals[key], num.shape[1]
-        d = num.sum(1) / np.maximum(den.sum(1), 1e-300)
+        d = v["delta"] = delta_of(num, den)
         v["avg"], v["br"], v["fnum"], v["fden"] = v["avg"] + d, v["br"] + d, num, den
-        r = num - den * d[:, None, :]
-        v["se"] = np.hypot(v["se"], np.sqrt((r ** 2).sum(1) * n / max(n - 1, 1)) / np.maximum(den.sum(1), 1e-300))
-        v["delta"] = d
+        r, on = num - den * d[:, None, :], den.sum(1) > 0
+        se = np.sqrt((r ** 2).sum(1) * n / max(n - 1, 1)) / np.maximum(den.sum(1), 1e-300)
+        v["se"] = np.hypot(v["se"], np.where(on, se, np.stack([np.std(x[o]) if o.any() else 0.0 for x, o in zip(d, on)])[:, None]))
     return vals
 
 
@@ -287,9 +320,7 @@ def subset_values(vals, keep):
         out[k] = v["avg"] + v["resid"][:, on].sum(1) * F / on.sum()
         if "fnum" in v:
             f = keep(np.arange(v["fnum"].shape[1]))
-            num, den = v["fnum"], v["fden"]
-            out[k] = out[k] + (num[:, f].sum(1) / np.maximum(den[:, f].sum(1), 1e-300)
-                               - num.sum(1) / np.maximum(den.sum(1), 1e-300))
+            out[k] = out[k] + delta_of(v["fnum"][:, f], v["fden"][:, f]) - delta_of(v["fnum"], v["fden"])
     return out
 
 
@@ -429,9 +460,10 @@ def iterate(run: Run, pool, start: str, step: float, log=print):
         here = None
         if fine:
             fs = sample_of(fine, FINE_PARTS, len(deltas)) if run.solver is None else run.feat.flops
-            quick, _ = run.solve_spots(f"r{k}-quick", prof, pool, fs, fine_iters, menu=FINE_MENU)
+            quick, _ = run.solve_spots(f"r{k}-quick", prof, pool, fs, fine_iters, None, FINE_MENU, FINE_LEAST)
             with fresh_pool(run.kw["workers"]) if pool is not None else contextlib.nullcontext() as big:
-                finer, _ = run.solve_spots(f"r{k}-fine", prof, big, fs, fine_iters, run.kw["fine_tree"], FINE_MENU)
+                finer, _ = run.solve_spots(f"r{k}-fine", prof, big, fs, fine_iters, run.kw["fine_tree"], FINE_MENU,
+                                           FINE_LEAST)
             here = tree_delta(fs, quick, finer, rng)
             deltas.append(here)
         pooled = {key: tuple(np.concatenate([d[key][i] for d in deltas[-FINE_KEEP:]], 1) for i in (0, 1))

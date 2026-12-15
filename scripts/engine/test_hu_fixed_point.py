@@ -276,6 +276,17 @@ class Loop(unittest.TestCase):
         np.testing.assert_allclose(part, mean + v["a"]["resid"][:, [1, 5]].sum(1) * 4 + x[:, 1])
         np.testing.assert_allclose(F.subset_values(v, lambda i: i >= 0)["a"], v["a"]["avg"])
 
+    def test_classes_the_finer_tree_left_out(self):
+        X = F._features()
+        self.assertEqual(X.shape, (K, 9))
+        true = np.stack([X @ np.linspace(-0.02, 0.03, 9), X @ np.linspace(0.04, -0.01, 9)])
+        den = np.ones((2, 3, K))
+        den[:, :, ::4] = 0.0                                              # (a quarter of the classes, not measured)
+        got = F.delta_of(den * true[:, None, :], den)
+        np.testing.assert_allclose(got[:, np.arange(K) % 4 > 0], true[:, np.arange(K) % 4 > 0])
+        self.assertLess(np.abs(got - true).max(), 0.004)
+        self.assertTrue((F.delta_of(0 * den, 0 * den) == 0).all())
+
     def test_compare_of_lz4_with_itself(self):
         g = H.Game(H.SPECS["lizard"])
         lz, e = F.lz4_profile(g.spec)
