@@ -7,9 +7,8 @@
 // A level whose raise is within PF_SIZE_TOL of the charts' size stays the charts', as the stored games are read; another
 // takes the nearest point of a grid (PF_SIZE_GRID) whose points are so close that any size the solver takes is within
 // PF_SIZE_TOL of one, so hands with slightly different raises ask one game and each is read at it as a stored game's
-// sizes are. Only the levels on a decision's own line matter to it: decisions read alike on two games that differ
-// elsewhere (section 41.5, the "same sizes" row), so decisions whose levels don't contradict each other share a game
-// (`mergeSizes`).
+// sizes are. A decision needs only the levels on its own line; at the tables whose solves take long, lines whose levels
+// don't contradict each other share a game (`mergeSizes`; pfPlan.ts SHARE_FROM, section 46.3).
 //
 // What the tree can't hold is said here in words, before a solve is spent on it: a raise past the sizes the solver takes
 // (PF_SIZE_LIMITS), a fourth player in a single-raised or limped pot, a third in a 3bet one, a limp over a straddle, a
@@ -79,6 +78,8 @@ export interface LineSizes {
   flop3: boolean;
   /** the line's all-ins whose stacks aren't the game's: the engine's walk says nothing of these */
   allins: ReadAs[];
+  /** how far the raises before yours are from the game's, bb, of those the walk calls the same size (within SAME_SIZE) */
+  slip: number;
   /** what each raise of the line is to on the game's tree, bb (the last is yours, where you raise) */
   tos: number[];
   /** the level your own raise (or all-in) is at; null where your move isn't one */
@@ -86,6 +87,8 @@ export interface LineSizes {
 }
 
 const EPS = 1e-9;
+/** two sizes the engine's walk calls one, bb (pf_study.Solve.walk) */
+const SAME_SIZE = 0.051;
 const r2 = (x: number) => Math.round(x * 100) / 100;
 const pct = (x: number) => `${Math.round(x * 100)}%`;
 /** Python's round: half to even. */
@@ -125,7 +128,7 @@ export function lineSizes(game: SizesTable, hand: SizesTable, line: readonly Mov
   const live = new Set(seats);
   const vol = new Set<string>();
   const tos: number[] = [];
-  const out: LineSizes = { levels: {}, limpers: [], flop3: false, allins: [], tos, mine: null };
+  const out: LineSizes = { levels: {}, limpers: [], flop3: false, allins: [], slip: 0, tos, mine: null };
   let raises = 0;
   let last = "";
   const top = (b: Record<string, number>) => Math.max(...Object.values(b));
@@ -207,6 +210,8 @@ export function lineSizes(game: SizesTable, hand: SizesTable, line: readonly Mov
       out.levels[key] = near;
       to = at(near);
     }
+    const apart = Math.abs(want - to);
+    if (m !== own && !jam && apart <= SAME_SIZE) out.slip = Math.max(out.slip, apart);
     bets[p] = to;
     real[p] = want;
     tos.push(to);

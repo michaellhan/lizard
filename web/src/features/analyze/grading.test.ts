@@ -811,6 +811,9 @@ describe("preflop by the stored solve", () => {
         expect(g.pfWhy).toBe(
           "The solve has no such move here: you played raise 20bb, and it has raise 7.5bb, call, fold, past the 10% a raise is read within. A game at this hand's own sizes can't be solved either: your raise to 20bb is past the sizes it takes for a 3bet (2 to 5 times the raise).",
         );
+        // (a line the stored game's tree lacks, in the solver's words, is a sentence too)
+        const none = await grade(site(raised(20)), own(), s.demand, { ...NODES.opened, error: "it has no raise for BTN here" } as AdvisorResponse);
+        expect(none.pfWhy).toMatch(/^The solve's tree doesn't hold this line: it has no raise for BTN here\. A game at this hand's own sizes can't be solved either/);
         // (the same at the hand's own stacks, no stored game's)
         const t = await grade(site(raised(20), "BTN", short), own(), s.demand);
         expect(s.asked).toHaveLength(0);

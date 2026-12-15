@@ -544,8 +544,8 @@ export async function gradeDecision(
       const line = linesBefore(r, street, i).preflop;
       // (what the line needs of a game: the charts' sizes, or, where a raise of it is off them, its own)
       const need = at && !practice ? lineSizes({ players: r.hand.players, stacks: Object.fromEntries(Object.keys(r.setup.stacks).map((p) => [p, at.depth])), ante: game?.ante, straddle: !!r.hand.straddle }, asTable, line, m) : null;
-      const allins = need && !("why" in need) ? need.allins : undefined;
-      const by = practice ? pfReadAt(spot, ans.data, asked) : pfPlayed(spot, m, asked, ans.data, allins);
+      const walked = need && !("why" in need) ? need : undefined;
+      const by = practice ? pfReadAt(spot, ans.data, asked) : pfPlayed(spot, m, asked, ans.data, walked);
       const near = { noRake: !practice, ...(at && !at.exact ? { depth: at } : {}), ...(game && anteOff ? { ante: [game.ante, r.hand.ante] as [number, number] } : {}) };
       if (!("why" in by)) {
         ans = by;
@@ -560,7 +560,7 @@ export async function gradeDecision(
       } else {
         // (the stored game's table, at the hand's own raise sizes, solved in this browser: docs/ACCURACY.md section 46)
         const at2 = await askSolved(equal, demand, need);
-        const own = pfPlayed(spot, m, at2, ans.data, allins);
+        const own = pfPlayed(spot, m, at2, ans.data, walked);
         if ("why" in own) pf = { pfWhy: `${by.why} ${own.why}`, solve: "later" in at2 && at2.later ? "later" : "sized" };
         else {
           ans = own;
@@ -588,7 +588,7 @@ export async function gradeDecision(
     // (a site's hand at its own raise sizes where the charts' are too far off)
     const need = practice ? null : lineSizes({ players: r.hand.players, stacks: req.stacks ?? Object.fromEntries(Object.keys(r.setup.stacks).map((p) => [p, req.stack ?? 0])), ante: r.hand.ante, straddle: !!r.hand.straddle }, r.setup, linesBefore(r, street, i).preflop, m);
     const asked: PfAsked & { later?: true } = need && "why" in need ? { unsolved: `${unstored} A game at this hand's own stacks and sizes can't be solved either: ${need.why}.` } : await askSolved(req, demand, need ?? undefined);
-    const by = practice ? pfReadAt(spot, ans.data, asked) : pfPlayed(spot, m, asked, ans.data, need && !("why" in need) ? need.allins : undefined);
+    const by = practice ? pfReadAt(spot, ans.data, asked) : pfPlayed(spot, m, asked, ans.data, need && !("why" in need) ? need : undefined);
     if ("why" in by) pf = { pfWhy: by.why, solve: "later" in asked && asked.later ? "later" : practice ? "tried" : "sized" };
     else {
       ans = by;

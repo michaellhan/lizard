@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // An import's preflop grading timed in a real browser, on the built site and its own worker (docs/ACCURACY.md section 46):
-// the hands pasted into Analyze, "Grade preflop" pressed with a "Solve preflop games" budget, and each game the run solves
+// the hands' file given to Analyze, "Grade preflop" pressed with a "Solve preflop games" budget, and each game the run solves
 // timed from the page's own progress line. Then the same hands asked again with the page loaded afresh, with --again: what
 // the games kept in the browser save.
 //
@@ -54,8 +54,7 @@ async function run(name, forget) {
     await page.getByRole("button", { name: "Forget the grades" }).click();
     await page.getByRole("button", { name: /^Forget [\d,]+ grades$/ }).click();
   } else {
-    await page.getByLabel("Paste hand histories").fill(hands);
-    await page.getByRole("button", { name: "Import pasted hands" }).click();
+    await page.getByLabel("Choose hand-history files").setInputFiles({ name: "import.txt", mimeType: "text/plain", buffer: Buffer.from(hands) });
     await page.getByRole("status", { name: "Import result" }).waitFor({ timeout: 120_000 });
     await page.getByRole("tab", { name: "Grades & leaks" }).click();
   }

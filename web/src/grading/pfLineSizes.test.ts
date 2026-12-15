@@ -95,6 +95,14 @@ describe("the walk", () => {
     expect(got(ask(6, 40, "UTG raise 2.5, HJ fold, CO fold, BTN fold, SB raise 10, BB fold", "UTG all-in")).levels).toEqual({ open: "chart", blind_3bet: 4, four_x: "chart" });
   });
 
+  it("says how far off the line's raises are that the engine's walk calls the same size", () => {
+    expect(got(ask(2, 100, "SB raise 2.5, BB raise 10.21", "SB fold"))).toMatchObject({ levels: { sb_open: 2.5, bvb_3bet: 4.1 }, slip: expect.closeTo(0.04, 9) });
+    expect(got(ask(2, 100, "SB raise 3, BB raise 10", "SB fold")).slip).toBe(0);
+    // (a raise the walk notes isn't one, nor is yours)
+    expect(got(ask(2, 100, "SB raise 2.8, BB raise 10", "SB fold")).slip).toBe(0);
+    expect(got(ask(2, 100, "SB raise 3", "BB raise 10.04")).slip).toBe(0);
+  });
+
   it("says in words what the solver's tree can't hold", () => {
     const why = (...a: Parameters<typeof ask>) => (ask(...a) as { why: string }).why;
     expect(why(6, 100, "UTG raise 6", "HJ call")).toBe("UTG's raise to 6bb is past the sizes it takes for an open (2 to 5bb)");
