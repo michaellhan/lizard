@@ -1,7 +1,7 @@
 // The tournament spots the worker answers from a stored preflop solve (engine/pf_icm_stored.py, built by
 // scripts/pf_icm/build_stored.py into engine/pf_icm/, engine/pf_icm.py's game on the calibrated flop model): the stage and format
-// presets, the final-table set (its payout structures and shapes), the bounty set (KO and PKO), the satellite set and the
-// chip EV set. A Practice session set to one of these, as it sets the table and not played out, has its preflop graded by
+// presets, the final-table set (its payout structures and shapes), the bounty set (KO and PKO), the satellite set, the
+// chip EV set and the real final tables (tournaments/realTables.ts). A Practice session set to one of these, as it sets the table and not played out, has its preflop graded by
 // the solve as a cash session's is by the stored grid, and so does Analyze for a hand kept from one (in prize equity).
 //
 // PF_ICM_PRESETS is every spot the build makes, in engine/pf_icm_stored.py ALL's order; pfIcmBuilt.json (written by the
@@ -14,19 +14,21 @@
 // to 9-player spots are stored on the 7-9 handed tree (nobody cold 4bets or cold-calls a 3bet, at most two see a flop),
 // said in the answer.
 import { BOUNTY_SET, CHIP_SET, FINAL_TABLE_SET, mysteryEnvelopes, presetAnte, SATELLITE_SET, STORED_STAGES, storedStage, type StagePreset } from "@/features/tournaments/tournament";
+import { REAL_TABLE_SET } from "@/features/tournaments/realTables";
 import { seatsOf } from "@/poker/seats";
 import built from "./pfIcmBuilt.json";
 
 /** The stage and format presets stored, in the manifest's order. */
 export const PF_ICM_STAGES = STORED_STAGES;
 
-/** Every spot the build makes, in its order: the presets, the final-table set, the bounty, satellite and chip EV sets. */
+/** Every spot the build makes, in its order: the presets, the final-table set, the bounty, satellite and chip EV sets, the real final tables. */
 export const PF_ICM_PRESETS: readonly StagePreset[] = [
   ...PF_ICM_STAGES.map(storedStage),
   ...FINAL_TABLE_SET,
   ...BOUNTY_SET,
   ...SATELLITE_SET,
   ...CHIP_SET,
+  ...REAL_TABLE_SET,
 ];
 
 /** The built spots' PF_ICM_PRESETS indexes, from the runs pfIcmBuilt.json keeps them in ([first, last], both in). */
@@ -121,5 +123,5 @@ const count = (set: readonly StagePreset[]) => set.filter((p) => STORED.has(p)).
 
 /** The stored spots in words: the presets, and each set with how many of its spots are built. */
 export const PF_ICM_WORDS = PF_ICM_STORED.length
-  ? `the presets ${PF_ICM_STAGES.filter((n) => PF_ICM_STORED.some((p) => p.name === n)).join(", ")}; the final-table set (${count(FINAL_TABLE_SET)} spots), the bounty set (${count(BOUNTY_SET)}), the satellite set (${count(SATELLITE_SET)}) and the chip EV set (${count(CHIP_SET)}), on the Tournaments page`
+  ? `the presets ${PF_ICM_STAGES.filter((n) => PF_ICM_STORED.some((p) => p.name === n)).join(", ")}; the final-table set (${count(FINAL_TABLE_SET)} spots), the bounty set (${count(BOUNTY_SET)}), the satellite set (${count(SATELLITE_SET)}), the chip EV set (${count(CHIP_SET)}) and the real final tables (${count(REAL_TABLE_SET)}), on the Tournaments page`
   : "none at the moment (the stored solves are being rebuilt on the current game)";

@@ -175,7 +175,8 @@ def prize_words(model) -> str:
     elif len(pay) == 1 and not model.approx:
         p = "winner takes all (prize equity is chips)"
     else:
-        shown = "/".join(f"{x:g}" for x in pay[:3]) + ("/…" if len(pay) > 3 else "")
+        # (a real table's prizes are money: 1,436,000, not 1.436e+06; a share of the pool is as it was, 10.5)
+        shown = "/".join(f"{x:,.12g}" for x in pay[:3]) + ("/…" if len(pay) > 3 else "")
         p = f"prize equity (ICM, Malmuth-Harville): {len(pay)} paid in the model ({shown})"
         if model.approx:
             p += f", {model.players} players modelled by {len(model.seats) + len(model.field)}"

@@ -1,9 +1,9 @@
 """engine/pf_icm_stored.py: the stored tournament presets, answered by the worker's own path (Advisor.advise with study and
 preflop_solve, as Practice asks, never with "run") from their files: a node with pf_solve stored and done. Each file is
-its game's tree, the manifest, KEYS and ALL (the presets, the final-table set, the bounty, satellite and chip EV sets)
-agree, and the request each was stored for still reads as its key. Only the entries whose key is their game's key now
-(pf_icm.FLOP_MODEL_TAG in it: the flop model, class equity table and calibration) are answered from their files; one
-built on another is refused (its key isn't the game's), so a stale file never loads.
+its game's tree, the manifest, KEYS and ALL (the presets, the final-table set, the bounty, satellite and chip EV sets, the
+real final tables) agree, and the request each was stored for still reads as its key. Only the entries whose key is their
+game's key now (pf_icm.FLOP_MODEL_TAG in it: the flop model, class equity table and calibration) are answered from their
+files; one built on another is refused (its key isn't the game's), so a stale file never loads.
 
 Building games and answering from the files runs in child processes (scripts/pf_icm/check_stored.py), a sample of the
 spots by default (every stage preset, every sixth spot of each set, each set's biggest game at every table size; about
@@ -74,7 +74,7 @@ class Stored(unittest.TestCase):
         self.assertEqual(len(set(s[0] for s in ST.ALL)), len(ST.ALL))
         count = collections.Counter(ST.set_of(s[0]) for s in ST.ALL)
         self.assertEqual(count, {"stage": 10, "final table": 490 + 2534, "bounty": 36 + 186 + 19 + 26,
-                                 "satellite": 117, "chips": 114 + 63})
+                                 "satellite": 117, "chips": 114 + 63, "real table": 17})
         for s in ST.BOUNTY_ORIGINAL + ST.BOUNTY_WIDE:
             r = ST.request(s)
             self.assertEqual(set(r["bounties"]["seats"].values()), {s[6]["each"]}, s[0])
@@ -102,6 +102,30 @@ class Stored(unittest.TestCase):
                 pay = ST.request(s)["payouts"]
                 self.assertEqual(set(pay), {1})
                 self.assertIn(len(pay), (s[1] - 1, s[1] - 2))
+
+    def test_the_real_tables_are_the_record(self):
+        """Each real final table's spot is its record's chips and money (realTables.json, whose figures and sources
+        realTables.test.ts checks): the button third from the end, stacks over the big blind to 0.01bb, the prizes as
+        they are, and a label that writes them as money."""
+        rec = json.loads(Path(ST.REAL_TABLES).read_text())
+        self.assertEqual(len(rec), len(ST.REAL_SET))
+        for t, s in zip(rec, ST.REAL_SET):
+            with self.subTest(t["id"]):
+                r, n, (sb, bb) = ST.request(s), len(t["seats"]), t["blinds"]
+                self.assertEqual((r["players"], r["payouts"]), (n, t["prizes"]))
+                stacks = {p: r.get("stacks", {}).get(p, r["stack"]) for p in SEATS[n]}
+                chips = dict(t["seats"])
+                seats = [x for x, _ in t["seats"]]
+                k = seats.index(t["button"])
+                for p, off in (("BTN", 0), ("SB", 1), ("BB", 2), (SEATS[n][0], 3)):
+                    self.assertAlmostEqual(stacks[p], chips[seats[(k + off) % n]] / bb, delta=0.005 + 1e-9)
+                self.assertAlmostEqual(sum(stacks.values()), sum(chips.values()) / bb, delta=0.005 * n + 1e-9)
+                a = t["ante"]
+                self.assertEqual(r["ante"], ST.stage_ante(n) if a["kind"] == "bb" else ST._cent(a["chips"] / bb))
+                spec, why = IS.spec_of(Advisor(), {**r, "bb": 1.0})
+                self.assertIsNone(why)
+                self.assertNotIn("e+", spec.label())
+                self.assertIn("/".join(f"{x:,.12g}" for x in t["prizes"][:3]), spec.label())
 
     def test_the_final_table_set_is_every_count_depth_shape_and_structure(self):
         ft = [s for s in ST.ALL if ST.set_of(s[0]).startswith("final")]

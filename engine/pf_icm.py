@@ -82,12 +82,14 @@ class Sizes(G.Sizes):
 # ----------------------------------------------------------------------------- the tree
 def build(positions: Sequence[str], stacks: Sequence[float], antes: Sequence[float] = (), sizes: Optional[Sizes] = None,
           max_players: int = 3, max_players_raised: int = 2, sb_limp: bool = True, jam_open: float = JAM_OPEN,
-          pushfold: bool = False, allin_players: int = 3, cold4: bool = True) -> G.Node:
+          pushfold: bool = False, allin_players: int = 3, cold4: bool = True, small_blind: float = 0.5) -> G.Node:
     """The preflop tree for `positions` in seating order (the last two the blinds; heads-up SB, BB), each seat's
     `stacks` (bb at the start of the hand, its ante included) and `antes` (each seat's dead money, bb: a big blind
     ante is the big blind's alone). Nodes as pf_game's: a terminal's `inv` is every seat's chips in (antes included).
     `cold4=False` (7 or more players, as engine/pf_engine.py's): once the pot has been raised twice, a player who hasn't
-    put chips in voluntarily only folds (no cold 4bets, no cold calls of a 3bet or of a jam over a raise)."""
+    put chips in voluntarily only folds (no cold 4bets, no cold calls of a 3bet or of a jam over a raise).
+    `small_blind`: what the small blind posts, bb. Everything the app asks for is at half the big blind; another is for
+    measuring what that costs at a level that has one (scripts/pf_icm/real_as_posted.py)."""
     sizes = sizes or Sizes()
     n = len(positions)
     pos = list(positions)
@@ -199,17 +201,23 @@ def build(positions: Sequence[str], stacks: Sequence[float], antes: Sequence[flo
         return G.Node("dec", player=q, names=names, children=kids, n_raises=n_raises, line=line)
 
     bets = [0.0] * n
-    bets[sb] = min(0.5, cap[sb])
+    bets[sb] = min(small_blind, cap[sb])
     bets[bb] = min(1.0, cap[bb])
     first = 0 if n > 2 else sb
     return rec(bets, frozenset(), frozenset(), 0, -1, first, ())
 
 
 # ----------------------------------------------------------------------------- outcomes
-def outcome(put: np.ndarray, active: Sequence[int], order: Sequence[int]) -> np.ndarray:
+def outcome(put: np.ndarray, active: Sequence[int], order: Sequence[int], ante: Optional[np.ndarray] = None) -> np.ndarray:
     """Chips each seat takes from the pot when the active seats' hands rank in `order` (best first): pot by pot, from
     the smallest all-in up, each to the best hand among the seats whose chips reach it (folded seats' chips are in
-    every pot they reach, any above the top one in the top one)."""
+    every pot they reach, any above the top one in the top one). `ante`: each seat's ante within `put`, given only where
+    the seats' antes differ (a big-blind ante the big blind's alone). It is dead money, all in the main pot, where its
+    owner's chips above the others' would be a side pot of its own. With equal antes it makes no difference."""
+    if ante is not None:
+        won = outcome(put - ante, active, order)
+        won[next(q for q in order if q in active)] += float(np.sum(ante))
+        return won
     won = np.zeros(len(put))
     levels = sorted({float(put[q]) for q in active})
     prev = 0.0
@@ -224,12 +232,15 @@ def outcome(put: np.ndarray, active: Sequence[int], order: Sequence[int]) -> np.
     return won
 
 
-def busts(stacks: np.ndarray, put: np.ndarray, won: np.ndarray, active: Sequence[int], order: Sequence[int]) -> list:
-    """[(busted seat, winner seat)]: an active seat left with nothing, and who won the pot its last chips were in."""
+def busts(stacks: np.ndarray, put: np.ndarray, won: np.ndarray, active: Sequence[int], order: Sequence[int],
+          ante: Optional[np.ndarray] = None) -> list:
+    """[(busted seat, winner seat)]: an active seat left with nothing, and who won the pot its last chips were in.
+    `ante` as outcome's."""
     out = []
+    bet = put if ante is None else put - ante
     for p in active:
         if stacks[p] - put[p] + won[p] <= 1e-6:
-            elig = [q for q in active if put[q] >= put[p] - EPS]
+            elig = [q for q in active if bet[q] >= bet[p] - EPS]
             w = next(q for q in order if q in elig)
             if w != p:
                 out.append((p, w))
@@ -287,6 +298,7 @@ class ICMGame(G.Game):
     uses (pf_classes.push_fold) prices folding that way."""
 
     bystanders: bool = True
+    antes: Optional[np.ndarray] = None      # each seat's ante, where they differ (game sets it; `outcome`)
 
     def __init__(self, root: G.Node, positions: Sequence[str], model: G.EQRModel, payoff, stack: float = 100.0):
         self.payoff = payoff
@@ -360,9 +372,9 @@ class ICMGame(G.Game):
                            self.positions[a], self.positions[c])
                 groups.setdefault(key, []).append((r, a, c))
                 for which, order in (("a", (a, c)), ("c", (c, a))):
-                    won = outcome(put, act, order)
+                    won = outcome(put, act, order, self.antes)
                     index.append((r, which, 0)); puts.append(put); wons.append(won)
-                    kos.append(busts(stacks, put, won, act, order) if nd.allin else [])
+                    kos.append(busts(stacks, put, won, act, order, self.antes) if nd.allin else [])
                 hu_rows.append(r)
             else:
                 if len(act) > 3:
@@ -373,9 +385,9 @@ class ICMGame(G.Game):
                 three_rows.append((r, ranks, fac))
                 for pi, perm in enumerate(itertools.permutations(range(3))):
                     order = [ranks[j] for j in perm]
-                    won = outcome(put, ranks, order)
+                    won = outcome(put, ranks, order, self.antes)
                     index.append((r, "perm", pi)); puts.append(put); wons.append(won)
-                    kos.append(busts(stacks, put, won, ranks, order) if nd.allin else [])
+                    kos.append(busts(stacks, put, won, ranks, order, self.antes) if nd.allin else [])
         V = self.payoff.values(np.array(puts).reshape(-1, n), np.array(wons).reshape(-1, n), kos)
         self.pay = np.zeros((T, n))
         VA, VC = np.zeros((T, n)), np.zeros((T, n))
@@ -513,6 +525,8 @@ def game(positions: Sequence[str], stacks: Sequence[float], antes: Sequence[floa
     payoff = Prizes(icm_model, positions) if icm_model is not None else Chips(stacks)
     g = ICMGame.__new__(ICMGame)
     g.bystanders = bystanders
+    if len(antes) and max(antes) - min(antes) > EPS:
+        g.antes = np.array(antes, dtype=float)
     g.__init__(root, positions, model or flop_model(eff), payoff, stack=float(max(stacks)))
     return g
 

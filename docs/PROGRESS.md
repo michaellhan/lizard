@@ -7500,3 +7500,40 @@ a grade: `grading/`, `pfGrade.ts` and Analyze's grading are unchanged (W19's). T
 - **CPU on the mini:** 3.9 core hours (`library-build/runs/w19-sizes`, `w19-analyze`, `w19-analyze2`).
 - **Left:** stacks on a grid, so hands at unequal stacks share games as sizes now do (needs its own measurement); what a
   raise's size costs (a game has one size a level); limp trees against a reference.
+
+## 2026-12-15 — W23: real final tables
+
+FEATURE_MATRIX had a row GTO Wizard fills and Lizard didn't: real tournaments' final tables, solved at their stacks and
+payouts. The Tournaments page now lists 17, each opening in Study or Practice with the preflop of its first hand stored.
+
+- **The record** (`web/src/features/tournaments/realTables.json`, read 2026-12-15 from PokerNews's live reports, each with
+  its page): WSOP Main Event 2019 and 2023-2026, WSOP Europe 2025, seven EPT Main Events 2023-2026, four PokerStars online
+  finals of 2020. 5 to 9 left, 30 to 79bb average. One rule for all: every seat's chips in seat order, blinds, ante and
+  prizes published, the button of hand 1 fixed by the positions the report gives, and the chips within 0.5% of the field's
+  (they are within 0.13%). What missed it, about 40 events, is in ACCURACY 48.1 with why. No player is named; GTO Wizard's
+  own library wasn't used.
+- **The spots** (`realTables.ts`, `engine/pf_icm_stored.py` `REAL_SET`): stacks in big blinds at that level, a big-blind ante
+  as each seat's share, prizes in the event's money. None was over the engine's limits. Built on the mini from 683bba43:
+  50,790 nodes, 324 KB, 1.70 mbb/hand a seat at most in the solver's own count (ACCURACY 49); the stored set is 3,612 spots.
+- **The page** (`RealTableList.tsx`, a folded panel above the form): event, year, players left, average and range of
+  stacks, the level, the source's link; Study, Practice and Set up; each seat's chips and each prize. Practice's link is
+  `/practice?play=table&table=<id>` (`setupLink.ts`); its own Stage list doesn't offer them (W22 is changing that form).
+- **What the engine plays differently**, said on the page: a small blind that isn't half the big one (four tables) is
+  played as 0.5bb, and the big blind's ante is shared out. Measured by solving
+  each table as it was posted (ACCURACY 48.3): sharing the ante moves first-in shares by 0.05 to 0.66 points on average;
+  another small blind makes its own range 11 to 22 points too tight (at 0.67bb) or 9 too loose (at 0.4bb), the other seats
+  about half a point.
+- **A fix on the way** (`engine/pf_icm.py`): a big-blind ante put in by the big blind alone came back to it whenever the hand
+  reached a flop or a showdown, as if it were a bet the others hadn't called. It is dead money in the main pot now.
+  Nothing shipped was affected: every game the app asks for has the same ante in every seat (`pf_icm_study.spec_of`).
+  Only W23's own measurement used it. `test_pf_icm.py` holds the two ways of putting the same antes in to one solve.
+- **A browser test that raced** (`checks.e2e.ts`, Filters in Study): it read the page's sideways scroll straight after a resize.
+  2 of 25 resizes read 41px at once on this branch's build and 3 of 25 on the build before it, and all read 0 half a second
+  later. It waits for the page to settle now.
+- Gates: typecheck and lint clean. Python `test_pf_icm`, `test_pf_icm_stored` (its sample; each of the 17 new spots also
+  checked alone) and `test_pf_icm_order` (every stored spot): 35 pass. Full Vitest: 4,440 pass, 26 skipped, 1 failed, the PLO
+  flop solver's check against 49 turns, at its 60 s limit on a loaded Mac; its file passes alone (7). Production build passes,
+  first script 350,535 bytes of 358,400. Full e2e, 188 tests: 181 pass (7n, a real table in Study and in Practice, among
+  them), 2 skipped, 5 failed. One was the race above, which passes since. The other four are two tests that fail the same way
+  on the build before this branch, rerun at desktop width: Session stats (no decision graded by the charts), and Study's line
+  walked by its keys (failed at three widths). The browser was the installed headless shell 1259, not the one Playwright pins.

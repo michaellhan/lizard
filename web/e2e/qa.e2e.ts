@@ -3,7 +3,7 @@
 // one width: routes.e2e.ts and content.e2e.ts carry the three widths of scenario 14.
 import { readFileSync } from "node:fs";
 import { expect, overflow, test, type Problems, noPreflopSolves, openGame, openScoreNotes } from "./fixtures";
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 
 const hh = (name: string) => readFileSync(new URL(`../../solver/tests/data/hh/${name}`, import.meta.url), "utf8");
 
@@ -809,6 +809,46 @@ test("7m. A tournament spot no stored solve is of, its box ticked: solved in pri
       }),
   );
   expect(kept.some((k) => /icm3_[0-9a-f]{16}$/.test(k)), kept.join(", ")).toBe(true);
+  await clean(page, problems);
+});
+
+test("7n. A real final table from the Tournaments page: open in Study on its stored preflop solve, and dealt in Practice graded by it (W23)", async ({ page, problems }) => {
+  test.slow();
+  const fetched: string[] = [];
+  page.on("request", (r) => {
+    if (/\/solver\/pf\/icm/.test(r.url())) fetched.push(r.url().split("/").pop()!);
+  });
+  const open = async (): Promise<Locator> => {
+    await page.goto("/lizard/tournaments/");
+    await page.locator("summary").filter({ hasText: /^Real final tables/ }).click();
+    const row = page.getByRole("listitem", { name: "WSOP Main Event 2025, 9 left" });
+    await expect(row).toContainText("9 left, 40.6bb average (14.8 to 67.6bb), at 800k/1.6M, 1.6M big-blind ante.");
+    await expect(row.getByRole("link", { name: "PokerNews, live report, day 9" })).toHaveAttribute("href", /^https:\/\/www\.pokernews\.com\/tours\/wsop\/2025-wsop\//);
+    return row;
+  };
+  await (await open()).getByRole("link", { name: "Study WSOP Main Event 2025, 9 left" }).click();
+  await expect(page).toHaveURL(/\/study/);
+  await expect(page.getByText(/Your setup: .*payouts 10,000,000\/6,000,000\//).first()).toBeVisible();
+  await expect(actions(page)).toBeVisible({ timeout: 120_000 });
+  // (its first hand, first in from UTG, from the stored file, under the class-level solve's own name)
+  await expect(page.getByRole("status").filter({ hasText: /UTG to act .*Preflop solve \(class-level model\).* precomputed .* paid in prize equity/ })).toBeVisible({ timeout: 120_000 });
+  expect(new Set(fetched).size, "one stored file").toBe(1);
+  const file = fetched[0];
+
+  await (await open()).getByRole("link", { name: "Practice WSOP Main Event 2025, 9 left" }).click();
+  await expect(page.getByText("Started WSOP Main Event 2025, 9 left.")).toBeVisible({ timeout: 120_000 });
+  const next = page.getByRole("button", { name: "Next hand" });
+  const solve = page.getByRole("region", { name: "Last decision" }).getByRole("button", { name: /Preflop solve \(class-level model\)/ }).first();
+  for (let i = 0; i < 20 && !(await solve.isVisible()); i += 1) {
+    await expect(options(page).first().or(next)).toBeVisible({ timeout: 120_000 });
+    if (await next.isVisible()) await next.click();
+    else {
+      await options(page).first().click();
+      await expect(next.or(options(page).first())).toBeVisible({ timeout: 120_000 });
+    }
+  }
+  await expect(solve, "the first decision graded by the table's stored solve").toBeVisible();
+  expect([...new Set(fetched)], "the same stored file").toEqual([file]);
   await clean(page, problems);
 });
 

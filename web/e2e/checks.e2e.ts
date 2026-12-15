@@ -468,7 +468,8 @@ test("Filters in Study: a category and an equity bucket narrow the grid and the 
   // at a phone's width
   await page.setViewportSize({ width: 375, height: 812 });
   await expect(actions.getByText(`These numbers are over ${label} alone, not the whole range.`)).toBeVisible();
-  expect(await overflow(page), "sideways scroll at 375px, px").toBeLessThanOrEqual(0);
+  // (polled: the page can settle just after the resize; of 25 resizes 2 read 41px at once, and all read 0 half a second later)
+  await expect.poll(() => overflow(page), "sideways scroll at 375px, px").toBeLessThanOrEqual(0);
   await page.setViewportSize({ width: 1440, height: 900 });
 
   // a spot saved under a filter keeps the whole range, as a spot saved without one does

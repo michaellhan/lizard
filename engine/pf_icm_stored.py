@@ -31,6 +31,8 @@ The final-table set: the last 3 to 9 players of a 9-paid final table (FINAL_TABL
 of FT_DEPTHS bb, in three shapes (FT_SHAPES: equal stacks, the chip leader on the button with twice the average, a short
 big blind with 0.4 of it), a 1bb big-blind ante as each seat's share, no other tables. Lizard's own shapes, not any
 site's.
+
+The real tables (REAL_SET, 2026-12-15): the first hand of real tournaments' final tables, from the page's sourced record.
 """
 from __future__ import annotations
 
@@ -282,10 +284,43 @@ CHIP_WIDE = tuple((CHIP_NAME.format(ft_name(n, d, sh)), n, ft_stacks(n, d, sh), 
                   if CHIP_NAME.format(ft_name(n, d, sh)) not in _C_ORIGINAL)
 CHIP_SET = CHIP_ORIGINAL + CHIP_WIDE
 
-ALL = STAGES + FINAL_TABLE_SET + BOUNTY_SET + SATELLITE_SET + CHIP_SET
+# real final tables (2026-12-15): the first hand of tournaments' last tables as PokerNews's live reports published them, read
+# from the page's own record (web/src/features/tournaments/realTables.json: chips, blinds, ante, prizes, each with its
+# source; realTables.ts says what got in and what each field is), so a figure is written down once. Not there in the
+# browser, where nothing asks for ALL: the worker answers by KEYS.
+REAL_TABLES = os.path.join(os.path.dirname(HERE), "web", "src", "features", "tournaments", "realTables.json")
+
+
+def real_stage(t: dict) -> tuple:
+    """A real table as a spot (realTables.ts realTableSpot): the seats from the one after the big blind round to the big
+    blind, the button third from the end; stacks in big blinds at that level; a big-blind ante as each seat's share of
+    1bb (None, as the stages'), an ante each as it is; the prizes in the event's money."""
+    sb, bb = t["blinds"]
+    seats = t["seats"]
+    n = len(seats)
+    k = [s for s, _ in seats].index(t["button"])
+    order = [seats[(k + 3 + i) % n] for i in range(n)]
+    if n < 3 or (t["ante"]["kind"] == "bb" and t["ante"]["chips"] != bb):
+        raise ValueError(f"{t['id']}: not a table this takes (3 to 9 seats, a big-blind ante of one big blind)")
+    ante = None if t["ante"]["kind"] == "bb" else _cent(t["ante"]["chips"] / bb)
+    return (f"{t['event']} {t['year']}, {n} left", n, tuple(_cent(c / bb) for _, c in order), list(t["prizes"]), None, ante)
+
+
+def _real_tables() -> Tuple[tuple, ...]:
+    import json
+    try:
+        with open(REAL_TABLES, encoding="utf-8") as f:
+            return tuple(real_stage(t) for t in json.load(f))
+    except OSError:
+        return ()
+
+
+REAL_SET = _real_tables()
+
+ALL = STAGES + FINAL_TABLE_SET + BOUNTY_SET + SATELLITE_SET + CHIP_SET + REAL_SET
 _SET_OF = {**{s[0]: "stage" for s in STAGES}, **{s[0]: "final table" for s in FINAL_TABLE_SET},
            **{s[0]: "bounty" for s in BOUNTY_SET}, **{s[0]: "satellite" for s in SATELLITE_SET},
-           **{s[0]: "chips" for s in CHIP_SET}}
+           **{s[0]: "chips" for s in CHIP_SET}, **{s[0]: "real table" for s in REAL_SET}}
 
 
 def curve_of(places: int) -> List[float]:
@@ -297,7 +332,8 @@ def curve_of(places: int) -> List[float]:
 
 
 def set_of(name: str) -> str:
-    """'stage' (a stage or format preset), 'final table' (the final-table set), 'bounty', 'satellite' or 'chips'."""
+    """'stage' (a stage or format preset), 'final table' (the final-table set), 'bounty', 'satellite', 'chips' or
+    'real table' (a real tournament's final table)."""
     return _SET_OF.get(name, "final table")
 
 

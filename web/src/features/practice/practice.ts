@@ -9,7 +9,7 @@
 import { kindOf } from "@/components/actions";
 import { classOf } from "@/engine/nlhe/cards";
 import type { SizeStreet } from "@/features/solve/setup";
-import { tournamentRequest, type TournamentSetup } from "@/features/tournaments/tournament";
+import { prizeList, tournamentRequest, type TournamentSetup } from "@/features/tournaments/tournament";
 import { toSearch, type StudyHand } from "@/features/study/studyState";
 import { gradeAnswer, type AnswerBasis, type Grade, type Verdict } from "@/grading/grade";
 import { basisOf, roughOf } from "@/grading/basis";
@@ -228,7 +228,7 @@ export interface TournamentOptions extends HandTournament {
 
 /** The game in words. */
 export const gameLabel = (t: HandTournament) =>
-  t.model === "icm" ? `tournament in prize equity, prizes ${(t.payouts ?? []).join("/")}${t.bounty ? `, ${bountyName(t.bounty)} bounties` : ""}` : "tournament in chip EV";
+  t.model === "icm" ? `tournament in prize equity, prizes ${prizeList(t.payouts ?? [])}${t.bounty ? `, ${bountyName(t.bounty)} bounties` : ""}` : "tournament in chip EV";
 
 /** What marks a chip EV session's answers, as the engine's own carry nothing of a tournament. */
 export const CHIP_MODEL = "chip EV: these stacks with no prizes";

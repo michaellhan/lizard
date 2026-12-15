@@ -6061,6 +6061,140 @@ marked so a run doesn't ask again (`pfSolve` "sized"):
   own measurement, as 41.5 and 46.3 are for sizes.
 - **The model is the class-level one** at any size: these are its EVs, not a full solve's.
 
+## 48. Real final tables (W23): what's in, what was left out, and the engine's blinds and antes against the ones posted (2026-12-15)
+
+The Tournaments page lists 17 real tournaments' last tables, each opening in Study or Practice with the preflop of its
+first hand stored in prize equity. The record is `web/src/features/tournaments/realTables.json`, in chips and money as the
+pages give them. `realTables.ts` and `engine/pf_icm_stored.py` (`REAL_SET`) each turn it into big blinds.
+
+### 48.1 The rule and the tables
+
+**The rule, the same for every table.** A table is in only if all of these hold. Nothing is assumed for one that misses.
+
+1. Its live report gives every seat's chips in seat order, the blinds and ante, and the prizes of the places left.
+2. The report's first hands, or a plain statement, put the button in one seat for hand 1, and nothing in them contradicts
+   it. The positions used are in the record (`hands`).
+3. The chips add up to the entries' starting stacks within 0.5%.
+
+The seats are positions; no player is named. The prizes are the ones posted, whatever a deal paid later (deals were made at
+EPT Prague 2026, Barcelona 2025 and 2024, Monte Carlo 2023, SCOOP 74-H and the Stadium Series). Every page is
+PokerNews's live report of the day, read 2026-12-15, and the page links it. **[V]**
+
+| Table | Left | Average (shortest to deepest), bb | Blinds, ante | Source | Nodes | mbb/hand a seat |
+|---|---|---|---|---|---|---|
+| WSOP Main Event 2026 | 9 | 41 (15 to 129) | 1M/1.5M, BB ante | [day 9](https://www.pokernews.com/tours/wsop/2026-wsop/2026-wsop-main-event/day9/?rsort=1) | 2,807 | 0.07 |
+| WSOP Main Event 2025 | 9 | 40.6 (14.8 to 67.6) | 800k/1.6M, BB ante | [day 9](https://www.pokernews.com/tours/wsop/2025-wsop/event-81-10000-wsop-main-event/day9/?rsort=1) | 3,525 | 0.04 |
+| WSOP Main Event 2024 | 9 | 42.1 (11.4 to 89.8) | 800k/1.6M, BB ante | [day 9](https://www.pokernews.com/tours/wsop/2024-wsop/event-81-10000-wsop-main-event/day9/?rsort=1) | 2,770 | 0.04 |
+| WSOP Main Event 2023 | 9 | 55.8 (16.5 to 120) | 600k/1.2M, BB ante | [day 9](https://www.pokernews.com/tours/wsop/2023-wsop/main-event/day9/?rsort=1) | 3,288 | 0.05 |
+| WSOP Main Event 2019 | 9 | 57.2 (20.1 to 177) | 500k/1M, BB ante | [day 8](https://www.pokernews.com/tours/wsop/2019-wsop/main-event/day8/?rsort=1) | 2,705 | 0.10 |
+| WSOP Europe Main Event 2025 | 8 | 33 (6 to 53.6) | 125k/250k, BB ante | [day 5](https://www.pokernews.com/tours/wsope/2025-wsop-europe/event-14-10350-main-event/day5/?rsort=1) | 1,569 | 0.15 |
+| EPT Paris Main Event 2026 | 7 | 42.1 (13 to 150) | 100k/150k, BB ante | [day 6](https://www.pokernews.com/tours/ept/2026-pokerstars-ept-paris/5300-main-event/day6/?rsort=1) | 1,224 | 0.04 |
+| EPT Monte Carlo Main Event 2026 | 8 | 30.3 (18.4 to 58) | 50k/125k, BB ante | [day 6](https://www.pokernews.com/tours/ept/2026-pokerstars-ept-monte-carlo/5-300-main-event/day6/?rsort=1) | 1,482 | 0.06 |
+| EPT Prague Main Event 2026 | 5 | 79 (17.4 to 203) | 50k/100k, BB ante | [day 6](https://www.pokernews.com/tours/ept/2026-pokerstars-ept-prague/5300-ept-main-event/day6/?rsort=1) | 2,429 | 1.70 |
+| EPT Barcelona Main Event 2025 | 6 | 40.9 (30.5 to 58.9) | 125k/250k, BB ante | [day 7](https://www.pokernews.com/tours/ept/2025-pokerstars-ept-barcelona/5-300-main-event/day7/?rsort=1) | 5,869 | 0.82 |
+| EPT Monte Carlo Main Event 2024 | 7 | 34.5 (12.7 to 76.7) | 100k/150k, BB ante | [day 6](https://www.pokernews.com/tours/ept/2024-pokerstars-ept-monte-carlo/5-300-ept-main-event/day6/?rsort=1) | 794 | 0.03 |
+| EPT Barcelona Main Event 2024 | 6 | 39.5 (21.1 to 60.6) | 125k/250k, BB ante | [day 7](https://www.pokernews.com/tours/ept/2024-pokerstars-ept-barcelona/5-300-ept-main-event/day7/?rsort=1) | 4,186 | 0.79 |
+| EPT Monte Carlo Main Event 2023 | 6 | 54.9 (34.2 to 82.7) | 50k/100k, BB ante | [day 6](https://www.pokernews.com/tours/ept/2023-pokerstars-ept-monte-carlo/5-300-ept-main-event/day6/?rsort=1) | 6,236 | 0.89 |
+| SCOOP 74-H Main Event 2020 | 9 | 56.4 (15.3 to 128) | 150k/300k, 37,500 each | [day 4](https://www.pokernews.com/tours/scoop/2020-pokerstars-scoop/74-h-main-event/day4/?rsort=1) | 3,487 | 0.04 |
+| SCOOP 96-H Main Event 2nd Chance 2020 | 9 | 51.7 (14.8 to 104) | 125k/250k, 32,500 each | [day 3](https://www.pokernews.com/tours/scoop/2020-pokerstars-scoop/scoop-96-h/day3/?rsort=1) | 3,313 | 0.03 |
+| SCOOP 44-H Sunday High Roller 2020 | 9 | 52.4 (13 to 121) | 70k/140k, 17,500 each | [day 2](https://www.pokernews.com/tours/scoop/2020-pokerstars-scoop/44-h/day2/?rsort=1&page=4) | 3,188 | 0.03 |
+| Stadium Series High Grand Final 2020 | 9 | 53.9 (14.2 to 169) | 250k/500k, 62,500 each | [day 3](https://www.pokernews.com/tours/pokerstars-stadium-series/2020-pokerstars-stadium-series/stadium-series-grand-final-high-5200-nlhe-8-max-5/day3/?rsort=1) | 1,918 | 0.05 |
+
+Nodes and distance from equilibrium are the stored solve's (48.2). A BB ante is one big blind, put in by the big blind. The
+9-left tables start at the final table's first hand; the WSOP Europe and EPT ones at the last day's first hand,
+with the players left that the table shows.
+
+The chips on each table are within 0.13% of entries times the starting stack. That stack is stated on the pages for nine
+of the live events, and is the round number the count gives for WSOP 2026 and 2023, EPT Monte Carlo 2026 and 2024 and the
+four online. The button rests on one reported position at EPT Monte Carlo 2024, SCOOP 96-H and the Stadium Series, on both
+blinds of one hand at EPT Prague 2026, and is stated at SCOOP 74-H. The others have two or more that agree.
+`realTables.test.ts` checks each table against a second copy of its figures typed from the pages, its chips against its
+field, its button against every position reported, and its source; `test_pf_icm_stored.py` checks the engine's spot against
+the record. **[V]**
+
+**Left out.**
+
+| Why | Tables |
+|---|---|
+| The report doesn't fix the button of hand 1 | EPT Paris 2024 and 2023, Prague 2025, 2024 and 2023, Barcelona 2022; WSOP Europe 2026, 2024 and 2023; WSOP Paradise 2025 and 2024; WSOP Main Event 2015; SCOOP 2020 17-H, 24-H, 52-H, 57-H, 79-H and 105-H |
+| Its reported positions, or two published seat orders, contradict each other | PSPC 2023; SCOOP 2020 74-M |
+| The stacks add up to 1.5% more than the chips in play | WSOP Main Event 2021 |
+| The last day began with 10 left, over the engine's 9 | WSOP Main Event 2022 |
+| No seat-by-seat chip table was found | WSOP Main Event 2018, 2017 and 2014; EPT Barcelona 2023; SCOOP 2020 74-L, 2021, 2022 and 2025; WCOOP 2026; WSOP Online 2020; GGPoker Super MILLION$ 2020 and 2021; WPT Online 2021; partypoker MILLIONS Online 2021 |
+| Blinds or button not all published | The WPT tables looked at |
+| Not at its final table on the day read | WSOP Paradise 2026's Super Main Event |
+| Not looked into | Bounty (PKO) events; Omaha isn't this game |
+
+None of the 17 was refused by the engine: 5 to 9 players, stacks of 6 to 203bb, antes of 0.11 to 0.2bb a seat.
+
+### 48.2 The stored solves
+
+Built on the mini (`library-build/runs/w23-real`, frozen at 683bba43, `build_stored.py all --missing --set real --jobs 2`
+under `heavy`, 1,500 iterations each): all 17, none failed, 50,790 nodes, 31 minutes of solving, 324 KB. They sit
+0.05 mbb/hand a seat from equilibrium at the median and 1.70 at most (EPT Prague 2026, 5 left; its worst seat 6.0). These
+are the solver's own count, as every such figure in this section is: per hand dealt they are more by section 49's factor for
+the number of players, 1.37 at 5 (so Prague's is 2.3) to 1.88 at 9. The
+stored set is now 3,612 spots and 29.4 MB, all under their games' keys (`pfIcmBuilt.json` `[[0,3611]]`). **[M]**
+
+The model is the stored tournament solves' own (the calibrated class-level model in prize equity, sections 20 and 44), with
+its errors: approximate, and labelled so. Prizes are kept in the event's money, as scaling every prize by the same factor
+changes nothing (a table's prizes times 12,345.67 gave the same stored bytes). Other spots at these tables are solved on
+demand, as any tournament's.
+
+### 48.3 The blinds and antes as posted
+
+The stored game differs from the table in two ways. A big-blind ante is taken as each seat's share of 1bb, as every
+tournament spot here is, where the big blind alone put it in. And the small blind is always 0.5bb, where four of the tables
+had another: 0.67bb at WSOP 2026, EPT Paris 2026 and EPT Monte Carlo 2024, 0.4bb at EPT Monte Carlo 2026. The page says both,
+the second beside the table it's about. `scripts/pf_icm/real_as_posted.py` solves each of the 13 tables with a big-blind
+ante as it was posted, 1,500 iterations as the stored ones, and the four also with only the small blind changed.
+
+**The shared ante changes next to nothing.** At the nine tables whose small blind was half the big one:
+
+| Table (small blind 0.5bb) | First-in shares moved, points: mean, most | Stored strategy from equilibrium in its own game, and in the one posted, mbb/hand a seat |
+|---|---|---|
+| WSOP Main Event 2025 | 0.05, 0.28 | 0.04, 0.06 |
+| WSOP Main Event 2024 | 0.14, 0.65 | 0.04, another tree |
+| WSOP Main Event 2023 | 0.11, 0.36 | 0.05, 0.07 |
+| WSOP Main Event 2019 | 0.18, 0.51 | 0.10, 0.17 |
+| WSOP Europe Main Event 2025 | 0.23, 1.12 | 0.15, 0.26 |
+| EPT Prague Main Event 2026 | 0.15, 0.26 | 1.70, another tree |
+| EPT Barcelona Main Event 2025 | 0.12, 0.24 | 0.82, 0.87 |
+| EPT Barcelona Main Event 2024 | 0.32, 0.60 | 0.79, 0.86 |
+| EPT Monte Carlo Main Event 2023 | 0.66, 1.64 | 0.89, another tree |
+
+The most any seat's first-in share moves is 1.6 points (EPT Monte Carlo 2023), and the stored strategy gives up at most 0.10
+mbb/hand a seat more in the posted game than in its own. An ante is dead money whoever puts it in; what's left is the big
+blind having 1bb less behind and the others their share more. At four of the 13 that moves a raise size across the line where it
+becomes a jam, so the two trees differ (by 2 to 294 nodes) and only the shares are compared. **[M]**
+
+**Another small blind changes the small blind's own range.** At the four:
+
+| Table | Small blind | Its first-in share: stored, as posted | The other seats moved, points: mean, most | Stored strategy from equilibrium in the game posted, mbb/hand a seat |
+|---|---|---|---|---|
+| WSOP Main Event 2026 | 0.67bb | 86.7%, 97.7% | 0.58, 2.56 | another tree; 0.76 with only the small blind changed |
+| EPT Paris Main Event 2026 | 0.67bb | 84.6%, 100.0% | 0.71, 1.46 | 1.18 |
+| EPT Monte Carlo Main Event 2026 | 0.40bb | 89.1%, 80.1% | 0.60, 1.31 | 0.93 |
+| EPT Monte Carlo Main Event 2024 | 0.67bb | 74.4%, 96.1% | 0.36, 0.90 | 1.64 |
+
+The small blind plays 11 to 22 points fewer hands first in than it should where it posted 0.67bb, and 9 points more where it
+posted 0.4bb. The other seats move by about half a point on average. The page says which way beside each of the four.
+Modelling it would take a small blind in the request, the key and the page's setup, for four tables; left undone. **[M]**
+
+The four online tables had an ante from every seat, as the engine plays it; three of them 0.125bb, played as 0.13bb (antes are
+kept to 0.01bb), said beside them and not measured.
+
+**Found on the way: an ante paid by the big blind alone was priced wrongly.** `engine/pf_icm.py`'s `outcome` split a pot by each
+seat's chips in, ante included. With equal antes that's right. With the whole ante in the big blind's chips it made a side
+pot of it, which came back to the big blind at every flop and showdown. At the one table the first run finished (WSOP 2026)
+the seats before the blinds opened 2 to 7 points less for it. The ante is now dead money in the main pot where the seats' antes
+differ; where they're equal the code is as it was. Nothing shipped was affected: `pf_icm_study.spec_of` gives every seat the
+same ante, in every stored spot and every spot solved on demand. `test_pf_icm.py`
+(`test_an_ante_is_dead_money_whoever_puts_it_in`) holds the two ways to put the same antes in to the same solve, to 1e-9.
+
+**Runs.** On the mini, `library-build/runs/`: `w23-real` (the stored solves; its as-posted half was stopped, as it priced the ante
+wrongly) and `w23-posted` (frozen at b2938a17: 17 games, 18 minutes of one core, 0.58 GB at most).
+
 ## 49. The preflop solves' distance from equilibrium, per hand dealt (2026-12-15)
 
 **[M]** `pf_game.py`'s `exploitability()` and `values()` add a seat's gain over every pair of classes with the deals that share
