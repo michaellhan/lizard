@@ -7,7 +7,7 @@ import type { Box } from "./glyph";
 import { segment, type Img } from "./image";
 import { inkOf, showsAgain, type Shape } from "./ink";
 import { centreOf, groupCards, seatLayout, type CardGroups, type SeatLayout, type SeatRead } from "./layout";
-import { readBlinds, readPots, readPot, unionBox, unitOf, type ActionRead, type Amount, type OcrLine, type PotRead, type Read, type Stakes, type Unit } from "./numbers";
+import { readBlinds, readPots, readPot, unionBox, unitOf, type ActionRead, type OcrLine, type PotRead, type Read, type Stakes, type Unit } from "./numbers";
 import { middleOf, nearest, offLine, seating, type BetRead, type Seating } from "./seating";
 import { readLines, type Ocr } from "./text";
 
@@ -39,7 +39,7 @@ export interface Reading {
   /** the stacks' unit: the screenshot's money, or big blinds where the room shows them so */
   unit: Unit;
   currency: string;
-  layout: (SeatLayout & { seats: TableSeat[] }) | null;
+  layout: (Omit<SeatLayout, "seats"> & { seats: TableSeat[] }) | null;
   /** your own buttons, where they show: it's your turn */
   buttons: Seating["buttons"];
   lines: OcrLine[];
@@ -75,7 +75,7 @@ export function readTable(size: { width: number; height: number }, scan: CardSca
   const heroBox = hero ? boxOf(hero.cards) : (lowestLoose?.box ?? null);
   const sat = seating({
     lines: text,
-    skip: text.filter((l) => l.text === blinds?.from || pots.some((p) => p.from === l.text && overlaps({ ...p.box, w: p.box.w + 1, h: p.box.h + 1 }, l.box)) || /p[o0]t\b/i.test(l.text)),
+    skip: text.filter((l) => l.text === blinds?.from || (blinds?.box && besideOf(l.box, blinds.box)) || pots.some((p) => p.from === l.text && overlaps({ ...p.box, w: p.box.w + 1, h: p.box.h + 1 }, l.box)) || /p[o0]t\b/i.test(l.text)),
     board,
     pot: pot?.box ?? null,
     hero: hero ? heroBox : null,
@@ -112,6 +112,9 @@ export function readTable(size: { width: number; height: number }, scan: CardSca
   }
   return { ...size, cards: scan.cards, groups, hero, fourColour: scan.fourColour, dealer: scan.dealer, blinds, pot, pots, unit, currency, layout, buttons: sat.buttons, lines: [...lines], notes };
 }
+
+/** Whether a piece of text goes on from another: level with it and right after it. */
+const besideOf = (b: Box, a: Box) => Math.abs(a.y + a.h / 2 - (b.y + b.h / 2)) <= 0.5 * Math.max(a.h, b.h) && b.x >= a.x + a.w - 2 && b.x - (a.x + a.w) <= 2 * a.h;
 
 /** The button's seat: the nearest, one it lies in front of before one it lies beside. */
 function dealerSeat(d: { x: number; y: number }, seats: Seating["seats"], middle: { x: number; y: number }): number {

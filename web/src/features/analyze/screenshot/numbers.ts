@@ -51,6 +51,8 @@ export function parseAmount(text: string): Amount | null {
     // "1,234" or "12,345,678": thousands; "12,5": a decimal comma
     core = /^\d{1,3}(,\d{3})+$/.test(core) ? core.replace(/,/g, "") : core.replace(",", ".");
   } else if (/^[1-9]\d{0,2}(\.\d{3})+$/.test(core)) core = core.replace(/\./g, ""); // ("1.234": no table shows tenths of a cent)
+  // (nobody prints a nought before a whole number: "05" is 0.5 with its point lost)
+  core = core.replace(/^0(?=\d+$)/, "0.");
   if (!/^\d+(\.\d+)?$/.test(core)) return null;
   let value = Number(core);
   if (m[3]) value *= /k/i.test(m[3]) ? 1e3 : 1e6;

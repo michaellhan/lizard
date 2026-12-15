@@ -54,27 +54,54 @@ export function withPoints(w: OcrWord, l: Pick<InkLine, "letters" | "low">): Ocr
   return { ...w, text: chars.map((c, i) => (at.has(i) ? `.${c}` : c)).join(""), conf: Math.min(w.conf, 75) };
 }
 
+const MONEY = /[$€£¥₹]/;
+/** The currency sign read as a figure put right, at a table that prints one before its amounts: "54.50" with as many
+ * letters in the ink as that has figures is "$4.50" ("5", "8", "s" and "§" are what the OCR makes of "$"). Where the ink
+ * can't be counted against the figures, the word is left as read and marked unsure. */
+export function withSign(w: OcrWord, letters: readonly Mark[], sign: string): OcrWord {
+  if (MONEY.test(w.text) || !/^[58sS§][oO]?\d[\d.,]*$/.test(w.text)) return w;
+  const there = letters.filter((m) => m.x + m.w / 2 >= w.box.x - 1 && m.x + m.w / 2 <= w.box.x + w.box.w + 1).length;
+  const chars = [...w.text].filter((c) => c !== "." && c !== ",").length;
+  const text = sign + w.text.slice(1).replace(/^[oO]0?(?=[.,]|\d)/, "0");
+  if (there === chars) return { ...w, text, conf: Math.min(w.conf, 75) };
+  return /^[sS§]/.test(w.text) ? { ...w, text, conf: Math.min(w.conf, 45) } : there === chars + 1 ? w : { ...w, conf: Math.min(w.conf, 45) };
+}
+
+/** The sign a table prints before its amounts, or null: on at least three, and on most. */
+function signOf(lines: readonly OcrLine[]): string | null {
+  const all = lines.flatMap((l) => (l.text.includes("/") ? [] : amountsIn(l))).filter((a) => a.amount.unit === "money");
+  const signed = all.flatMap((a) => a.amount.currency ?? []);
+  return signed.length >= 3 && signed.length >= 0.6 * all.length ? signed[0]! : null;
+}
+
 const same = (a: OcrLine, b: OcrLine) => {
   const x = amountsIn(a), y = amountsIn(b);
   return x.length === y.length && x.every((v, i) => v.amount.value === y[i]!.amount.value && v.amount.unit === y[i]!.amount.unit);
 };
 const isNumber = (l: OcrLine) => /\d/.test(l.text);
 
+/** The part of a line that lies in a box (the whole picture's reading takes words far apart as one line). */
+function within(o: OcrLine, b: Box): OcrLine | null {
+  const words = o.words.filter((w) => w.box.x + w.box.w / 2 >= b.x - 2 && w.box.x + w.box.w / 2 <= b.x + b.w + 2);
+  return words.length === o.words.length ? o : words.length ? { ...o, words, text: words.map((w) => w.text).join(" "), conf: Math.min(...words.map((w) => w.conf)) } : null;
+}
+
 /** Every line of text the picture shows. */
 export async function readLines(k: Ink, ocr: Ocr, step: (done: number) => void = () => undefined): Promise<OcrLine[]> {
   const s = sizeOf(k);
   const scale = Math.max(k.width, k.height) <= 1400 ? 2 : 1;
   const whole = linesOf(await ocr(inkPicture(k, scale), "sparse"), scale);
-  const out: OcrLine[] = [];
-  const usedWhole = new Set<OcrLine>();
   const found = textLines(k, s);
+  const out: OcrLine[] = [];
+  const ink = new Map<Box, InkLine>(found.map((l) => [l.box, l]));
+  const usedWhole = new Set<OcrLine>();
   for (const [i, l] of found.entries()) {
     step((i + 1) / (found.length + 1));
     let first = await readLine(k, l, TALL, ocr);
     // what the whole picture's reading has in the same place
     const there = whole.filter((o) => overlap(o.box, l.box) >= 0.5 * Math.min(o.box.w * o.box.h, l.box.w * l.box.h));
     there.forEach((o) => usedWhole.add(o));
-    const other = there.length === 1 ? there[0]! : null;
+    const other = there.length === 1 ? within(there[0]!, l.box) : null;
     first ??= (await readLine(k, l, TALLER, ocr)) ?? other;
     if (!first) continue;
     if (other && isNumber(first) && same(first, other) && amountsIn(first).length) {
@@ -100,6 +127,15 @@ export async function readLines(k: Ink, ocr: Ocr, step: (done: number) => void =
   }
   // what no line of the ink holds
   // (a few letters in a box too narrow for them are a stroke misread)
-  for (const o of whole) if (!usedWhole.has(o) && o.conf >= 30 && o.box.w >= 0.2 * o.box.h * o.text.length) out.push(o);
-  return out.sort((a, b) => a.box.y - b.box.y || a.box.x - b.box.x);
+  for (const o of whole) if (!usedWhole.has(o) && o.conf >= 30) out.push(o);
+  const sign = signOf(out);
+  return out
+    .filter((o) => o.box.w >= 0.2 * o.box.h * o.text.length)
+    .map((l) => {
+      const letters = ink.get(l.box)?.letters;
+      if (!sign || !letters) return l;
+      const words = l.words.map((w) => withSign(w, letters, sign));
+      return words.some((w, i) => w !== l.words[i]) ? { ...l, words, text: words.map((w) => w.text).join(" "), conf: Math.min(l.conf, ...words.map((w) => w.conf)) } : l;
+    })
+    .sort((a, b) => a.box.y - b.box.y || a.box.x - b.box.x);
 }

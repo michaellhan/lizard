@@ -1,13 +1,15 @@
 // From what was read to a spot: the form's first values (each marked read, to check, or a default that wasn't read),
-// and the form's values to Study's hand (studyState.ts, the same link format Analyze's decisions open). A screenshot
-// shows the cards, stacks and pot but not the betting, so the line before the street is the form's choice, said as
-// such: a single-raised or 3-bet pot between two seats, and checks on the streets before the one opened.
+// and the form's values to Study's hand (studyState.ts, the same link format Analyze's decisions open). The betting is one
+// of the lines the picture's chips fit (line.ts), the likeliest until another is chosen; where none fits, or you would
+// rather, it is the form's own: a single-raised or 3-bet pot between two seats, and checks on the streets before the one
+// opened, said as such.
 import { parseCards } from "@/engine/nlhe/cards";
 import { orderPost, SEATS, seatLabel } from "@/poker/seats";
-import { toSearch, type Street, type StudyHand } from "@/features/study/studyState";
-import { LIMITS } from "@/features/solve/setup";
+import { STREETS, toSearch, type Street, type StudyHand } from "@/features/study/studyState";
+import { gameSetup, LIMITS, setupProblems, tidySetup, type SpotSetup } from "@/features/solve/setup";
 import type { AdvisorAction } from "@/solver/protocol";
 import { withMyHand } from "../analyze";
+import { basisOf, chipsOf, linesFor, type Candidate, type LineResult } from "./line";
 import type { Unit } from "./numbers";
 import type { Reading } from "./read";
 
@@ -44,6 +46,39 @@ export interface Draft {
   /** the 3-bet's size, bb */
   threeBet: Field<string>;
   street: Field<Street>;
+  /** the lines that fit the picture's chips, likeliest first, or why there are none */
+  betting: Betting;
+  /** the one chosen, by its place in that list; -1: the form's own line */
+  play: Field<number>;
+}
+
+export interface Betting extends LineResult {
+  /** why no line was worked out, in words */
+  why: string | null;
+}
+
+/** The lines that fit the picture, at the seat and with the board the form has. */
+export function bettingOf(r: Reading, at: { players?: number; heroPos?: string; cards?: number } = {}): Betting {
+  const none = (why: string): Betting => ({ candidates: [], more: 0, notes: [], why });
+  const seats = r.layout?.seats.length ?? 0;
+  if (at.players !== undefined && seats >= 2 && at.players !== seats) return none(`the table is set to ${at.players} players and ${seats} were read`);
+  const c = chipsOf(r, { ...(at.heroPos ? { heroPos: at.heroPos } : {}), ...(at.cards !== undefined ? { cards: at.cards } : {}) });
+  if (typeof c === "string") return none(c);
+  const lines = linesFor(c);
+  return { ...lines, why: lines.candidates.length ? null : "no line of play fits the chips as they were read" };
+}
+
+/** A line's mark in the form: read only where every action was. */
+export const markOfLine = (c: Candidate): Mark => (({ read: "read", worked: "check", assumed: "guess" }) as const)[basisOf(c)];
+
+/** The stack you play for in a line, bb at the start of the hand: yours against the deepest other still in. */
+export function effectiveOf(c: Candidate, hero: string): number {
+  const out = new Set(Object.values(c.lines).flatMap((ms) => ms.filter((m) => m.action === "fold").map((m) => m.pos)));
+  const live = Object.entries(c.stacks).filter(([p]) => !out.has(p)).map(([p, v]) => [p, v] as const);
+  const others = live.filter(([p]) => p !== hero).map(([, v]) => v);
+  const mine = live.find(([p]) => p === hero)?.[1];
+  const most = Math.max(...others);
+  return r2(mine !== undefined ? Math.min(mine, most) : (others.sort((a, b) => b - a)[1] ?? most));
 }
 
 const SURE = 0.6;
@@ -77,7 +112,9 @@ export function draftOf(r: Reading): Draft {
   const eff = Number.isFinite(mine) && others.length ? Math.min(mine, Math.max(...others)) : NaN;
   const stack: Field<string> = eff >= LIMITS.stack[0] && eff <= LIMITS.stack[1] ? { value: String(r2(eff)), mark: "check" } : { value: "100", mark: "guess" };
   const pair = defaultPair(players.value, heroPos.value);
-  const streetOfBoard: Street = boardCards.length >= 3 ? "flop" : "preflop";
+  const betting = bettingOf(r);
+  const likeliest = betting.candidates[0];
+  const streetOfBoard: Street = likeliest?.street ?? (boardCards.length >= 3 ? "flop" : "preflop");
   return {
     players,
     heroPos,
@@ -88,14 +125,17 @@ export function draftOf(r: Reading): Draft {
     currency: r.currency,
     seats: seats.map((s) => ({ pos: s.pos, amount: s.stack.amount.value, allIn: s.stack.allIn, hero: s.hero, mark: markOf(s.stack.conf) })),
     pot: r.pot ? { value: String(r.pot.value.value), mark: markOf(r.pot.conf) } : { value: "", mark: "guess" },
-    stack,
+    // (a line says what each seat started with: what it has left, and what it put in)
+    stack: likeliest ? { value: String(effectiveOf(likeliest, heroPos.value)), mark: "check" } : stack,
     line: { value: boardCards.length ? "srp" : "none", mark: "guess" },
     opener: { value: pair.opener, mark: "guess" },
     caller: { value: pair.caller, mark: "guess" },
     open: { value: "2.5", mark: "guess" },
     threeBet: { value: pair.caller === "SB" || pair.caller === "BB" ? "10" : "7.5", mark: "guess" },
-    // (a turn or river board opens on the flop by default, the rest dealt in Study: a choice, not a reading)
-    street: { value: streetOfBoard, mark: boardCards.length === 3 ? "read" : "guess" },
+    // (with no line, a turn or river board opens on the flop, the rest dealt in Study: a choice, not a reading)
+    street: { value: streetOfBoard, mark: likeliest ? board.mark : boardCards.length === 3 ? "read" : "guess" },
+    betting,
+    play: likeliest ? { value: 0, mark: markOfLine(likeliest) } : { value: -1, mark: "guess" },
   };
 }
 
@@ -145,6 +185,19 @@ export function spotOf(v: Values): { spot: Spot | null; problems: string[]; note
   if (!(stack >= LIMITS.stack[0] && stack <= LIMITS.stack[1])) problems.push(`the stack: ${LIMITS.stack[0]} to ${LIMITS.stack[1]}bb`);
   const street = v.street;
   if (board && board.length < NEED[street]) problems.push(`the ${street} needs ${NEED[street]} board cards`);
+  const line = v.play >= 0 ? v.betting.candidates[v.play] : undefined;
+  const done = (hand: StudyHand) => {
+    const q = toSearch(hand);
+    const h = hole!.join("");
+    return { spot: { hand, hole: h, study: withMyHand(`/study?${q}`, h), solve: `/solve?${q}` }, problems, notes };
+  };
+  if (line) {
+    if (NEED[street] > NEED[line.street]) problems.push(`the picture stops on the ${line.street}: open on that or an earlier street`);
+    const most = Math.max(0, ...STREETS.slice(0, STREETS.indexOf(street) + 1).flatMap((s) => line.lines[s].map((m) => m.to ?? 0)));
+    if (stack < most - 1e-9) problems.push(`the stack: at least ${r2(most)}bb, the largest bet in the line`);
+    if (problems.length || !hole || !board) return { spot: null, problems, notes };
+    return done(handOf(v, line, street, stack, board, notes));
+  }
   if (v.line === "none" && street !== "preflop") problems.push("with no preflop line, Study opens preflop");
   if (v.line !== "none") {
     const a = seats.indexOf(v.opener), b = seats.indexOf(v.caller);
@@ -160,8 +213,8 @@ export function spotOf(v: Values): { spot: Spot | null; problems: string[]; note
   const pre = preflopLine(v);
   const inPot = v.line === "none" ? [] : orderPost(v.players).filter((p) => p === v.opener || p === v.caller);
   const checks = (s: Street) => (NEED[street] > NEED[s] ? inPot.map((pos) => ({ pos, action: "check" })) : []);
-  if (street === "turn" || street === "river") notes.push(`The ${street === "turn" ? "flop" : "flop and turn"} checked through, as the line before it (the screenshot doesn't show the betting).`);
-  if (board.length > NEED[street]) notes.push(`Study opens on the ${street}: ${board.slice(NEED[street]).join(" ")} ${board.length - NEED[street] === 1 ? "comes" : "come"} later, dealt in Study.`);
+  if (street === "turn" || street === "river") notes.push(`The ${street === "turn" ? "flop" : "flop and turn"} checked through, as the line before it (the form's own line has no bets there).`);
+  if (board.length > NEED[street]) notes.push(later(board.slice(NEED[street]), street));
   const hand: StudyHand = {
     players: v.players,
     stack: r2(stack),
@@ -171,7 +224,34 @@ export function spotOf(v: Values): { spot: Spot | null; problems: string[]; note
     turn: checks("turn"),
     river: [],
   };
-  const q = toSearch(hand);
-  const h = hole.join("");
-  return { spot: { hand, hole: h, study: withMyHand(`/study?${q}`, h), solve: `/solve?${q}` }, problems, notes };
+  return done(hand);
 }
+
+/** A line as Study's hand, opened where the picture stands or at the start of an earlier street. */
+function handOf(v: Values, line: Candidate, street: Street, stack: number, board: readonly string[], notes: string[]): StudyHand {
+  const k = STREETS.indexOf(street);
+  const here = street === line.street ? line.at : 0;
+  const at = (s: Street) => {
+    const i = STREETS.indexOf(s);
+    return (i < k ? line.lines[s] : i === k ? line.lines[s].slice(0, here) : []).map((m) => ({ pos: m.pos, action: m.action, ...(m.to !== undefined ? { to: m.to } : {}) }));
+  };
+  const lines = { preflop: at("preflop"), flop: at("flop"), turn: at("turn"), river: at("river") };
+  // the big blind's ante, as the engine takes it: shared out, the same chips in the pot
+  const ante = r2(line.ante + line.bbAnte / v.players);
+  const game = gameSetup(v.players, ante, line.straddle);
+  if (game === null) notes.push(`An ante of ${ante}bb a seat is more than Study takes (${LIMITS.ante}bb): left out, so its pot is smaller than the picture's.`);
+  else if (line.bbAnte) notes.push(`The big blind's ante of ${r2(line.bbAnte)}bb is put in as ${ante}bb a seat: the same pot, shared out.`);
+  if (Math.abs(line.sb - 0.5) > 0.011) notes.push(`Study posts a small blind of 0.5bb, and this table's is ${r2(line.sb)}bb: its pot is a little off the picture's.`);
+  // the seats still in with another stack than the table's, unless you set one for all
+  const out = new Set(Object.values(lines).flatMap((ms) => ms.filter((m) => m.action === "fold").map((m) => m.pos)));
+  const others = Math.abs(stack - effectiveOf(line, v.heroPos)) < 0.006 ? Object.entries(line.stacks).filter(([p, x]) => !out.has(p) && Math.abs(x - stack) > 0.006) : [];
+  const own: SpotSetup | undefined = others.length ? { ...(game ?? {}), stacks: Object.fromEntries(others) } : (game ?? undefined);
+  const setup = tidySetup(setupProblems(v.players, own).length ? (game ?? undefined) : own);
+  if (street !== line.street) notes.push(`Study opens at the start of the ${street}, before the rest of the line.`);
+  else if (line.toAct === null) notes.push(line.at ? "The betting on this street is over in this line: Study opens on its last decision." : `The hand is over: Study opens at the start of the ${street}.`);
+  else if (line.toAct !== v.heroPos) notes.push(`In this line it's ${seatLabel(line.toAct, v.players)}'s turn, not yours: Study opens on that decision.`);
+  if (board.length > NEED[street]) notes.push(later(board.slice(NEED[street]), street));
+  return { players: v.players, stack: r2(stack), board: board.slice(0, NEED[street]).join(""), ...lines, ...(setup ? { setup } : {}) };
+}
+
+const later = (cards: readonly string[], street: Street) => `Study opens on the ${street}: ${cards.join(" ")} ${cards.length === 1 ? "comes" : "come"} later, dealt in Study.`;
