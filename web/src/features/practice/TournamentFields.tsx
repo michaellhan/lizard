@@ -4,6 +4,7 @@
 // grows), and a mystery's envelopes typed one by one ("500, 100x4, 25x20"), as played out each knockout draws one.
 import { LIMITS } from "@/features/solve/setup";
 import { BOUNTY_HEADS, BOUNTY_ORIGINAL, BOUNTY_SET, CHIP_ORIGINAL, CHIP_SET, csvPayouts, FINAL_TABLE_ORIGINAL, FINAL_TABLE_SET, FORMAT_PRESETS, FT_PLAYERS, MYSTERY_SET, mysteryEnvelopes, PAYOUT_PRESETS, PAYOUT_STRUCTURES, parsePayouts, pastedPayouts, presetAnte, SATELLITE_SET, STAGE_PRESETS, tournamentProblems, type StagePreset } from "@/features/tournaments/tournament";
+import { REAL_TABLE_SET } from "@/features/tournaments/realTables";
 import { seatLabel, seatsOf } from "@/poker/seats";
 import type { TournamentOptions } from "./practice";
 
@@ -135,7 +136,7 @@ export function stageDraft(st: StagePreset): { players: number; stack: number; a
 }
 
 /** Every preset a session can be set to: the stages and formats, then the stored sets. */
-export const ALL_PRESETS: readonly StagePreset[] = [...STAGE_PRESETS, ...FORMAT_PRESETS, ...FINAL_TABLE_SET, ...BOUNTY_SET, ...SATELLITE_SET, ...CHIP_SET];
+export const ALL_PRESETS: readonly StagePreset[] = [...STAGE_PRESETS, ...FORMAT_PRESETS, ...FINAL_TABLE_SET, ...BOUNTY_SET, ...SATELLITE_SET, ...CHIP_SET, ...REAL_TABLE_SET];
 const BY_NAME = new Map(ALL_PRESETS.map((p) => [p.name, p]));
 /** The stored sets the Stage list offers: their first grids (2026-11-17) and the unequal and mystery bounties. The wider
  * grids (3,600 spots in all) are picked on the Tournaments page's final-table set; a session set to one of them by hand

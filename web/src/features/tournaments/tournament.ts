@@ -806,12 +806,15 @@ export function tournamentFromParams(q: URLSearchParams): TournamentSetup | unde
   return Object.keys(t).length ? t : undefined;
 }
 
-/** The tournament in a few words each (empty where nothing is set). */
+/** Prizes first to last, slashes between ("50/30/20"), money from 10,000 up with its commas ("1,436,000/898,350"). */
+export const prizeList = (ps: readonly number[]): string => ps.map((x) => (x >= 1e4 ? x.toLocaleString("en-US") : String(x))).join("/");
+
 /** Prizes in words: each one up to 12 places, else the first three, how many, and the last ("payouts 11.8/6.8/4.9 … 115
  * places, the last 0.3"). */
 const payoutWords = (ps: number[]) =>
-  ps.length <= 12 ? `payouts ${ps.join("/")}` : `payouts ${ps.slice(0, 3).join("/")} … ${ps.length} places, the last ${ps.at(-1)}`;
+  ps.length <= 12 ? `payouts ${prizeList(ps)}` : `payouts ${prizeList(ps.slice(0, 3))} … ${ps.length} places, the last ${prizeList(ps.slice(-1))}`;
 
+/** The tournament in a few words each (empty where nothing is set). */
 export function describeTournament(t: TournamentSetup | undefined): string[] {
   const s = tidyTournament(t);
   if (!s) return [];

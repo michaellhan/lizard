@@ -36,7 +36,7 @@ import { boardShown, gameLabel, mixOf, othersPlay, modelled, pfByDefault, pfSolv
 import type { PfDemandStatus } from "@/grading/pfDemand";
 import { keptNote, PACE, Room, type RoomSnapshot } from "./room";
 import { FIRST_OPTS, keyOf, setupKey } from "./session";
-import { readSetupLink, SETUP_PARAMS, setupLinkKey } from "./setupLink";
+import { readSetupLink, SETUP_PARAMS, setupLinkKey, setupLinkName } from "./setupLink";
 import { SetupForm } from "./SetupForm";
 import { assumedWords, readWords } from "./exploit";
 import { answering } from "./TableTile";
@@ -225,14 +225,15 @@ function FullHands({ pace, pause, guard, active }: { pace: number; pause?: numbe
       if (!alive) return;
       // (a scenario that says nothing of the grade is graded as the form shows it: by the solve where the game is stored)
       const s = scenario ? kept && { ...kept, opts: pfByDefault(kept.players, kept.stack, kept.opts) } : readSetupLink(new URLSearchParams(linked!));
+      const name = kept?.name ?? (s && linked ? setupLinkName(new URLSearchParams(linked)) : undefined) ?? (s ? scenarioWords(s) : "");
       if (s && room.snapshot().underWay) {
-        setAsking({ setup: s, name: kept?.name ?? scenarioWords(s) });
+        setAsking({ setup: s, name });
       } else {
         if (s) {
           room.setTables(1);
           room.startSession(s.players, s.stack, s.opts);
         }
-        setOpened(s ? { ok: true, text: `Started ${kept?.name ?? scenarioWords(s)}.` } : { ok: false, text: scenario ? "Saved scenario not found." : "That link's setup can't be played." });
+        setOpened(s ? { ok: true, text: `Started ${name}.` } : { ok: false, text: scenario ? "Saved scenario not found." : "That link's setup can't be played." });
       }
       setParams(
         (p) => {

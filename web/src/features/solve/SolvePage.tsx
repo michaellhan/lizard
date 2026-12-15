@@ -15,6 +15,7 @@ import { BubbleTable } from "@/features/tournaments/BubbleTable";
 import { FinalTableSet, storedSpotBounty, storedSpotLink } from "@/features/tournaments/FinalTableSet";
 import { PayoutTools } from "@/features/tournaments/PayoutTools";
 import { fileTableWords, readTableFile, type FileTable } from "@/features/tournaments/tournamentFile";
+import { RealTableList } from "@/features/tournaments/RealTableList";
 import { pfIcmStage, presetGame } from "@/features/practice/pfIcmStored";
 import { bubbleTableOf } from "@/features/tournaments/icm";
 import { BOUNTY_FORMATS, BOUNTY_NAME, csvPayouts, paidCurve, parsePayouts, pastedPayouts, PAYOUT_PRESETS, anteWords, FORMAT_PRESETS, presetAnte, satellitePayouts, STAGE_PRESETS, tournamentFileFacts, type BountyFormat, type StagePreset, type TournamentSetup } from "@/features/tournaments/tournament";
@@ -328,6 +329,8 @@ export function SolvePage({ kind = "cash" }: { kind?: "cash" | "tournament" }) {
           </Link>
         )}
       </div>
+
+      {tour && <RealTableList onSetUp={setUpStage} />}
 
       <form
         aria-label="Spot setup"
