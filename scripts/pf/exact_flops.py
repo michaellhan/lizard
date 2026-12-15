@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Which postflop is right (W16b, docs/ACCURACY.md 41): the flop library's stored values against exact solves of the
+"""Which postflop is right (W16b, docs/ACCURACY.md 43): the flop library's stored values against exact solves of the
 same spots on the independent reference (scripts/benchmarks/flop_exact.py), and both against lz4's calibrated model.
 
     python scripts/pf/exact_flops.py prep --lib library-build/stage --spot 3bp_bb_btn --flops 24 --out job.json \\
-        [--menu library|rich] [--target 0.2] [--workers 3]
+        [--menu library|rich] [--rake 0.05,4] [--every 2] [--target 0.2] [--workers 3]
     heavy python scripts/benchmarks/flop_exact.py job.json out/3bp_bb_btn-library        # the reference's solves
     python scripts/pf/exact_flops.py compare --lib library-build/stage --vals libvals.json --job job.json \\
-        --exact out/3bp_bb_btn-library [--rich out/3bp_bb_btn-rich] [--json result.json]
+        --exact out/3bp_bb_btn-library [--rich out/3bp_bb_btn-rich] [--raked out/3bp_bb_btn-raked] [--json result.json]
 
 `prep` writes the reference's job: the spot's pot, stack and ranges as the library stage has them (its ranges.json), the
 bet-size menu (`library`: the stage's tree sizes; `rich`: three flop sizes, two turn, three river, raises, all-in offered
@@ -19,8 +19,10 @@ side: the library's share over all its flops (libvals.json, W16), the paired dif
 solved flops, so the exact share over all flops (the library's less the difference; standard errors from the flops'
 spread, a ratio estimator's linearization), and lz4's (pf_model.flop_model at 100bb against the other side's class range,
 as resolve_at_game.py compare reads it); with --rich, the exact share on the richer menu less on the library's, paired
-on the same flops. Per-class errors are means of |error| over the side's deals (classes the library's range holds);
-their standard errors come from resampling the flops (bootstrap).
+on the flops the rich run has; with --raked (the library's menu with a rake), the rake's share of the pot and the
+aggressor's fraction of what it leaves less its unraked share, paired likewise. Per-class errors are means of |error|
+over the side's deals (classes the library's range holds); their standard errors come from resampling the flops
+(bootstrap).
 """
 from __future__ import annotations
 

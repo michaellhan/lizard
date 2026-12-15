@@ -1,4 +1,4 @@
-"""A flop root with every turn and every river card dealt, per combo, laid out by street (W16b, docs/ACCURACY.md 41).
+"""A flop root with every turn and every river card dealt, per combo, laid out by street (W16b, docs/ACCURACY.md 43).
 
 hu.py lays a game over its boards: a node holds one row per board that reaches it, the river's 2,352 boards at once,
 and its showdowns are (boards, n0, n1) tables. That is exact, but past a few dozen combos a side a flop doesn't fit:

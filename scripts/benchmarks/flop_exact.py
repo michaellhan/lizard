@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Exact flop solves on the reference (refsolver.flop: every turn and river dealt, per combo), one flop after another,
-for W16b (docs/ACCURACY.md 41). Reference side: nothing here imports the engine.
+for W16b (docs/ACCURACY.md 43). Reference side: nothing here imports the engine.
 
     python scripts/benchmarks/flop_exact.py JOB.json OUTDIR [--only a,b] [--limit n] [--workers k]
 
