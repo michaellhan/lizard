@@ -6,6 +6,8 @@
 //   node scripts/screenshot/make-fixtures.mjs fixtures         -> the committed fixtures (screenshot/fixtures/)
 //   node scripts/screenshot/make-fixtures.mjs sweep DIR N      -> N more tables in DIR (not committed), for the
 //                                                                 accuracy sweep (LIZARD_SHOT_DIR=DIR npx vitest run ...)
+//   node scripts/screenshot/make-fixtures.mjs hands DIR N SET  -> N tables with their betting (hands.mjs, draw.mjs) in the
+//                                                                 styles of SET, tuned or held-out (styles.mjs)
 //
 // The templates are drawn in TEMPLATE_FONTS only; the tables use those and HELD_OUT_FONTS (and suit shapes drawn as SVG
 // paths, which no template has), and truth.json says which, so accuracy is reported on unseen fonts too.
@@ -14,6 +16,9 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "@playwright/test";
 import { encodeGrid, GRID_H, GRID_W, toGrid } from "../../web/src/features/analyze/screenshot/glyph.ts";
+import { drawHand, makeHandTable } from "./draw.mjs";
+import { drawDeck, pick, POSITIONS, positionsOf, rng } from "./hands.mjs";
+import { HELD_OUT, TUNED } from "./styles.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const SHOT = join(root, "web", "src", "features", "analyze", "screenshot");
@@ -24,19 +29,6 @@ const SUIT_FONTS = ["Arial", "Times New Roman", "Apple Symbols", "Menlo", "Verda
 const RANKS = ["A", "K", "Q", "J", "10", "T", "9", "8", "7", "6", "5", "4", "3", "2"];
 const SUITS = { s: "♠", h: "♥", d: "♦", c: "♣" };
 const VS15 = "︎"; // (text presentation: never the emoji)
-
-// ---- a seeded random stream (mulberry32), so a run draws the same tables
-function rng(seed) {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-const pick = (r, xs) => xs[Math.floor(r() * xs.length)];
 
 // ---- templates: each glyph drawn big on a canvas, its alpha as coverage, cut to its box and gridded by glyph.ts
 async function makeTemplates(page) {
@@ -109,26 +101,6 @@ ${lines.join("\n")}
 
 // ---- tables
 const NAMES = ["Kestrel", "fish_77", "NitPicker", "RiverRat", "ace_hi", "Moose", "Lumen", "vbet", "Quokka", "tilt42", "Sable", "Orca"];
-const POSITIONS = {
-  2: ["SB", "BB"],
-  3: ["BTN", "SB", "BB"],
-  4: ["CO", "BTN", "SB", "BB"],
-  5: ["HJ", "CO", "BTN", "SB", "BB"],
-  6: ["UTG", "HJ", "CO", "BTN", "SB", "BB"],
-  7: ["UTG", "LJ", "HJ", "CO", "BTN", "SB", "BB"],
-  8: ["UTG", "UTG1", "LJ", "HJ", "CO", "BTN", "SB", "BB"],
-  9: ["UTG", "UTG1", "UTG2", "LJ", "HJ", "CO", "BTN", "SB", "BB"],
-};
-
-/** Each seat's position, seats numbered clockwise from the hero's (0), with the button at seat `d`. */
-function positionsOf(n, d) {
-  const others = POSITIONS[n].filter((p) => p !== "SB" && p !== "BB");
-  const order = n === 2 ? ["BB", "SB"] : ["SB", "BB", ...others]; // clockwise from the seat after the button
-  const out = new Array(n);
-  for (let k = 0; k < n; k++) out[(d + 1 + k) % n] = order[k];
-  return out;
-}
-
 const STYLES = ["classic", "four-ink", "four-face", "big-index"];
 const FELTS = [
   ["#1f6f43", "#0f3d24", "#2a1a10"],
@@ -150,16 +122,6 @@ function money(v, cur, r) {
   const [i, f] = fixed.split(".");
   const grouped = r() < 0.6 ? i.replace(/\B(?=(\d{3})+(?!\d))/g, ",") : i;
   return `${cur}${grouped}${f ? `.${f}` : ""}`;
-}
-
-function drawDeck(r) {
-  const deck = [];
-  for (const rk of "AKQJT98765432") for (const s of "shdc") deck.push(rk + s);
-  for (let i = deck.length - 1; i > 0; i--) {
-    const j = Math.floor(r() * (i + 1));
-    [deck[i], deck[j]] = [deck[j], deck[i]];
-  }
-  return deck;
 }
 
 /** One table's description: everything the page draws and everything the reader should find. */
@@ -322,8 +284,35 @@ async function renderTables(page, tables, dir) {
   console.log(`${tables.length} tables in ${dir}`);
 }
 
-const [cmd = "", a1, a2] = process.argv.slice(2);
-const browser = await chromium.launch();
+/** Tables with their betting (draw.mjs), into dir. */
+async function renderHands(browser, specs, dir) {
+  mkdirSync(dir, { recursive: true });
+  // (a page each for pictures at one and at two pixels a CSS pixel)
+  const pages = { 1: await browser.newPage({ deviceScaleFactor: 1 }), 2: await browser.newPage({ deviceScaleFactor: 2 }) };
+  const truth = [];
+  for (const [i, t] of specs.entries()) {
+    const page = pages[t.density];
+    await page.setViewportSize({ width: t.W, height: t.H });
+    await page.setContent("<!doctype html><html><body></body></html>");
+    const unplaced = await page.evaluate(drawHand, t);
+    const file = `hand-${String(i + 1).padStart(3, "0")}.png`;
+    const clip = { x: 0, y: 0, width: t.W, height: t.H };
+    if (t.jpeg) {
+      // (a JPEG's smudges, kept in a PNG so the tests read one kind of file)
+      const jpeg = (await page.screenshot({ type: "jpeg", quality: t.jpeg, clip })).toString("base64");
+      await page.setContent(`<!doctype html><html><body style="margin:0"><img style="display:block;width:${t.W}px" src="data:image/jpeg;base64,${jpeg}"></body></html>`);
+    }
+    await page.screenshot({ path: join(dir, file), clip });
+    // (a bet there was no room to draw isn't on the picture)
+    for (const p of unplaced) delete t.truth.bets[p];
+    truth.push({ file, seed: t.seed, ...(unplaced.length ? { unplaced } : {}), ...t.truth });
+  }
+  writeFileSync(join(dir, "truth.json"), JSON.stringify(truth, null, 1) + "\n");
+  console.log(`${specs.length} tables with their betting in ${dir}${truth.some((t) => t.unplaced) ? `; ${truth.filter((t) => t.unplaced).length} with a bet there was no room for` : ""}`);
+}
+
+const [cmd = "", a1, a2, a3] = process.argv.slice(2);
+const browser = await chromium.launch({ args: ["--mute-audio"] });
 const page = await browser.newPage({ deviceScaleFactor: 1 });
 try {
   if (cmd === "templates") await makeTemplates(page);
@@ -338,8 +327,12 @@ try {
   } else if (cmd === "sweep" && a1) {
     const n = Number(a2 ?? 100);
     await renderTables(page, Array.from({ length: n }, (_, i) => makeTable(50_000 + i)), a1);
+  } else if (cmd === "hands" && a1 && (a3 === "tuned" || a3 === "held-out")) {
+    const set = a3 === "tuned" ? TUNED : HELD_OUT;
+    const from = a3 === "tuned" ? 100_000 : 900_000;
+    await renderHands(browser, Array.from({ length: Number(a2 ?? 100) }, (_, i) => makeHandTable(from + i, set)), a1);
   } else {
-    console.error("usage: make-fixtures.mjs templates | fixtures | sweep DIR N");
+    console.error("usage: make-fixtures.mjs templates | fixtures | sweep DIR N | hands DIR N tuned|held-out");
     process.exitCode = 1;
   }
 } finally {

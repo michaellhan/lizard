@@ -31,7 +31,8 @@ const fixDigits = (s: string) => s.replace(/[Oo]/g, "0").replace(/[lI|]/g, "1").
 /** "€1,234.50" -> 1234.5 money; "12.5 BB" -> 12.5 bb; "1.2K" -> 1200; "1.234,50" -> 1234.5 (a comma decimal);
  * null where it isn't one amount. */
 export function parseAmount(text: string): Amount | null {
-  const t = text.trim().replace(/\s+/g, " ");
+  // (a plate's edge or an avatar's beside the figures reads as a bracket, a quote or a bar: never part of an amount)
+  const t = text.trim().replace(/\s+/g, " ").replace(/^[^\w$€£¥₹]+/, "").replace(/[^\w]+$/, "");
   const m = /^([$€£¥₹])?\s?([0-9OoSlI|][0-9OoSlI|.,' ]*?)\s?([kKmM])?\s?(bb|BB|Bb)?$/.exec(t);
   if (!m) return null;
   const currency = m[1];
@@ -44,7 +45,7 @@ export function parseAmount(text: string): Amount | null {
   } else if (comma >= 0) {
     // "1,234" or "12,345,678": thousands; "12,5": a decimal comma
     core = /^\d{1,3}(,\d{3})+$/.test(core) ? core.replace(/,/g, "") : core.replace(",", ".");
-  } else if (/^\d{1,3}(\.\d{3}){2,}$/.test(core)) core = core.replace(/\./g, ""); // ("1.234.567")
+  } else if (/^[1-9]\d{0,2}(\.\d{3})+$/.test(core)) core = core.replace(/\./g, ""); // ("1.234": no table shows tenths of a cent)
   if (!/^\d+(\.\d+)?$/.test(core)) return null;
   let value = Number(core);
   if (m[3]) value *= /k/i.test(m[3]) ? 1e3 : 1e6;

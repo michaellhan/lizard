@@ -336,8 +336,8 @@ function dealerOf(face: Face): CardScan["dealer"] {
 export const dealerBox = (d: NonNullable<CardScan["dealer"]>) => ({ x: d.x - d.r - 2, y: d.y - d.r - 2, w: 2 * d.r + 4, h: 2 * d.r + 4 });
 
 /** Every card the picture shows face up, and the dealer button. */
-export function scanCards(img: Img): CardScan {
-  const { labels, regions } = segment(img);
+export function scanCards(img: Img, cut: ReturnType<typeof segment> = segment(img)): CardScan {
+  const { labels, regions } = cut;
   const faces: Face[] = [];
   let dealer: CardScan["dealer"] = null;
   let looked = 0;
@@ -362,6 +362,10 @@ export function scanCards(img: Img): CardScan {
     if (hue === "dark" && aspect < 0.5 && !covered()) continue;
     for (const ix of indexesOf(face)) found.push({ face, ix });
   }
+  // (a figure's strokes, an 8's, can look like a tiny card with a glyph on it: a card is far bigger than the text, and
+  // about as big as the surest card found)
+  const least = 0.4 * Math.max(0, ...found.filter(({ ix }) => ix.rankConf >= 0.3).map(({ face }) => face.h));
+  found.splice(0, found.length, ...found.filter(({ face }) => face.h >= Math.max(least, 0.022 * Math.max(img.width, img.height))));
   const fourColour = found.some(({ ix }) => ix.hue === "blue" || ix.hue === "green");
   const cards: FoundCard[] = found.map(({ face, ix }) => {
     const s = suitOf(ix, fourColour);
