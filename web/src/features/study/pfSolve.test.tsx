@@ -350,7 +350,7 @@ describe("Study's preflop Solver source", () => {
     fireEvent.click(within(form).getByLabelText(/Any seat may limp or over-limp/));
     fireEvent.change(within(form).getByLabelText("UTG opens"), { target: { value: "2.2" } });
     fireEvent.change(within(form).getByLabelText("SB opens"), { target: { value: "3" } }); // (the SB's default: not sent)
-    fireEvent.change(within(form).getByLabelText("BTN stack"), { target: { value: "40" } });
+    fireEvent.change(within(form).getByLabelText("BTN stack"), { target: { value: "41.5" } }); // (off the arrows' whole-blind steps: taken all the same)
     fireEvent.change(within(form).getByLabelText("BB stack"), { target: { value: "100" } }); // (the table's: not kept)
     fireEvent.click(within(form).getByLabelText(/Up to three see a flop/));
     fireEvent.change(within(form).getByLabelText("CO stack"), { target: { value: "300" } });
@@ -359,7 +359,7 @@ describe("Study's preflop Solver source", () => {
     pf.asked = [];
     fireEvent.click(within(form).getByRole("button", { name: "Apply" }));
     await waitFor(() => expect(pf.asked.at(-1)?.pf_tree).toEqual({ open_limps: true, opens: { UTG: 2.2 }, flop3: false }));
-    expect(pf.asked.at(-1)?.stacks).toEqual({ BTN: 40 });
+    expect(pf.asked.at(-1)?.stacks).toEqual({ BTN: 41.5 });
     expect(screen.getByText("Tree: limps, UTG opens 2.2bb, 2 to a flop, own stacks")).toBeInTheDocument();
   });
 

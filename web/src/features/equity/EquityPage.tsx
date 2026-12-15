@@ -168,6 +168,7 @@ export function EquityPage() {
       </header>
 
       <form
+        noValidate
         className="space-y-3"
         onSubmit={(e) => {
           e.preventDefault();

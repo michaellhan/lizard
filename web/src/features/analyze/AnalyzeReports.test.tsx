@@ -72,7 +72,8 @@ describe("the filter bar", () => {
     showFilters();
     pick("Site", "PokerStars");
     pick("Stakes", "$1");
-    fireEvent.change(screen.getByLabelText("From"), { target: { value: "2026-01-02" } });
+    fireEvent.click(screen.getByRole("button", { name: "From: Any day" }));
+    fireEvent.click(screen.getByRole("button", { name: /January 2, 2026/ }));
     await waitFor(() => expect(search().get("from")).toBe("2026-01-02"));
     expect(search().get("site")).toBe("PokerStars");
     expect(search().get("bb")).toBe("$1");

@@ -468,7 +468,9 @@ describe("AnalyzePage", () => {
     tab("Stats");
     await waitFor(() => expect(row("VPIP")).toHaveTextContent("100%1 / 1"));
     expect(screen.getByTestId("where").textContent).toMatch(/bb=300\+chips/);
-    fireEvent.change(screen.getByLabelText("From"), { target: { value: "2030-01-01" } });
+    // (the calendar opens on the last day played, after the tournament's)
+    fireEvent.click(screen.getByRole("button", { name: "From: Any day" }));
+    fireEvent.click(document.activeElement!);
     expect(screen.queryByRole("region", { name: "Your stats" })).toBeNull();
     tab("Hands");
     expect(handRows()).toHaveLength(0);

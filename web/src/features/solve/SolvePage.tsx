@@ -333,6 +333,7 @@ export function SolvePage({ kind = "cash" }: { kind?: "cash" | "tournament" }) {
       {tour && <RealTableList onSetUp={setUpStage} />}
 
       <form
+        noValidate
         aria-label="Spot setup"
         className="space-y-4"
         onSubmit={(e) => {

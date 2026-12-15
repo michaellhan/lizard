@@ -73,11 +73,11 @@ describe("the arena table", () => {
     const { sent, unmount } = draw(view(hand({ legal: { toCall: 0, canRaise: true, minTo: 1, allInTo: 98, curBet: 0 }, board: ["2c", "7d", "9h"] })));
     expect(screen.queryByRole("button", { name: "Fold" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Check" }));
-    fireEvent.change(screen.getByRole("spinbutton"), { target: { value: "4.5" } });
-    fireEvent.click(screen.getByRole("button", { name: /^Bet 4.5/ }));
+    fireEvent.change(screen.getByRole("spinbutton"), { target: { value: "4.2" } }); // (off the arrows' half-blind steps)
+    fireEvent.click(screen.getByRole("button", { name: /^Bet 4.2/ }));
     expect(sent).toEqual([
       { t: "act", n: 4, action: "check" },
-      { t: "act", n: 4, action: "bet", to: 4.5 },
+      { t: "act", n: 4, action: "bet", to: 4.2 },
     ]);
     unmount();
     draw(view(hand({ toAct: 1, legal: null })));

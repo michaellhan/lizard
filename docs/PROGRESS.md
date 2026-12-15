@@ -7618,3 +7618,15 @@ payouts. The Tournaments page now lists 17, each opening in Study or Practice wi
   a 3-way flop); one is the leak drills test, which took the tournament hand's spot for one of its own (Quick can give it
   the cash hand's) and now makes it one.
 - Grade: Screenshot import stays PARTIAL (FEATURE_MATRIX) until real screenshots are measured.
+
+## 2026-12-15 — Typed numbers the browser refused, and the app's own calendar
+
+- **Forms that silently didn't submit.** A number field with a step makes the browser refuse a value between steps, with
+  nothing the form says itself. Beside Practice's New session (above), that blocked the preflop solve's Tree form (a
+  41.5bb seat, a 2.25x raise) and the arena's raise box (a bet to 4.2bb). Every form with number fields now has
+  `noValidate` and goes by its own checks; tests hold the two new ones, and fail without the change.
+- **Dates.** Analyze's From and To open `components/DateField.tsx`, a month calendar in the app's own style, in place of
+  the browser's: days outside the hands kept crossed out, days played dotted, arrow keys, Page Up and Down, Escape.
+  Checked at 1440 and 375 px wide. No native date field is left.
+- **Left.** A touch on a dropdown still opens the phone's own picker (`SelectMenu.tsx`): changing that needs a check on a
+  real iPhone, where a half-prevented tap would open both.

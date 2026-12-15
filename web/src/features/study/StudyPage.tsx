@@ -1040,6 +1040,7 @@ function NewHandForm({ players, stack, onStart }: { players: number; stack: numb
   return (
     <form
       aria-label="New hand"
+      noValidate
       className="flex items-center gap-1.5 text-sm"
       onSubmit={(e) => {
         e.preventDefault();

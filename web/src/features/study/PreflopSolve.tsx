@@ -94,6 +94,8 @@ export function PfSizesForm({
       <summary className="cursor-pointer rounded-md border border-border bg-surface-2 px-2.5 py-1 text-muted hover:text-text">Tree{custom ? `: ${custom}` : ""}</summary>
       <form
         aria-label="Preflop solve tree"
+        // (the problems listed below say what's wrong; the browser's check would silently refuse a 41.5bb seat or a 2.25x)
+        noValidate
         className="mt-2 space-y-3 panel p-3"
         onSubmit={(e) => {
           e.preventDefault();
