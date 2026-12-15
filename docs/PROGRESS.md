@@ -7672,6 +7672,22 @@ payouts. The Tournaments page now lists 17, each opening in Study or Practice wi
 - **Left:** the false Blunder above; 3 to 5 and 7 to 8 players, antes and straddles at unequal stacks aren't measured; a
   real session's stacks.
 
+## 2026-12-15 — W20: heads-up preflop on flop values solved at its own ranges, iterated
+
+- New, research only: `scripts/pf/hu_game.py` (an independent heads-up preflop game), `hu_fixed_point.py` (the iteration,
+  resumable), `flop_sample.py` (1,755-flop estimates from a subset), `hu_other.py` (the owner's `preflop` project's solve,
+  read only), `hu_refs.py` (published heads-up totals with sources), `scripts/engine/test_hu_fixed_point.py` (18 tests).
+- Measured (ACCURACY section 47):
+  - it missed the settling bar after its planned 23 rounds and met it after 39, in all five games continued;
+  - SolvePoker's published solve: 2.6 points off a spot (lz4 7.4, lz5's one step 14.3); a Pio one: 7.2 (13.3, 5.9);
+  - the `preflop` project's flop values agree with ours at the same ranges. Its strategy isn't at a fixed point: started
+    from it, the iteration ends where the run from lz4 does. It gives up 6.9 + 2.6 mbb/hand against ours, past the
+    samples' error, so the bar's item 2 is missed as written in that clause;
+  - the SB's limp depends on the flop tree: 17.3% on the quick one, 24.6% with the finer one's correction.
+- Cost: about 20 CPU hours of the mini (rounds 0-22 and the checks) and rounds 23-38 on Modal. No engine, stored-game,
+  `web/` or `FEATURE_MATRIX.md` change.
+- **Left:** the 6-max 100bb game, if the pilot is passed; SolvePoker's game on the two-level tree.
+
 ## 2026-12-15 — W25: a good 3bet isn't graded a Blunder any more
 
 - **The fault** (found in W24): some games solved at a hand's own stacks settled where one seat never 3bets, not even aces,

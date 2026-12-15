@@ -6061,6 +6061,167 @@ marked so a run doesn't ask again (`pfSolve` "sized"):
   Section 50 is what came of it.
 - **The model is the class-level one** at any size: these are its EVs, not a full solve's.
 
+## 47. Heads-up preflop on flop values solved at its own ranges, iterated (W20, 2026-12-15)
+
+Research only: no model, stored game, `web/` or grade changed. **[M]** unless marked.
+
+**Answer.** Solved at its own ranges and iterated, heads-up 100bb settles, and it lands 2.6 points from SolvePoker's
+published solve where lz4 is 7.4 off. It took 39 rounds: at 23, the plan, it missed the settling bar. One clause of the bar
+is missed as written (47.7, item 2).
+
+### 47.1 Method
+
+`scripts/pf/hu_fixed_point.py` (its header has the commands): take a preflop strategy, solve each of its flop pots on a
+subset of flops at the ranges it brings there, read every class's share of the pot off the solved roots (every class is
+in every solve, so nothing is extrapolated), solve preflop on those values, step toward the answer, repeat. Steps are
+0.5 for 12 rounds, then 4 / (round - 4), fixed beforehand. The test is what either seat could win by changing its preflop
+play, on values solved at the strategy's own ranges. "Held out" picks the reply on 7/8 of the flops and pays it on the
+other 1/8; at an equilibrium it is zero or a little below.
+
+- **The game is its own code** (`hu_game.py`) and matches the engine's heads-up game in tree, chips, values and strategy,
+  raked and not. So the class-level heads-up game itself isn't what is wrong with lz5.
+- **Two flop trees.** A quick one on every flop (64 turn buckets, 32 river strength buckets: 1-2 CPU s, under 140 MB) and,
+  in the two-level runs, the difference a finer one makes (every river dealt) on 12-24 flops in some rounds. Chosen on
+  checks against the solve of 47.2, before any convergence result.
+- **Runs**, all from lz4's strategy but the one named: the `preflop` project's game (quick tree; quick tree from that
+  project's own strategy; two-level), Lizard's own game (two-level), SolvePoker's game (quick tree), and a published Pio
+  game with no limp (two-level). Rounds 0-22 ran on the mini (64 flops, then 32 a round, then 96), rounds 23-38 on Modal
+  (96 a round, the last on 96 that no round after 22 had used).
+- The finer tree's ranges were capped at 1,150 combos from round 8 on, after one solve took 1,030 MB.
+
+### 47.2 Against an independent full solve: the flop values
+
+The owner's `preflop` project solved heads-up 100bb (5% rake capped at 0.5bb) with another postflop solver and another
+iteration (its round 20; read only). At its ranges, its own 50-flop values beside ours on 96 other flops plus 16 on the
+finer tree:
+
+| Pot | SB's share, theirs / ours | BB's share | By class (RMS), SB / BB | Flop samples' error, SB / BB |
+|---|---:|---:|---:|---:|
+| limped | 0.596 / 0.595 | 0.294 / 0.304 | 0.024 / 0.027 | 0.017 / 0.018 |
+| limp, raise, call | 0.395 / 0.388 | 0.556 / 0.557 | 0.025 / 0.017 | 0.020 / 0.019 |
+| limp, 3bet, call | 0.582 / 0.578 | 0.406 / 0.394 | 0.021 / 0.023 | 0.021 / 0.018 |
+| single-raised | 0.563 / 0.558 | 0.367 / 0.370 | 0.018 / 0.027 | 0.015 / 0.017 |
+| 3bet | 0.483 / 0.483 | 0.495 / 0.493 | 0.014 / 0.012 | 0.017 / 0.015 |
+| 4bet | 0.668 / 0.667 | 0.326 / 0.322 | 0.006 / 0.013 | 0.012 / 0.012 |
+
+The flop values agree, to about the flop samples' error.
+
+### 47.3 Does it settle
+
+What each seat's strategy can be beaten for, held out, mbb/hand (SB + BB); and how much of a seat's play loses more than
+two standard errors of the values:
+
+| Run | lz4's strategy | Round 22 | Round 38 | Play past 2 errors, round 22 | Round 38 |
+|---|---:|---:|---:|---:|---:|
+| `preflop`'s game, quick | 264 + 192 | 19.5 + 10.1 | 1.5 ± 1.0 + 2.3 ± 0.8 | 12.2 / 7.8% | 2.1 / 1.1% |
+| the same, from their strategy | (theirs: 289 + 46) | 16.8 + 9.5 | 4.9 ± 1.5 + 2.7 ± 0.7 | 12.6 / 6.0% | 2.3 / 1.8% |
+| the same, two-level | 264 + 202 | 13.5 + 10.0 | 2.3 ± 1.0 - 1.0 ± 0.5 | 6.6 / 5.7% | 1.8 / 1.9% |
+| Lizard's own game, two-level | 353 + 177 | 14.9 + 9.1 | -1.3 ± 1.1 - 0.3 ± 0.8 | 8.7 / 4.5% | 1.3 / 1.4% |
+| SolvePoker's, quick | 374 + 247 | 14.5 + 8.1 | 2.6 ± 1.1 + 2.3 ± 0.6 | 11.4 / 6.2% | 2.1 / 1.6% |
+| Pio's, two-level (not continued) | 129 + 260 | 6.9 + 1.5 | - | 1.2 / 3.4% | - |
+
+- **The first miss.** The plan was 23 rounds. After them every game where the SB may limp missed the bar: 9-13% of the
+  SB's play lost more than two standard errors in four runs and 6.6% in the fifth, and rare spots still moved 2 to 6 points a
+  round. Sixteen more rounds at the same rules, and how they would be judged, were written into GAP_PLAN before they ran.
+- **Then it settled.** In the last three rounds no spot's total moved more than 0.8 points in any of the five.
+- The step is 0.12 by then, so small moves are partly by construction. Over the last eight rounds together the totals first
+  in moved 0.7 to 2.2 points, and the rarest lines up to 3.0.
+- **What the flops leave open.** The last round's 96 flops in two halves: each half's strategy loses 5 to 16 mbb/hand a
+  seat on the other's values; the totals first in differ by 1 to 4 points, and by hand by 21 to 35. EV losses differ by
+  0.007-0.022bb first in and facing the open, 0.035-0.054bb facing a 3bet; the whole sample's error is about half that.
+  So totals and EVs are measured, but which near-indifferent hand takes which play isn't.
+
+### 47.4 Against that project's strategy
+
+Totals, percent (fold / call or limp / raise):
+
+| Decision | `preflop` project, round 20 | Ours, quick | Ours, from their strategy | Ours, two-level | lz4 |
+|---|---|---|---|---|---|
+| SB first in | 10.8 / 39.0 / 50.2 | 13.5 / 17.3 / 69.2 | 13.3 / 17.4 / 69.3 | 10.5 / 24.6 / 65.0 | 10.8 / 30.3 / 58.9 |
+| BB facing the open | 41.8 / 31.3 / 26.9 | 42.1 / 31.4 / 26.5 | 42.1 / 31.5 / 26.4 | 40.2 / 34.0 / 25.8 | 33.2 / 46.1 / 20.7 |
+| BB after a limp (check / raise) | 56.7 / 43.3 | 55.1 / 44.9 | 55.4 / 44.6 | 56.3 / 43.7 | 60.9 / 39.1 |
+| SB facing the raise of a limp | 39.0 / 56.5 / 4.5 | 43.5 / 54.8 / 1.7 | 43.5 / 54.5 / 2.0 | 43.9 / 53.1 / 3.0 | 54.7 / 44.2 / 1.1 |
+| SB facing a 3bet | 50.7 / 39.4 / 9.8 | 57.0 / 32.1 / 10.8 | 57.2 / 32.0 / 10.8 | 56.9 / 32.0 / 11.1 | 62.9 / 24.0 / 13.1 |
+
+- **Why theirs differs: it isn't at a fixed point.** It can be beaten for 368 + 55 mbb/hand on its own files and 302 ± 18 +
+  41 ± 3 held out on our flops; the average of its last rounds, which its charts use, for 194 + 40 in sample. Our
+  iteration started from it ends where the run from lz4 does, within 0.3 points on every line above and 0.006bb in EV. Its
+  preflop solve holds each hand's flop value fixed while the ranges move, and takes the full step.
+- **What each gives up** against the other's opponent, in place of that side's own play: theirs gives up 6.9 ± 0.7 (SB) +
+  2.6 ± 0.5 (BB) mbb/hand against ours (2.8 ± 1.5 + 2.3 ± 0.6 against the two-level run), more than the samples' error. Ours
+  gains 78 ± 3 + 10 ± 1 on theirs.
+- **The limp is the soft spot.** The two-level run limps 24.6% where the quick one limps 17.3%, for the same game on the same
+  flops. The two give up 1 to 2.4 mbb/hand against each other and their EV losses are 0.013bb apart, so limping and
+  raising are nearly equal for many hands, and the flop tree decides which. The two-level figure is the better one.
+
+### 47.5 Against the published solutions
+
+Largest miss at a spot, points, averaged over the solution's spots:
+
+| Solution | Ours | lz4 | One step (47.6) |
+|---|---:|---:|---:|
+| SolvePoker, 7 spots (5% rake, 2bb cap; round 38) | **2.6** (round 22: 2.9) | 7.4 | 14.3 |
+| Pio, 5 spots (no rake, no limp; round 22) | 7.2 | 13.3 | **5.9** |
+
+- SolvePoker first in: 13.8 / 17.1 / 69.2, ours 12.9 / 19.0 / 68.1. Its largest miss is the BB facing a 4bet, 6.9.
+- Pio's first three spots miss by 0.9, 3.9 and 1.7 (lz4: 0.9, 6.7 and 10.8). Facing a 4bet and an all-in it misses by 17 and
+  12 (lz4 35 and 13), where few hands arrive.
+- **Caveat.** SolvePoker's run used the quick tree alone. If the finer tree moves its limp as it does in 47.4 (7 points
+  up), the two-level answer would sit further from SolvePoker first in, still nearer than lz4 over the seven spots unless the
+  others move as well. Not measured.
+
+### 47.6 What went wrong with lz5, seen heads-up
+
+lz5 took values solved at other ranges, spread them over class pairs and solved preflop once. The same recipe from values at
+lz4's ranges never folds first in, on every game with a limp, and gives up 16-28 + 19-34 mbb/hand against the fixed point.
+On SolvePoker's game it is 14.3 points off, worse than lz4, as lz5 is at 6-max; iterated, 2.6. So the failure is the single
+step at ranges the solve doesn't bring. 40.7 found that values at the solve's own ranges pay the aggressor still more and
+took that to mean iterating would move away from the published solves. Heads-up it moves toward them, because the ranges
+move in answer. On Pio's game the one step is slightly nearer over the five spots (5.9 against 7.2), by the two rarest;
+facing the 3bet it is 8.5 off where the fixed point is 1.7.
+
+### 47.7 The bar (GAP_PLAN, set before the pilot reported)
+
+1. **Settles: met at round 38, missed at round 22.** At most 0.8 points a round (bar 2) and 2.3% of play past two errors
+   (bar 5%).
+2. **The independent solve: first half met through its named cause, second half missed as written.** Totals differ by up to
+   22 points, traced to their solve not being at a fixed point (started from it, ours leaves it). But "what either strategy
+   gives up under the other's values is within the flop samples' error" isn't so: theirs gives up 6.9 ± 0.7 + 2.6 ± 0.5. It
+   has the same cause, which the clause doesn't provide for. Ours gives up nothing under theirs, and the flop values
+   themselves agree (47.2).
+3. **Published solutions: met.** Nearer than lz4 on both, with 47.5's caveat.
+4. **A reason to expect better than lz5: met.** 47.6. It is a heads-up result: three-way flops and folded seats' cards have no
+   part in it.
+5. **Cost: met.** 47.8.
+
+### 47.8 lz4 on Lizard's own heads-up game, and what 6-max would cost
+
+lz4's strategy can be beaten for 353 ± 18 + 177 ± 18 mbb/hand, but gives up only 3.1 + 6.3 against the fixed point's play.
+First in it plays 6.8 / 39.2 / 54.0 and the fixed point 6.5 / 42.5 / 51.0; the BB facing the open 34.8 / 48.2 / 17.0 and
+43.0 / 36.4 / 20.6. The EV losses the app would show are off by 0.063bb on average over the plays either makes a tenth of the
+time (0.030 first in, 0.075 facing the open, 0.30 facing a 3bet), past the app's noise allowance for 9.9%: 7.7% are good plays
+it calls worse than the noise allows, 0.8% the reverse.
+
+**6-max 100bb**, 5% rake capped at 3bb, under lz4 (`sixc.py` in the run folder):
+
+| | Charts' raise sizes (what Practice and Analyze grade with) | The tree's own sizes (Study) |
+|---|---:|---:|
+| Heads-up flop nodes: single-raised / 3bet / 4bet | 15 / 141 / 118 | 15 / 141 / 465 |
+| Nodes holding 99% / 99.9% of those hands | 67 / 129 | 72 / 152 |
+| Three-way nodes: share of deals, of flops | 20: 1.0%, 3.8% | 20: 1.1%, 4.1% |
+| lz4 on the 26 published spots | 2.85 points, 10 out | 2.08 points, 6 out |
+
+Flops by reach (96 for the 99%, 24 for the next 0.9%, 8 for the rest) take 9,080 solves a round against 26,304 at 96 each,
+with the same error at every common decision, since a pot's error counts by how often it comes up. A rare pot's own
+values are 3.5 times noisier in a round, and the last strategy averages about 14 rounds of different flops.
+
+Modal's processors took 1.0-1.65 CPU s a quick solve here and the mini 1.25-2.0; a finer 6-max solve took 20 CPU s
+(single-raised), 9 (3bet) and 3 (4bet) on the mini, at most 645 MB. For 39 rounds of the charts' game that is about 115 CPU
+hours, under $10 on Modal at its listed price (an estimate: no 6-max solve has been timed there).
+
+**Runs:** `library-build/runs/w20-hu` on the mini: `ext/` all 39 rounds, `an2/` their analysis (`an2/sides3.txt` for 47.4),
+`an/` the 23-round analysis.
+
 ## 48. Real final tables (W23): what's in, what was left out, and the engine's blinds and antes against the ones posted (2026-12-15)
 
 The Tournaments page lists 17 real tournaments' last tables, each opening in Study or Practice with the preflop of its
