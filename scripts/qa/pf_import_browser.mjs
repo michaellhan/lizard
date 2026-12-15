@@ -99,10 +99,14 @@ async function run(name, forget) {
     decisions: ds.length,
     by_ev: ev.length,
     own_sizes: ev.filter((d) => d.note?.includes("own sizes:")).length,
+    // (section 50: seats read at another stack than their own, and tables read without the seats that folded first)
+    seats_as_if: ev.filter((d) => d.note?.includes("read there as if at")).length,
+    seats_left_out: ev.filter((d) => d.note?.includes("-handed game left after")).length,
+    own_stacks: ev.filter((d) => d.note?.includes("this hand's own stacks")).length,
     not_by_ev: Object.fromEntries([...why].sort((a, b) => b[1] - a[1])),
     games: [...games.values()].map((g) => ({ game: g.game, of: g.of, label: g.label, decisions: g.decisions, seconds: Math.round((g.to - g.from) / 100) / 10, estimate: g.estimate })),
   };
-  console.log(`${name}: ${row.wall_s} s in all; ${row.by_ev} of ${row.decisions} decisions by EV, ${row.own_sizes} at the hand's own sizes`);
+  console.log(`${name}: ${row.wall_s} s in all; ${row.by_ev} of ${row.decisions} decisions by EV, ${row.own_sizes} at the hand's own sizes, ${row.seats_as_if} with a seat read as if at the depth, ${row.seats_left_out} without the seats that folded first, ${row.own_stacks} at the hand's own stacks`);
   console.log(`  ${row.said}`);
   for (const [w, n] of Object.entries(row.not_by_ev)) console.log(`  not by EV, ${n}: ${w}`);
   for (const g of row.games) console.log(`  game ${g.game} of ${g.of}, ${g.decisions} decisions, ${g.seconds} s (the page said ${g.estimate ? `about ${g.estimate}` : "nothing"}): ${g.label}`);

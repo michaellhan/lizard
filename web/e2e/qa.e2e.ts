@@ -1098,9 +1098,9 @@ test("10c. Review's plan starts empty, reads what's graded, and its practice ste
 
 test("10e. Two hands of a game no stored solve is of: the game solved once in this browser, with its progress, and both graded by it, by EV", async ({ page, problems }) => {
   test.slow();
-  // (4 players at 100bb with the small blind on 62.4bb, still in at the button's 3bet: too far from 100bb for the stored
-  // game, so the game at its own stacks, a tree the browser solves in under a minute; two hands of it, one solve)
-  const one = hh("stars_run_twice.txt").replace("Seat 3: sb_guy ($100 in chips)", "Seat 3: sb_guy ($62.40 in chips)");
+  // (4 players at 100bb with the small blind on 32.4bb, still to act at the button's 3bet: too short for the stored 100bb
+  // game (docs/ACCURACY.md section 50), so the game at its own stacks, a tree the browser solves in under a minute; two hands of it, one solve)
+  const one = hh("stars_run_twice.txt").replace("Seat 3: sb_guy ($100 in chips)", "Seat 3: sb_guy ($32.40 in chips)");
   const two = one.replace(/Hand #(\d+)/, (_m, n: string) => `Hand #${Number(n) + 1}`);
   await page.goto("/lizard/analyze/");
   await page.getByLabel("Paste hand histories").fill([one, two].join("\n\n\n"));
@@ -1144,7 +1144,7 @@ test("10e. Two hands of a game no stored solve is of: the game solved once in th
   for (const d of pre) {
     expect(d.source, JSON.stringify(d)).toBe("preflop-solve");
     expect(d.evLossBb).not.toBeNull();
-    expect(d.version).toMatch(/\+pf:lz\d_4max_s100-100-62\.5-100_ch:solved$/);
+    expect(d.version).toMatch(/\+pf:lz\d_4max_s100-100-32\.5-100_ch:solved$/);
   }
   expect(new Set(pre.map((d) => d.version)).size, "one game, one solve").toBe(1);
   await clean(page, problems);

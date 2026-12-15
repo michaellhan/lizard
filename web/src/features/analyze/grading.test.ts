@@ -41,6 +41,9 @@ import {
   pfAnteNote,
   pfDepthAt,
   PF_DEPTH_TOL,
+  PF_POT_DEEP,
+  PF_WAIT_DEPTH,
+  PF_WAIT_STACKS,
   PF_NO_RAKE_SOLVED,
   pfOut,
   pfOwnStacks,
@@ -168,7 +171,8 @@ describe("gradeDecision", () => {
 
   it("keeps the grade with what it stands on: the charts by frequency, the library by EV", async () => {
     const r = SRP();
-    const { ask } = asking([CHART, LIB]);
+    // (the charts, the stored solve, which has nothing here, and the library)
+    const { ask } = asking([CHART, { error: "no file" }, LIB]);
     const pre = await gradeDecision({ id: "h1" }, r, "preflop", 3, ask, 7);
     expect(pre).toMatchObject({
       id: "h1|preflop|3", handId: "h1", street: "preflop", i: 3, pos: "BTN", action: "raise to 2.5", situation: "RFI", potType: "SRP",
@@ -546,13 +550,25 @@ describe("preflop by the stored solve", () => {
     expect(exact).not.toHaveProperty("pfDepth");
     expect(exact.note).not.toContain("the nearest your stacks");
   });
+  it("takes a seat still to act at other stacks as at the depth, and says whose and how deep it is", async () => {
+    // (docs/ACCURACY.md section 50: the 62.4bb small blind and the 180bb big blind have yet to act at your 3bet; the 250bb
+    // raiser covers everyone, so it's as deep as the big blind)
+    const mixed = { UTG: 190, HJ: 30, CO: 250, BTN: 100, SB: 62.4, BB: 180 };
+    const { ask, asked } = pair(CHART_OPENED, NODES.opened);
+    const g = await gradeDecision({ id: "x", site: "PokerStars" }, site([...OPEN, { pos: "BTN", action: "raise", to: 7.5 }], "BTN", mixed), "preflop", 3, ask);
+    expect(asked[1]).toMatchObject({ preflop_solve: true, stack: 100 });
+    expect(asked[1]).not.toHaveProperty("stacks");
+    expect(g).toMatchObject({ source: "preflop-solve", byEv: true, pfDepth: 100 });
+    expect(g.note).toContain("read against the stored 100bb game, the nearest your stacks: you have 100bb effective, and the UTG (190bb), the SB (62.4bb, still to act) and the BB (180bb, still to act) are read there as if at 100bb");
+    expect(g.note).not.toContain("every seat still in");
+  });
   it("leaves a site's decision to the chart where a seat still in is too far from every stored game, and says how far", async () => {
-    const short = { UTG: 100, HJ: 100, CO: 100, BTN: 100, SB: 100, BB: 60 };
+    const short = { UTG: 100, HJ: 100, CO: 100, BTN: 100, SB: 100, BB: 30 };
     const { ask, asked } = pair(CHART_OPENED, NODES.opened);
     const g = await gradeDecision({ id: "x", site: "PokerStars" }, site([...OPEN, { pos: "BTN", action: "raise", to: 7.5 }], "BTN", short), "preflop", 3, ask);
     expect(asked).toHaveLength(1);
     expect(g).toMatchObject({ source: "charts", byEv: false });
-    expect(g.pfWhy).toBe("The stacks are too far from the stored games' (20, 25, 30, 40, 50, 60, 80, 100, 125, 150 or 200bb): the nearest to your 100bb effective is 100bb, and BB's 60bb effective is 40% off it, past the 15% the grade takes.");
+    expect(g.pfWhy).toBe("The stacks are too far from the stored games' (20, 25, 30, 40, 50, 60, 80, 100, 125, 150 or 200bb): the nearest to your 100bb effective is 100bb, and BB, still to act, has 30bb, under 40% of it.");
   });
   it("reads a site's big-blind ante as the stored game's ante, and asks that game", async () => {
     // (a 1bb big-blind ante at 6 players averages 0.1667bb a seat; the stored game has 0.17, its share to the cent)
@@ -592,14 +608,39 @@ describe("preflop by the stored solve", () => {
     expect(PF_DEPTH_TOL).toBe(0.15);
     const st = { UTG: 40, HJ: 100, CO: 100, BTN: 200, SB: 100, BB: 100 };
     // the 200bb button covers everyone: its effective stack is the deepest other's, 100bb
-    expect(pfDepthAt(st, ["HJ", "CO", "BTN", "SB", "BB"], "BTN")).toEqual({ depth: 100, eff: 100, dev: 0, exact: false });
-    expect(pfDepthAt(st, ["UTG", "BTN", "BB"], "BTN")).toMatchObject({ why: expect.stringContaining("UTG's 40bb effective is 60% off it") });
+    expect(pfDepthAt(st, ["HJ", "CO", "BTN", "SB", "BB"], "BTN", [], true)).toEqual({ depth: 100, eff: 100, dev: 0, exact: false });
     // heads-up between the 40bb seat and a deeper one: 40bb each, the 40bb game
-    expect(pfDepthAt(st, ["UTG", "BB"], "BB")).toEqual({ depth: 40, eff: 40, dev: 0, exact: false });
+    expect(pfDepthAt(st, ["UTG", "BB"], "BB", [], true)).toEqual({ depth: 40, eff: 40, dev: 0, exact: false });
     // the depths by ratio: 35bb is nearer 40 than 30; past 200bb, 230bb is 15% off and the 200bb game takes it, 240bb not
-    expect(pfDepthAt({ A: 35, B: 35 }, ["A", "B"], "A")).toMatchObject({ depth: 40 });
-    expect(pfDepthAt({ A: 230, B: 230 }, ["A", "B"], "A")).toMatchObject({ depth: 200 });
-    expect(pfDepthAt({ A: 240, B: 240 }, ["A", "B"], "A")).toHaveProperty("why");
+    expect(pfDepthAt({ A: 35, B: 35 }, ["A", "B"], "A", [], true)).toMatchObject({ depth: 40 });
+    expect(pfDepthAt({ A: 230, B: 230 }, ["A", "B"], "A", [], true)).toMatchObject({ depth: 200 });
+    expect(pfDepthAt({ A: 240, B: 240 }, ["A", "B"], "A", [], true)).toEqual({ why: expect.stringMatching(/the nearest to your 240bb effective is 200bb, and yours is 20% off it, past the 15% your stack or that of a seat in the pot may be\.$/) });
+  });
+  it("takes the seats in the pot near the depth, and those still to act further from it, with no ante or straddle", () => {
+    expect([PF_WAIT_STACKS, PF_POT_DEEP, PF_WAIT_DEPTH]).toEqual([[0.4, 2.5], 2, 40]);
+    const at = (stacks: Record<string, number>, line: Move[], plain = true) => pfDepthAt(stacks, Object.keys(stacks), "BTN", line, plain);
+    const open: Move[] = [{ pos: "CO", action: "raise", to: 2.5 }];
+    const why = (words: string) => ({ why: expect.stringContaining(words) });
+    // first in: the nearest your stack, the blinds from 40% of it to 2.5 times it
+    expect(at({ CO: 250, BTN: 100, SB: 40, BB: 250 }, [])).toEqual({ depth: 100, eff: 100, dev: 0, exact: false, apart: [{ pos: "CO", bb: 250, waits: true }, { pos: "SB", bb: 40, waits: true }, { pos: "BB", bb: 250, waits: true }] });
+    // (one seat deeper than every other is as deep as the next)
+    expect(at({ BTN: 100, SB: 40, BB: 900 }, [])).toEqual({ depth: 100, eff: 100, dev: 0, exact: false, apart: [{ pos: "SB", bb: 40, waits: true }] });
+    expect(at({ BTN: 100, SB: 90, BB: 900 }, [])).toEqual({ depth: 100, eff: 100, dev: expect.closeTo(0.1, 9), exact: false });
+    expect(at({ BTN: 100, SB: 39, BB: 100 }, [])).toEqual(why("SB, still to act, has 39bb, under 40% of it."));
+    expect(at({ BTN: 100, SB: 251, BB: 252 }, [])).toEqual(why("SB, still to act, has 251bb, past 2.5 times it."));
+    // facing a raise: what you and the seats in the pot can play for
+    expect(at({ CO: 50, BTN: 100, SB: 100, BB: 100 }, open)).toMatchObject({ depth: 50, eff: 50, apart: [{ pos: "SB", bb: 100, waits: true }, { pos: "BB", bb: 100, waits: true }] });
+    // two seats in the pot: each near the depth as far as it can play with you, neither past twice it
+    const two: Move[] = [...open, { pos: "HJ", action: "call" }];
+    expect(at({ HJ: 60, CO: 100, BTN: 100, SB: 100, BB: 100 }, two)).toEqual(why("the nearest to your 100bb effective is 100bb, and HJ's 60bb effective is 40% off it, past the 15% your stack or that of a seat in the pot may be."));
+    expect(at({ HJ: 190, CO: 200, BTN: 100, SB: 100, BB: 100 }, two)).toMatchObject({ depth: 100, eff: 100, apart: [{ pos: "HJ", bb: 190, waits: false }, { pos: "CO", bb: 200, waits: false }] });
+    expect(at({ HJ: 201, CO: 250, BTN: 100, SB: 100, BB: 100 }, two)).toEqual(why("HJ, in the pot, has 201bb, past 2 times it."));
+    // playing for under 40bb (a short stack facing deeper ones parted too often): every seat still in within 15%
+    expect(at({ CO: 150, BTN: 25, SB: 300, BB: 25 }, open)).toEqual(why("the nearest to your 25bb effective is 25bb, and CO's 150bb effective is 500% off it, past the 15% any seat's may be where you play for under 40bb."));
+    expect(at({ CO: 27, BTN: 25, SB: 24, BB: 25 }, open)).toMatchObject({ depth: 25, eff: 25 });
+    // with an ante or a straddle (not measured there): every seat still in within 15%, as before
+    expect(at({ BTN: 100, SB: 62, BB: 100 }, [], false)).toEqual(why("SB's 62bb effective is 38% off it, past the 15% any seat's may be."));
+    expect(at({ BTN: 100, SB: 90, BB: 100 }, [], false)).toMatchObject({ depth: 100 });
   });
   it("changes nothing for a hand that isn't one of the stored games: one question, the chart's answer, no word of the solve", async () => {
     // (heads-up with an ante: the stored games have none)
@@ -639,7 +680,7 @@ describe("preflop by the stored solve", () => {
 
   describe("a game no stored solve answers, solved in this browser (grading/pfDemand.ts)", () => {
     // the node of a game run here: finished, not stored
-    const RUN = { ...NODES.opened, pf_solve: { ...(NODES.opened.pf_solve as object), key: "lz4_6max_s100-100-100-100-100-60_ch", stored: false, cached: false, done: true } } as AdvisorResponse;
+    const RUN = { ...NODES.opened, pf_solve: { ...(NODES.opened.pf_solve as object), key: "lz4_6max_s100-100-100-100-100-30_ch", stored: false, cached: false, done: true } } as AdvisorResponse;
     const solving = (got: PfAsked & { later?: true }) => {
       const asked: AdvisorState[] = [];
       const demand: PfOnDemand = { node: async (s) => (asked.push(s), got) };
@@ -647,7 +688,7 @@ describe("preflop by the stored solve", () => {
     };
     const line = [...OPEN, { pos: "BTN", action: "raise", to: 7.5 } as Move];
     const even = (v: number) => Object.fromEntries(["UTG", "HJ", "CO", "BTN", "SB", "BB"].map((p) => [p, v]));
-    const short = { UTG: 100, HJ: 100, CO: 100, BTN: 100, SB: 100, BB: 60 };
+    const short = { UTG: 100, HJ: 100, CO: 100, BTN: 100, SB: 100, BB: 30 };
 
     it("solves a site's hand too far from every stored game at its own stacks, and grades it by EV, said so", async () => {
       const { ask, asked } = pair(CHART_OPENED, NODES.opened);
@@ -663,7 +704,7 @@ describe("preflop by the stored solve", () => {
       expect(g.note).toContain(pfSolvedNote(null));
       expect(g.note).toContain(PF_NO_RAKE_SOLVED);
       expect(g.label).toContain("run in this browser");
-      expect(g.version).toBe("build:t+pf:lz4_6max_s100-100-100-100-100-60_ch:solved");
+      expect(g.version).toBe("build:t+pf:lz4_6max_s100-100-100-100-100-30_ch:solved");
     });
     it("solves a site's game with an ante no stored game has at the nearest solve depth, as the stored games are met", async () => {
       const anted = (stacks: Record<string, number>) => {
@@ -767,6 +808,33 @@ describe("preflop by the stored solve", () => {
         const asked = answeredIds(ds.map((d) => ({ ...d, pfSolve: "sized" as const })), [practice, site], solving);
         expect(["far", "farOwn", "kind", "table"].every((x) => asked.has(x))).toBe(true);
       }
+    });
+
+    it("asks again once, in any run, a site's chart grade refused for a seat's stack before the seats still to act were taken apart", async () => {
+      const practice = { ...kept(table("BTN", OPEN), CHART_OPENED, NODES.opened, 2, BEHIND).rec, id: "practice" };
+      const poker = { ...practice, id: "site", site: "PokerStars" };
+      const chart = (id: string, handId: string, pfWhy: string, o: Partial<DecisionRecord> = {}): DecisionRecord => ({ id, handId, street: "preflop", pos: "BTN", action: "raise to 7.5", verdict: "Correct", evLossBb: null, lossPct: null, source: "charts", label: "Preflop charts · approximate", gradedAt: 0, pfWhy, ...o });
+      const before = "The stacks are too far from the stored games' (20, 25, 30, 40, 50, 60, 80, 100, 125, 150 or 200bb): the nearest to your 100bb effective is 100bb, and BB's 60bb effective is 40% off it, past the 15% the grade takes.";
+      const now = (await gradeDecision({ id: "x", site: "PokerStars" }, site(line, "BTN", short), "preflop", 3, pair(CHART_OPENED, NODES.opened).ask)).pfWhy!;
+      const ds = [chart("old", "site", before), chart("oldTried", "site", `${before} A game at this hand's own stacks and sizes can't be solved either: x.`, { pfSolve: "sized" }), chart("new", "site", now), chart("table", "practice", before)];
+      for (const solving of [false, true]) expect([...answeredIds(ds, [practice, poker], solving)]).toEqual(["new", "table"]);
+    });
+    it("leaves the seats that folded first out of a game it solves, at 6 players or fewer, and says so", async () => {
+      // (you open the button; the 30bb big blind is too short for the 100bb game)
+      const folded: Move[] = [...["UTG", "HJ", "CO"].map((pos): Move => ({ pos, action: "fold" })), { pos: "BTN", action: "raise", to: 2.5 }];
+      const s = solving({ unsolved: "past the budget", later: true });
+      await gradeDecision({ id: "x", site: "PokerStars" }, site(folded, "BTN", { ...short, UTG: 250, HJ: 250, SB: 120 }), "preflop", 3, pair(CHART, NODES.first).ask, 0, "library", s.demand);
+      // (each stack capped at the deepest of the seats left)
+      expect(s.asked[0]).toMatchObject({ players: 3, hero: "BTN", stack: 100, stacks: { BTN: 100, SB: 100, BB: 30 }, preflop: [] });
+      const first = { ...NODES.first, actor: "BTN", pf_solve: RUN.pf_solve } as AdvisorResponse;
+      const g = await gradeDecision({ id: "x", site: "PokerStars" }, site(folded, "BTN", short), "preflop", 3, pair(CHART, NODES.first).ask, 0, "library", solving(answer(first)).demand);
+      expect(g, JSON.stringify(g)).toMatchObject({ source: "preflop-solve", byEv: true });
+      expect(g.note).toContain("read at the 3-handed game left after the UTG, the HJ and the CO folded first, without the little their folds say of the cards left");
+      expect(g.note).toContain(pfSolvedNote(null));
+      // (with five seats left the hand's own stacks keep all six)
+      const five = solving({ unsolved: "past the budget", later: true });
+      await gradeDecision({ id: "x", site: "PokerStars" }, site([...folded.slice(0, 1), { pos: "HJ", action: "raise", to: 2.5 }, { pos: "CO", action: "fold" }, { pos: "BTN", action: "raise", to: 7.5 }], "BTN", short), "preflop", 3, pair(CHART_OPENED, NODES.opened).ask, 0, "library", five.demand);
+      expect(five.asked[0]).toMatchObject({ players: 6, stacks: pfOwnStacks(short) });
     });
 
     describe("at the hand's own raise sizes (docs/ACCURACY.md section 46)", () => {
