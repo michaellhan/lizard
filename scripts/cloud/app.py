@@ -52,6 +52,7 @@ image = (modal.Image.debian_slim(python_version="3.12").apt_install("gcc", "libc
 
 def _job(run: str, name: str, cmd: str, hours: float) -> dict:
     t0 = time.time()
+    vol.reload()                          # (a container kept warm from the last batch doesn't see what was put since)
     d = Path(HOME_RUNS) / run
     (d / "logs").mkdir(exist_ok=True)
     with open(d / "logs" / f"{name}.log", "a") as log:
