@@ -253,7 +253,7 @@ function handOf(v: Values, line: Candidate, street: Street, stack: number, board
   };
   const lines = { preflop: at("preflop"), flop: at("flop"), turn: at("turn"), river: at("river") };
   // the big blind's ante, as the engine takes it: shared out, the same chips in the pot
-  const ante = r2(line.ante + line.bbAnte / v.players);
+  const ante = Math.round((line.ante + line.bbAnte / v.players) * 1e4) / 1e4;
   const game = gameSetup(v.players, ante, line.straddle);
   if (game === null) notes.push(`An ante of ${ante}bb a seat is more than Study takes (${LIMITS.ante}bb): left out, so its pot is smaller than the picture's.`);
   else if (line.bbAnte) notes.push(`The big blind's ante of ${r2(line.bbAnte)}bb is put in as ${ante}bb a seat: the same pot, shared out.`);
@@ -263,7 +263,7 @@ function handOf(v: Values, line: Candidate, street: Street, stack: number, board
   const others = Math.abs(stack - effectiveOf(line, v.heroPos)) < 0.006 ? Object.entries(line.stacks).filter(([p, x]) => !out.has(p) && Math.abs(x - stack) > 0.006) : [];
   const own: SpotSetup | undefined = others.length ? { ...(game ?? {}), stacks: Object.fromEntries(others) } : (game ?? undefined);
   const setup = tidySetup(setupProblems(v.players, own).length ? (game ?? undefined) : own);
-  if (street !== line.street) notes.push(`Study opens at the start of the ${street}, before the rest of the line.`);
+  if (street !== line.street) notes.push(`Study opens ${street === "preflop" ? "on the first decision before the flop" : `at the start of the ${street}`}, ahead of the rest of the line.`);
   else if (line.toAct === null) notes.push(line.at ? "The betting on this street is over in this line: Study opens on its last decision." : `The hand is over: Study opens at the start of the ${street}.`);
   else if (line.toAct !== v.heroPos) notes.push(`In this line it's ${seatLabel(line.toAct, v.players)}'s turn, not yours: Study opens on that decision.`);
   if (board.length > NEED[street]) notes.push(later(board.slice(NEED[street]), street));

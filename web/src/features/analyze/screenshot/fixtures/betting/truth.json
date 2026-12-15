@@ -1,0 +1,1105 @@
+[
+ {
+  "file": "hand-001.png",
+  "seed": 100001,
+  "set": "tuned",
+  "style": "avatar, pill, labels tag, backs framed",
+  "font": "Trebuchet MS",
+  "light": false,
+  "density": 1,
+  "jpeg": 0,
+  "gradient": false,
+  "cardStyle": "four-ink",
+  "tilt": 0,
+  "players": 5,
+  "heroPos": "CO",
+  "hero": "Ad4c",
+  "board": "",
+  "sb": 5,
+  "bb": 10,
+  "unit": "bb",
+  "ante": 0,
+  "bbAnte": 0,
+  "straddle": false,
+  "pot": 1.5,
+  "potKind": "total",
+  "stacks": {
+   "CO": 167.2,
+   "BTN": 100,
+   "SB": 99.5,
+   "BB": 99,
+   "HJ": 100
+  },
+  "bets": {
+   "SB": 0.5,
+   "BB": 1
+  },
+  "folded": [
+   "HJ"
+  ],
+  "foldsShow": true,
+  "labels": {
+   "HJ": "fold"
+  },
+  "street": "preflop",
+  "over": false,
+  "toAct": "CO",
+  "start": {
+   "HJ": 100,
+   "CO": 167.2,
+   "BTN": 100,
+   "SB": 100,
+   "BB": 100
+  },
+  "anteBB": 0,
+  "bbAnteBB": 0,
+  "line": {
+   "preflop": [
+    {
+     "pos": "HJ",
+     "action": "fold"
+    }
+   ],
+   "flop": [],
+   "turn": [],
+   "river": []
+  }
+ },
+ {
+  "file": "hand-002.png",
+  "seed": 100110,
+  "set": "tuned",
+  "style": "stack-first, plain, labels name, backs none",
+  "font": "Arial",
+  "light": true,
+  "density": 1,
+  "jpeg": 0,
+  "gradient": false,
+  "cardStyle": "four-ink",
+  "tilt": 0,
+  "players": 6,
+  "heroPos": "SB",
+  "hero": "2h7h",
+  "board": "",
+  "sb": 5000,
+  "bb": 10000,
+  "unit": "money",
+  "ante": 1500,
+  "bbAnte": 0,
+  "straddle": false,
+  "pot": 104000,
+  "potKind": "total",
+  "stacks": {
+   "SB": 420500,
+   "BB": 271500,
+   "UTG": 566000,
+   "HJ": 337500,
+   "CO": 262500,
+   "BTN": 387000
+  },
+  "bets": {
+   "SB": 5000,
+   "BB": 10000,
+   "CO": 40000,
+   "BTN": 40000
+  },
+  "folded": [
+   "UTG",
+   "HJ"
+  ],
+  "foldsShow": true,
+  "labels": {
+   "UTG": "fold",
+   "HJ": "fold",
+   "CO": "raise",
+   "BTN": "call"
+  },
+  "street": "preflop",
+  "over": false,
+  "toAct": "SB",
+  "start": {
+   "UTG": 56.75,
+   "HJ": 33.9,
+   "CO": 30.4,
+   "BTN": 42.85,
+   "SB": 42.7,
+   "BB": 28.3
+  },
+  "anteBB": 0.15,
+  "bbAnteBB": 0,
+  "line": {
+   "preflop": [
+    {
+     "pos": "UTG",
+     "action": "fold"
+    },
+    {
+     "pos": "HJ",
+     "action": "fold"
+    },
+    {
+     "pos": "CO",
+     "action": "raise",
+     "to": 4
+    },
+    {
+     "pos": "BTN",
+     "action": "call"
+    }
+   ],
+   "flop": [],
+   "turn": [],
+   "river": []
+  }
+ },
+ {
+  "file": "hand-003.png",
+  "seed": 100117,
+  "set": "tuned",
+  "style": "avatar, chip-above, labels none, backs stripes",
+  "font": "Tahoma",
+  "light": true,
+  "density": 1,
+  "jpeg": 0,
+  "gradient": false,
+  "cardStyle": "centre",
+  "tilt": 7,
+  "players": 9,
+  "heroPos": "LJ",
+  "hero": "6s7d",
+  "board": "",
+  "sb": 0.5,
+  "bb": 1,
+  "unit": "money",
+  "ante": 0,
+  "bbAnte": 0,
+  "straddle": true,
+  "pot": 9.5,
+  "potKind": "both",
+  "stacks": {
+   "LJ": 264.46,
+   "HJ": 100,
+   "CO": 201.84,
+   "BTN": 100,
+   "SB": 113.81,
+   "BB": 153.83,
+   "UTG": 130.17,
+   "UTG1": 94,
+   "UTG2": 182.19
+  },
+  "bets": {
+   "SB": 0.5,
+   "BB": 1,
+   "UTG": 2,
+   "UTG1": 6
+  },
+  "folded": [
+   "UTG2"
+  ],
+  "foldsShow": true,
+  "labels": {},
+  "street": "preflop",
+  "over": false,
+  "toAct": "LJ",
+  "start": {
+   "UTG": 132.17000000000002,
+   "UTG1": 100,
+   "UTG2": 182.19,
+   "LJ": 264.46,
+   "HJ": 100,
+   "CO": 201.84,
+   "BTN": 100,
+   "SB": 114.31,
+   "BB": 154.83
+  },
+  "anteBB": 0,
+  "bbAnteBB": 0,
+  "line": {
+   "preflop": [
+    {
+     "pos": "UTG1",
+     "action": "raise",
+     "to": 6
+    },
+    {
+     "pos": "UTG2",
+     "action": "fold"
+    }
+   ],
+   "flop": [],
+   "turn": [],
+   "river": []
+  }
+ },
+ {
+  "file": "hand-004.png",
+  "seed": 100016,
+  "set": "tuned",
+  "style": "two-line, pill, labels name, backs framed",
+  "font": "Helvetica Neue",
+  "light": false,
+  "density": 1,
+  "jpeg": 0,
+  "gradient": false,
+  "cardStyle": "four-face",
+  "tilt": 0,
+  "players": 5,
+  "heroPos": "BB",
+  "hero": "Ad6h",
+  "board": "2cAs6d",
+  "sb": 400,
+  "bb": 800,
+  "unit": "money",
+  "ante": 0,
+  "bbAnte": 800,
+  "straddle": false,
+  "pot": 4300,
+  "potKind": "both",
+  "stacks": {
+   "BB": 13025,
+   "HJ": 18775,
+   "CO": 39700,
+   "BTN": 19300,
+   "SB": 16350
+  },
+  "bets": {},
+  "folded": [
+   "HJ",
+   "CO",
+   "BTN"
+  ],
+  "foldsShow": true,
+  "labels": {
+   "SB": "check"
+  },
+  "street": "flop",
+  "over": false,
+  "toAct": "BB",
+  "start": {
+   "HJ": 23.46875,
+   "CO": 49.625,
+   "BTN": 24.125,
+   "SB": 22.625,
+   "BB": 19.46875
+  },
+  "anteBB": 0,
+  "bbAnteBB": 1,
+  "line": {
+   "preflop": [
+    {
+     "pos": "HJ",
+     "action": "fold"
+    },
+    {
+     "pos": "CO",
+     "action": "fold"
+    },
+    {
+     "pos": "BTN",
+     "action": "fold"
+    },
+    {
+     "pos": "SB",
+     "action": "raise",
+     "to": 2.1875
+    },
+    {
+     "pos": "BB",
+     "action": "call"
+    }
+   ],
+   "flop": [
+    {
+     "pos": "SB",
+     "action": "check"
+    }
+   ],
+   "turn": [],
+   "river": []
+  }
+ },
+ {
+  "file": "hand-005.png",
+  "seed": 100089,
+  "set": "tuned",
+  "style": "avatar, pill, labels tag, backs framed",
+  "font": "Georgia",
+  "light": true,
+  "density": 1,
+  "jpeg": 0,
+  "gradient": false,
+  "cardStyle": "centre",
+  "tilt": 0,
+  "players": 6,
+  "heroPos": "BB",
+  "hero": "2s6h",
+  "board": "Kd3h9d",
+  "sb": 0.25,
+  "bb": 0.5,
+  "unit": "money",
+  "ante": 0,
+  "bbAnte": 0,
+  "straddle": false,
+  "pot": 11.92,
+  "potKind": "total",
+  "stacks": {
+   "BB": 57.57,
+   "UTG": 20.06,
+   "HJ": 52.54,
+   "CO": 50,
+   "BTN": 66,
+   "SB": 49.75
+  },
+  "bets": {
+   "UTG": 3.39,
+   "HJ": 3.39
+  },
+  "folded": [
+   "CO",
+   "BTN",
+   "SB"
+  ],
+  "foldsShow": true,
+  "labels": {
+   "BB": "check",
+   "UTG": "bet",
+   "HJ": "call"
+  },
+  "street": "flop",
+  "over": false,
+  "toAct": "BB",
+  "start": {
+   "UTG": 50.160000000000004,
+   "HJ": 115.12,
+   "CO": 100,
+   "BTN": 132,
+   "SB": 100,
+   "BB": 118.4
+  },
+  "anteBB": 0,
+  "bbAnteBB": 0,
+  "line": {
+   "preflop": [
+    {
+     "pos": "UTG",
+     "action": "call"
+    },
+    {
+     "pos": "HJ",
+     "action": "raise",
+     "to": 3.2600000000000002
+    },
+    {
+     "pos": "CO",
+     "action": "fold"
+    },
+    {
+     "pos": "BTN",
+     "action": "fold"
+    },
+    {
+     "pos": "SB",
+     "action": "fold"
+    },
+    {
+     "pos": "BB",
+     "action": "call"
+    },
+    {
+     "pos": "UTG",
+     "action": "call"
+    }
+   ],
+   "flop": [
+    {
+     "pos": "BB",
+     "action": "check"
+    },
+    {
+     "pos": "UTG",
+     "action": "bet",
+     "to": 6.78
+    },
+    {
+     "pos": "HJ",
+     "action": "call"
+    }
+   ],
+   "turn": [],
+   "river": []
+  }
+ },
+ {
+  "file": "hand-006.png",
+  "seed": 100108,
+  "set": "tuned",
+  "style": "stack-first, plain, labels name, backs framed",
+  "font": "Tahoma",
+  "light": false,
+  "density": 1,
+  "jpeg": 0,
+  "gradient": false,
+  "cardStyle": "four-face",
+  "tilt": 0,
+  "players": 4,
+  "heroPos": "SB",
+  "hero": "3h7s",
+  "board": "KcQh6d",
+  "sb": 5,
+  "bb": 10,
+  "unit": "money",
+  "ante": 0,
+  "bbAnte": 0,
+  "straddle": false,
+  "pot": 90,
+  "potKind": "total",
+  "stacks": {
+   "SB": 1075,
+   "BB": 691,
+   "CO": 1064,
+   "BTN": 970
+  },
+  "bets": {},
+  "folded": [
+   "CO"
+  ],
+  "foldsShow": true,
+  "labels": {
+   "CO": "fold"
+  },
+  "street": "flop",
+  "over": false,
+  "toAct": "SB",
+  "start": {
+   "CO": 106.4,
+   "BTN": 100,
+   "SB": 110.5,
+   "BB": 72.1
+  },
+  "anteBB": 0,
+  "bbAnteBB": 0,
+  "line": {
+   "preflop": [
+    {
+     "pos": "CO",
+     "action": "fold"
+    },
+    {
+     "pos": "BTN",
+     "action": "raise",
+     "to": 3
+    },
+    {
+     "pos": "SB",
+     "action": "call"
+    },
+    {
+     "pos": "BB",
+     "action": "call"
+    }
+   ],
+   "flop": [],
+   "turn": [],
+   "river": []
+  }
+ },
+ {
+  "file": "hand-007.png",
+  "seed": 100030,
+  "set": "tuned",
+  "style": "two-line, pill, labels tag, backs stripes",
+  "font": "Times New Roman",
+  "light": true,
+  "density": 1,
+  "jpeg": 0,
+  "gradient": false,
+  "cardStyle": "classic",
+  "tilt": 0,
+  "players": 5,
+  "heroPos": "SB",
+  "hero": "8d4s",
+  "board": "4hKdAs4d",
+  "sb": 100,
+  "bb": 200,
+  "unit": "money",
+  "ante": 25,
+  "bbAnte": 0,
+  "straddle": false,
+  "pot": 1325,
+  "potKind": "total",
+  "stacks": {
+   "SB": 21500,
+   "BB": 15550,
+   "HJ": 29100,
+   "CO": 23075,
+   "BTN": 30450
+  },
+  "bets": {},
+  "folded": [
+   "BB",
+   "HJ",
+   "CO"
+  ],
+  "foldsShow": true,
+  "labels": {},
+  "street": "turn",
+  "over": false,
+  "toAct": "SB",
+  "start": {
+   "HJ": 145.625,
+   "CO": 115.5,
+   "BTN": 154.875,
+   "SB": 110.125,
+   "BB": 78.875
+  },
+  "anteBB": 0.125,
+  "bbAnteBB": 0,
+  "line": {
+   "preflop": [
+    {
+     "pos": "HJ",
+     "action": "fold"
+    },
+    {
+     "pos": "CO",
+     "action": "fold"
+    },
+    {
+     "pos": "BTN",
+     "action": "raise",
+     "to": 2.5
+    },
+    {
+     "pos": "SB",
+     "action": "call"
+    },
+    {
+     "pos": "BB",
+     "action": "fold"
+    }
+   ],
+   "flop": [
+    {
+     "pos": "SB",
+     "action": "check"
+    },
+    {
+     "pos": "BTN",
+     "action": "check"
+    }
+   ],
+   "turn": [],
+   "river": []
+  }
+ },
+ {
+  "file": "hand-008.png",
+  "seed": 100115,
+  "set": "tuned",
+  "style": "two-line, chip-left, labels none, backs framed",
+  "font": "Trebuchet MS",
+  "light": true,
+  "density": 1,
+  "jpeg": 0,
+  "gradient": false,
+  "cardStyle": "four-ink",
+  "tilt": 0,
+  "players": 7,
+  "heroPos": "SB",
+  "hero": "3d5s",
+  "board": "9hAc5hTc",
+  "sb": 100,
+  "bb": 200,
+  "unit": "bb",
+  "ante": 25,
+  "bbAnte": 0,
+  "straddle": false,
+  "pot": 58.9,
+  "potKind": "total",
+  "stacks": {
+   "SB": 41.8,
+   "BB": 52.5,
+   "UTG": 57.6,
+   "LJ": 98.4,
+   "HJ": 68.8,
+   "CO": 85.5,
+   "BTN": 60
+  },
+  "bets": {},
+  "folded": [
+   "UTG",
+   "LJ",
+   "HJ",
+   "CO",
+   "BTN"
+  ],
+  "foldsShow": true,
+  "labels": {},
+  "street": "turn",
+  "over": false,
+  "toAct": "SB",
+  "start": {
+   "UTG": 57.75,
+   "LJ": 98.5,
+   "HJ": 68.875,
+   "CO": 85.625,
+   "BTN": 63.625,
+   "SB": 69.125,
+   "BB": 79.875
+  },
+  "anteBB": 0.125,
+  "bbAnteBB": 0,
+  "line": {
+   "preflop": [
+    {
+     "pos": "UTG",
+     "action": "fold"
+    },
+    {
+     "pos": "LJ",
+     "action": "fold"
+    },
+    {
+     "pos": "HJ",
+     "action": "fold"
+    },
+    {
+     "pos": "CO",
+     "action": "fold"
+    },
+    {
+     "pos": "BTN",
+     "action": "raise",
+     "to": 3.5
+    },
+    {
+     "pos": "SB",
+     "action": "raise",
+     "to": 10.5
+    },
+    {
+     "pos": "BB",
+     "action": "call"
+    },
+    {
+     "pos": "BTN",
+     "action": "fold"
+    }
+   ],
+   "flop": [
+    {
+     "pos": "SB",
+     "action": "check"
+    },
+    {
+     "pos": "BB",
+     "action": "bet",
+     "to": 16.75
+    },
+    {
+     "pos": "SB",
+     "action": "call"
+    }
+   ],
+   "turn": [],
+   "river": []
+  }
+ },
+ {
+  "file": "hand-009.png",
+  "seed": 100086,
+  "set": "tuned",
+  "style": "avatar, pill, labels tag, backs framed",
+  "font": "Tahoma",
+  "light": false,
+  "density": 1,
+  "jpeg": 0,
+  "gradient": false,
+  "cardStyle": "four-face",
+  "tilt": 7,
+  "players": 6,
+  "heroPos": "BTN",
+  "hero": "7hAc",
+  "board": "TdQsKh3c",
+  "sb": 1000,
+  "bb": 2000,
+  "unit": "bb",
+  "ante": 0,
+  "bbAnte": 2000,
+  "straddle": false,
+  "pot": 13.5,
+  "potKind": "collected",
+  "stacks": {
+   "BTN": 141.6,
+   "SB": 127.4,
+   "BB": 41.3,
+   "UTG": 59.9,
+   "HJ": 173.3,
+   "CO": 49.7
+  },
+  "bets": {},
+  "folded": [
+   "SB",
+   "HJ",
+   "CO"
+  ],
+  "foldsShow": true,
+  "labels": {
+   "BB": "check",
+   "UTG": "check"
+  },
+  "street": "turn",
+  "over": false,
+  "toAct": "BTN",
+  "start": {
+   "UTG": 63.85,
+   "HJ": 173.25,
+   "CO": 49.7,
+   "BTN": 145.6,
+   "SB": 127.9,
+   "BB": 46.3
+  },
+  "anteBB": 0,
+  "bbAnteBB": 1,
+  "line": {
+   "preflop": [
+    {
+     "pos": "UTG",
+     "action": "raise",
+     "to": 4
+    },
+    {
+     "pos": "HJ",
+     "action": "fold"
+    },
+    {
+     "pos": "CO",
+     "action": "fold"
+    },
+    {
+     "pos": "BTN",
+     "action": "call"
+    },
+    {
+     "pos": "SB",
+     "action": "fold"
+    },
+    {
+     "pos": "BB",
+     "action": "call"
+    }
+   ],
+   "flop": [
+    {
+     "pos": "BB",
+     "action": "check"
+    },
+    {
+     "pos": "UTG",
+     "action": "check"
+    },
+    {
+     "pos": "BTN",
+     "action": "check"
+    }
+   ],
+   "turn": [
+    {
+     "pos": "BB",
+     "action": "check"
+    },
+    {
+     "pos": "UTG",
+     "action": "check"
+    }
+   ],
+   "river": []
+  }
+ },
+ {
+  "file": "hand-010.png",
+  "seed": 100044,
+  "set": "tuned",
+  "style": "avatar, chip-above, labels none, backs stripes",
+  "font": "Verdana",
+  "light": false,
+  "density": 1,
+  "jpeg": 0,
+  "gradient": false,
+  "cardStyle": "centre",
+  "tilt": 0,
+  "players": 9,
+  "heroPos": "UTG2",
+  "hero": "6c3c",
+  "board": "AsTh5sTsKs",
+  "sb": 5,
+  "bb": 10,
+  "unit": "money",
+  "ante": 0,
+  "bbAnte": 0,
+  "straddle": false,
+  "pot": 1012,
+  "potKind": "total",
+  "stacks": {
+   "UTG2": 637,
+   "LJ": 332,
+   "HJ": 0,
+   "CO": 313,
+   "BTN": 267,
+   "SB": 995,
+   "BB": 405,
+   "UTG": 542,
+   "UTG1": 1000
+  },
+  "bets": {},
+  "folded": [
+   "LJ",
+   "CO",
+   "BTN",
+   "SB",
+   "UTG",
+   "UTG1"
+  ],
+  "foldsShow": true,
+  "labels": {},
+  "street": "river",
+  "over": false,
+  "toAct": "UTG2",
+  "start": {
+   "UTG": 54.2,
+   "UTG1": 100,
+   "UTG2": 100,
+   "LJ": 33.2,
+   "HJ": 28.1,
+   "CO": 31.3,
+   "BTN": 26.7,
+   "SB": 100,
+   "BB": 76.8
+  },
+  "anteBB": 0,
+  "bbAnteBB": 0,
+  "line": {
+   "preflop": [
+    {
+     "pos": "UTG",
+     "action": "fold"
+    },
+    {
+     "pos": "UTG1",
+     "action": "fold"
+    },
+    {
+     "pos": "UTG2",
+     "action": "raise",
+     "to": 2.2
+    },
+    {
+     "pos": "LJ",
+     "action": "fold"
+    },
+    {
+     "pos": "HJ",
+     "action": "call"
+    },
+    {
+     "pos": "CO",
+     "action": "fold"
+    },
+    {
+     "pos": "BTN",
+     "action": "fold"
+    },
+    {
+     "pos": "SB",
+     "action": "fold"
+    },
+    {
+     "pos": "BB",
+     "action": "call"
+    }
+   ],
+   "flop": [
+    {
+     "pos": "BB",
+     "action": "check"
+    },
+    {
+     "pos": "UTG2",
+     "action": "bet",
+     "to": 5.3
+    },
+    {
+     "pos": "HJ",
+     "action": "call"
+    },
+    {
+     "pos": "BB",
+     "action": "call"
+    }
+   ],
+   "turn": [
+    {
+     "pos": "BB",
+     "action": "check"
+    },
+    {
+     "pos": "UTG2",
+     "action": "bet",
+     "to": 28.8
+    },
+    {
+     "pos": "HJ",
+     "action": "call"
+    },
+    {
+     "pos": "BB",
+     "action": "call"
+    }
+   ],
+   "river": [
+    {
+     "pos": "BB",
+     "action": "check"
+    }
+   ]
+  }
+ },
+ {
+  "file": "hand-011.png",
+  "seed": 100002,
+  "set": "tuned",
+  "style": "avatar, plain, labels name, backs none",
+  "font": "Times New Roman",
+  "light": false,
+  "density": 1,
+  "jpeg": 0,
+  "gradient": false,
+  "cardStyle": "big-index",
+  "tilt": 0,
+  "players": 8,
+  "heroPos": "BB",
+  "hero": "KhAs",
+  "board": "2h7d4hTs9d",
+  "sb": 50,
+  "bb": 100,
+  "unit": "bb",
+  "ante": 10,
+  "bbAnte": 0,
+  "straddle": false,
+  "pot": 37.8,
+  "potKind": "total",
+  "stacks": {
+   "BB": 17.5,
+   "UTG": 45.1,
+   "UTG1": 27.8,
+   "LJ": 45.8,
+   "HJ": 47.6,
+   "CO": 42.5,
+   "BTN": 61.3,
+   "SB": 31.4
+  },
+  "bets": {},
+  "folded": [
+   "UTG",
+   "UTG1",
+   "LJ",
+   "HJ",
+   "BTN",
+   "SB"
+  ],
+  "foldsShow": true,
+  "labels": {},
+  "street": "river",
+  "over": true,
+  "toAct": null,
+  "start": {
+   "UTG": 45.2,
+   "UTG1": 27.9,
+   "LJ": 45.85,
+   "HJ": 47.65,
+   "CO": 59.95,
+   "BTN": 61.35,
+   "SB": 33.7,
+   "BB": 34.9
+  },
+  "anteBB": 0.1,
+  "bbAnteBB": 0,
+  "line": {
+   "preflop": [
+    {
+     "pos": "UTG",
+     "action": "fold"
+    },
+    {
+     "pos": "UTG1",
+     "action": "fold"
+    },
+    {
+     "pos": "LJ",
+     "action": "fold"
+    },
+    {
+     "pos": "HJ",
+     "action": "fold"
+    },
+    {
+     "pos": "CO",
+     "action": "raise",
+     "to": 2.25
+    },
+    {
+     "pos": "BTN",
+     "action": "fold"
+    },
+    {
+     "pos": "SB",
+     "action": "call"
+    },
+    {
+     "pos": "BB",
+     "action": "call"
+    }
+   ],
+   "flop": [
+    {
+     "pos": "SB",
+     "action": "check"
+    },
+    {
+     "pos": "BB",
+     "action": "bet",
+     "to": 5.65
+    },
+    {
+     "pos": "CO",
+     "action": "call"
+    },
+    {
+     "pos": "SB",
+     "action": "fold"
+    }
+   ],
+   "turn": [
+    {
+     "pos": "BB",
+     "action": "bet",
+     "to": 9.45
+    },
+    {
+     "pos": "CO",
+     "action": "call"
+    }
+   ],
+   "river": [
+    {
+     "pos": "BB",
+     "action": "check"
+    },
+    {
+     "pos": "CO",
+     "action": "check"
+    }
+   ]
+  }
+ }
+]

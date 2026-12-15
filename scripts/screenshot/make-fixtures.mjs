@@ -4,6 +4,8 @@
 //
 //   node scripts/screenshot/make-fixtures.mjs templates        -> web/src/features/analyze/screenshot/templates.ts
 //   node scripts/screenshot/make-fixtures.mjs fixtures         -> the committed fixtures (screenshot/fixtures/)
+//   node scripts/screenshot/make-fixtures.mjs betting          -> the committed tables with betting (fixtures/betting/); then
+//                                                                 npm run screenshots:read -- DIR --record keeps their text
 //   node scripts/screenshot/make-fixtures.mjs sweep DIR N      -> N more tables in DIR (not committed), for the
 //                                                                 accuracy sweep (LIZARD_SHOT_DIR=DIR npx vitest run ...)
 //   node scripts/screenshot/make-fixtures.mjs hands DIR N SET [SKIP]
@@ -313,6 +315,11 @@ async function renderHands(browser, specs, dir) {
   console.log(`${specs.length} tables with their betting in ${dir}${truth.some((t) => t.unplaced) ? `; ${truth.filter((t) => t.unplaced).length} with a bet there was no room for` : ""}`);
 }
 
+// The committed tables with betting, by their place in the tuned set: a blind to open, an ante and a straddle, the big
+// blind's ante, each street, a showdown; both units, light felts, labels on the name, beside it and none. Two of them
+// hold something misread (a stack behind cards, a big blind ante), so the tests see that too.
+const BETTING = [2, 111, 118, 17, 90, 109, 31, 116, 87, 45, 3];
+
 const [cmd = "", a1, a2, a3, a4] = process.argv.slice(2);
 const browser = await chromium.launch({ args: ["--mute-audio"] });
 const page = await browser.newPage({ deviceScaleFactor: 1 });
@@ -326,6 +333,8 @@ try {
       for (const heldOut of [false, true])
         for (const [players, board] of heldOut ? [[9, 5]] : [[6, 3], [2, 0]]) tables.push(makeTable(1000 + k++, { style, heldOut, players, board, svgSuits: heldOut && (style === "four-ink" || style === "big-index") }));
     await renderTables(page, tables, join(SHOT, "fixtures"));
+  } else if (cmd === "betting") {
+    await renderHands(browser, BETTING.map((i) => makeHandTable(100_000 + i - 1, TUNED)), join(SHOT, "fixtures", "betting"));
   } else if (cmd === "sweep" && a1) {
     const n = Number(a2 ?? 100);
     await renderTables(page, Array.from({ length: n }, (_, i) => makeTable(50_000 + i)), a1);
@@ -334,7 +343,7 @@ try {
     const from = (a3 === "tuned" ? 100_000 : 900_000) + Number(a4 ?? 0);
     await renderHands(browser, Array.from({ length: Number(a2 ?? 100) }, (_, i) => makeHandTable(from + i, set)), a1);
   } else {
-    console.error("usage: make-fixtures.mjs templates | fixtures | sweep DIR N | hands DIR N tuned|held-out [SKIP]");
+    console.error("usage: make-fixtures.mjs templates | fixtures | betting | sweep DIR N | hands DIR N tuned|held-out [SKIP]");
     process.exitCode = 1;
   }
 } finally {

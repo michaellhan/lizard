@@ -5,7 +5,7 @@
 import { dealerBox, scanCards, type CardScan, type FoundCard } from "./cards";
 import type { Box } from "./glyph";
 import { segment, type Img } from "./image";
-import { inkOf, showsAgain, type Shape } from "./ink";
+import { inkOf, showsAgain, type Ink, type Shape } from "./ink";
 import { centreOf, groupCards, seatLayout, type CardGroups, type SeatLayout, type SeatRead } from "./layout";
 import { readBlinds, readPots, readPot, unionBox, unitOf, type ActionRead, type OcrLine, type PotRead, type Read, type Stakes, type Unit } from "./numbers";
 import { middleOf, nearest, offLine, seating, type BetRead, type Seating } from "./seating";
@@ -126,20 +126,34 @@ function dealerSeat(d: { x: number; y: number }, seats: Seating["seats"], middle
   return cost.indexOf(Math.min(...cost));
 }
 
-/** A picture read whole: its cards, its text, and who has what where. `step` is told what is being done. A text reader
- * that doesn't start leaves the cards read, and says so. */
-export async function readPicture(img: Img, ocr: Ocr, step: (what: string, done: number) => void = () => undefined): Promise<Reading> {
+/** What a picture's pixels give before any text is read: the cards, the text's ink, and the table once its lines are. */
+export function lookAt(img: Img): { ink: Ink; table: (lines: readonly OcrLine[]) => Reading } {
   const cut = segment(img);
   const scan = scanCards(img, cut);
   const ink = inkOf(img, cut.labels, cut.regions, [...scan.cards.map((c) => c.box), ...(scan.dealer ? [dealerBox(scan.dealer)] : [])]);
+  const table = (lines: readonly OcrLine[]) =>
+    readTable(
+      { width: img.width, height: img.height },
+      scan,
+      lines.map((l) => ({ ...l, ground: ink.ground(l.box), contrast: ink.contrast(l.box) })),
+      ink.shapes,
+      (one, within) => showsAgain(img, one, within),
+    );
+  return { ink, table };
+}
+
+/** A picture read whole: its cards, its text, and who has what where. `step` is told what is being done. A text reader
+ * that doesn't start leaves the cards read, and says so. */
+export async function readPicture(img: Img, ocr: Ocr, step: (what: string, done: number) => void = () => undefined): Promise<Reading> {
+  const { ink, table } = lookAt(img);
   let lines: OcrLine[] = [];
   let failed: string | null = null;
   try {
-    lines = (await readLines(ink, ocr, (done) => step("recognizing text", done))).map((l) => ({ ...l, ground: ink.ground(l.box), contrast: ink.contrast(l.box) }));
+    lines = await readLines(ink, ocr, (done) => step("recognizing text", done));
   } catch (e) {
     failed = e instanceof Error ? e.message : String(e);
   }
-  const r = readTable({ width: img.width, height: img.height }, scan, lines, ink.shapes, (one, within) => showsAgain(img, one, within));
+  const r = table(lines);
   if (failed) r.notes.unshift(`The text reader didn't start (${failed}), so no number was read: the cards were.`);
   return r;
 }

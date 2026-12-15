@@ -2,8 +2,9 @@
 // shapes and colours, cards.ts; numbers and words by Tesseract's OCR, text.ts and ocr.ts) into a form prefilled with what
 // was read, each field marked read, to check, or not read. The betting is one of the lines that fit the chips (line.ts),
 // its actions marked read, worked out or assumed. Confirmed, it opens the spot in Study or Solve by the same link
-// Analyze's decisions use. Review only: nothing here captures a screen, watches a window or sits over a table, and the image never leaves
-// the browser. Its own chunk (AnalyzePage loads it lazily), so neither the reader nor the OCR loads with Analyze.
+// Analyze's decisions use. Review only: nothing here captures a screen, watches a window or sits over a table, and the
+// image never leaves the browser. Its own chunk (AnalyzePage loads it lazily), so neither the reader nor the OCR loads
+// with Analyze.
 import { useEffect, useId, useMemo, useRef, useState, type DragEvent, type ReactNode } from "react";
 import { Link } from "react-router";
 import { About } from "@/components/About";
@@ -305,7 +306,7 @@ function LineWords({ line, players }: { line: Candidate; players: number }) {
 const FIRST = 3;
 
 /** The lines of play that fit the picture's chips, likeliest first, to choose from; or your own (its fields, `children`). */
-function Betting({ v, mark, onPlay, children }: { v: Values; mark: Mark | "edited" | undefined; onPlay: (i: number) => void; children: ReactNode }) {
+function Betting({ v, mark, onPlay, onSeat, children }: { v: Values; mark: Mark | "edited" | undefined; onPlay: (i: number) => void; /** nobody's position was read: your seat, as the form has it, places them */ onSeat: (() => void) | null; children: ReactNode }) {
   const name = useId();
   const [all, setAll] = useState(false);
   const { candidates, more, notes, why } = v.betting;
@@ -362,9 +363,14 @@ function Betting({ v, mark, onPlay, children }: { v: Values; mark: Mark | "edite
           </div>
         </>
       ) : (
-        <p className="text-xs text-muted">
-          The betting wasn&rsquo;t worked out: {why ?? "no line of play fits"}. Say how the pot was made.
-        </p>
+        <div className="space-y-1 text-xs text-muted">
+          <p>The betting wasn&rsquo;t worked out: {why ?? "no line of play fits"}. Say how the pot was made.</p>
+          {onSeat && (
+            <button type="button" onClick={onSeat} className="rounded border border-border px-2 py-0.5 text-text hover:bg-surface-2">
+              My seat is {seatLabel(v.heroPos, v.players)}: work it out
+            </button>
+          )}
+        </div>
       )}
       {v.play < 0 && children}
     </fieldset>
@@ -541,7 +547,7 @@ function SpotForm({ img, reading }: { img: Img; reading: Reading }) {
               )}
             </Field>
           </div>
-          <Betting v={v} mark={line ? markOfLine(line) : marks.play === "edited" ? "edited" : marks.line} onPlay={choose}>
+          <Betting v={v} mark={line ? markOfLine(line) : marks.play === "edited" ? "edited" : marks.line} onPlay={choose} onSeat={marks.heroPos !== "edited" && seen.length === v.players && seen.some((s) => !s.pos) ? () => set("heroPos", v.heroPos) : null}>
             <div className="grid grid-cols-2 gap-2">
               <Field label="Preflop" mark={undefined}>
                 {({ id }) => (

@@ -225,7 +225,8 @@ function kindOf(word: string): [ActionKind, number] | null {
   const w = plain(word);
   const exact = WORDS.get(w);
   if (exact) return [exact, 1];
-  if (w.length < 4) return null;
+  // (a "Caller", a "Raiser" or a "Folder" is a player's name)
+  if (w.length < 4 || w.endsWith("er")) return null;
   for (const [k, kind] of WORDS) if (k.length === w.length && k[0] === w[0] && [...k].filter((c, i) => c !== w[i]).length === 1) return [kind, 0.75];
   return null;
 }
@@ -233,7 +234,8 @@ function kindOf(word: string): [ActionKind, number] | null {
 /** "Fold", "CALL 2.5 BB", "raises to $12", "All-in": the whole line, junk at its ends aside. */
 export function readAction(l: OcrLine): ActionRead | null {
   const ws = l.words.filter((w) => /[a-z0-9]/i.test(w.text));
-  for (let k = Math.min(2, ws.length); k >= 1; k--) {
+  // (two words may be one action, "All in", "Raise to"; an amount is never part of it: "Call 6" isn't "Calls")
+  for (let k = ws.length > 1 && !parseAmount(ws[1]!.text) ? 2 : Math.min(1, ws.length); k >= 1; k--) {
     const is = kindOf(ws.slice(0, k).map((w) => w.text).join(""));
     if (!is) continue;
     const [kind, sure] = is;

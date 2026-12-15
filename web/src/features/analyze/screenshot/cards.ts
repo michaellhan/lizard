@@ -2,9 +2,11 @@
 // white face, or a coloured one in a four-colour deck) with a card's shape, and its corner index is a rank glyph with
 // a suit glyph under it. Each glyph is matched against templates (templates.ts, glyph.ts); the suit also by colour,
 // and the deck's colours are read once for the whole picture: blue or green anywhere means a four-colour deck, where
-// colour alone names the suit. A card half covered by the next one still shows its corner, so it's read the same way.
-// What can't be read this way (rotated or fanned cards, a deck with no corner index, a white table) isn't found, and
-// the form says so.
+// colour alone names the suit. A card half covered by the next one still shows its corner, so it's read the same way,
+// and one whose corner is cut off by it is matched by the part that shows (never surely). An index drawn in the card's
+// middle reads like one in its corner, and so does a hand fanned by a few degrees.
+// What can't be read this way (cards turned further, pips alone with no index, white cards on a white table) isn't
+// found, and the form says so.
 import { decodeGrid, similarity, toGrid, type Box } from "./glyph";
 import { heightOf, hueOf, segment, widthOf, type Hue, type Img, type Region } from "./image";
 import { TEMPLATES, type Template } from "./templates";
