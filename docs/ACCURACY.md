@@ -5539,3 +5539,111 @@ put in) / the pot after rake. Then compare those with section 43's exact shares.
 - `w16c-eval`: the rescoring (`runs.jsonl`, `eval.log`, the frozen `code-5035d52`).
 
 The work took 3.1 CPU hours: 2.8 for the raked solves, 0.3 for the seven preflop solves.
+
+## 47. Heads-up preflop on flop values solved at its own ranges, iterated (2026-12-15, interim)
+
+Research only: no model, stored game, `web/` or grade changed. **Interim:** one full run is finished (the `preflop`
+project's game, on the quick flop tree alone). The two-level run of that game and the runs against the published
+solutions and on Lizard's own heads-up game were still solving on the mini when this was written, so nothing here says
+yet how far the method is from the published references. **[M]** unless marked.
+
+### 47.1 Method
+
+`scripts/pf/hu_fixed_point.py` (its header has the commands): take a preflop strategy, solve each of its flop pots on a
+subset of flops at the ranges it brings there, read every class's share of the pot off the solved roots (every class is
+in every solve, so nothing is extrapolated), solve preflop on those values, step toward the answer, repeat. Steps are
+0.5 for 12 rounds, then 4 / (round - 4), fixed beforehand. The test of convergence is what either seat could win by
+changing its preflop play, on values solved at the strategy's own ranges; "held out" picks the reply on 7/8 of the flops
+and pays it on the other 1/8.
+
+- **The game is its own code** (`hu_game.py`) and matches the engine's heads-up game in tree, chips, values and strategy,
+  raked and not. So the class-level heads-up game itself isn't what is wrong.
+- **Two flop trees.** A quick one on every flop (64 turn buckets, 32 river strength buckets: 1-2 CPU s, under 140 MB) and,
+  in some rounds, the difference a finer one makes (every river dealt) on 12-24 flops. Chosen on the checks of 47.2, before
+  any convergence result.
+- **Side finding, not changed:** `pf_engine`'s and `pf_game`'s `values()` and `exploitability()` count deals that share a
+  card as worth 0, so their mbb/hand is 0.92 of a per-dealt-hand number heads-up and 0.67 at 6-max. EVs by decision are
+  unaffected.
+
+### 47.2 Against an independent full solve
+
+The owner's `preflop` project solved heads-up 100bb (5% rake capped at 0.5bb) with another postflop solver and another
+iteration (its round 20 read here; read only).
+
+**The flop values agree.** At its ranges, its own 50-flop values beside ours on 96 other flops plus 16 on the finer tree:
+
+| Pot | SB's share, theirs / ours | BB's share | By class (RMS), SB / BB | Flop samples' error, SB / BB |
+|---|---:|---:|---:|---:|
+| limped | 0.596 / 0.595 | 0.294 / 0.304 | 0.024 / 0.027 | 0.017 / 0.018 |
+| limp, raise, call | 0.395 / 0.388 | 0.556 / 0.557 | 0.025 / 0.017 | 0.020 / 0.019 |
+| limp, 3bet, call | 0.582 / 0.578 | 0.406 / 0.394 | 0.021 / 0.023 | 0.021 / 0.018 |
+| single-raised | 0.563 / 0.558 | 0.367 / 0.370 | 0.018 / 0.027 | 0.015 / 0.017 |
+| 3bet | 0.483 / 0.483 | 0.495 / 0.493 | 0.014 / 0.012 | 0.017 / 0.015 |
+| 4bet | 0.668 / 0.667 | 0.326 / 0.322 | 0.006 / 0.013 | 0.012 / 0.012 |
+
+**The strategies don't.** Totals, percent (fold / call or limp / raise):
+
+| Decision | `preflop` project, round 20 | Ours (quick tree) | lz4 |
+|---|---|---|---|
+| SB first in | 10.8 / 39.0 / 50.2 | 11.8 / 22.9 / 65.2 | 10.8 / 30.3 / 58.9 |
+| BB facing the open | 41.8 / 31.3 / 26.9 | 41.6 / 33.3 / 25.1 | 33.2 / 46.1 / 20.7 |
+| BB after a limp (check / raise) | 56.7 / 43.3 | 57.0 / 43.0 | 60.9 / 39.1 |
+| SB facing the raise of a limp | 39.0 / 56.5 / 4.5 | 45.5 / 52.7 / 1.8 | 54.7 / 44.2 / 1.1 |
+| SB facing a 3bet | 50.7 / 39.4 / 9.8 | 57.5 / 31.6 / 10.8 | 62.9 / 24.0 / 13.1 |
+
+Their strategy isn't at a fixed point. Against its own opponent it can be beaten for 368 + 55 mbb/hand (SB + BB) on its
+own files, and for 302 ± 18 + 41 ± 3 held out on our flops; ours for 19.5 ± 1.6 + 10.1 ± 1.1. Their preflop solve holds
+each hand's flop value fixed while the ranges move, and takes the full step. **Not yet shown:** that our iteration,
+started from their strategy, ends where ours does (queued).
+
+### 47.3 Does it converge
+
+On that game from lz4's strategy, 23 rounds (64 flops, then 32 a round, 96 in the last), quick tree, held out, mbb/hand:
+264 + 192 at lz4's strategy, 59-80 + 38-56 through rounds 4-13 (half steps overshoot and swing), 35 + 23 at round 14,
+20 + 8 at round 19, 15 + 5 at round 21, **19.5 + 10.1 at round 22**.
+
+- Over the last three rounds no decision's total moved more than 2.0 points a round. The SB's limp still drifts down
+  by about a point a round (26.0% at round 18, 22.9% at round 22).
+- What is left is **not** all inside the values' error: of the 21.5 + 11.9 mbb lost in sample, 13.4 + 7.2 is plays that
+  lose more than two standard errors (12% of the SB's play and 8% of the BB's, by about 0.1bb each).
+- The last round's 96 flops in two halves: each half's strategy loses 4-6 mbb/hand a seat on the other's values, and the
+  two differ by 17 points by hand first in but 1.3 in the totals. EV losses differ by 0.005-0.07bb by decision.
+
+### 47.4 lz4 against it, on that game
+
+lz4's strategy can be beaten for 264 ± 9 + 192 ± 14 mbb/hand, but gives up only 2.8 + 4.8 more than the fixed point's own
+play against the fixed point. The EV losses it would show are off by 0.075bb on average over the plays either makes a
+tenth of the time (0.028 first in, 0.085 BB facing the open, 0.28 SB facing a 3bet), past the app's noise allowance for 9.5%
+of them; 7.5% are good plays it calls worse than the noise allows, 1.7% the reverse.
+
+### 47.5 What went wrong with lz5, seen heads-up
+
+lz5 took values solved at other ranges, spread them over class pairs and solved preflop once. The same recipe here, from
+values at lz4's ranges: the spread values miss by 0.02-0.09 of the pot by class at the fixed point's ranges, a reply picked
+on them gives up 50 + 27 mbb/hand, and the one-step strategy plays 0 / 43.6 / 56.4 first in (49 points from the fixed point
+by hand) and gives up 18 + 24 mbb/hand against it. Iterating removes that error. It doesn't answer 40.7, where values at the
+solve's own ranges paid the aggressor still more; only a fixed point beside a published solution can (queued).
+
+### 47.6 What 6-max 100bb would cost
+
+Timed on the mini at lz4's ranges, 5% rake capped at 4bb. 621 heads-up flop nodes (15 single-raised, 141 3bet, 465
+4bet; 67 of them hold 99% of the hands) and 20 three-way ones (1.2% of hands), which this two-player method can't solve
+and would stay on lz4's values.
+
+| Step | CPU s a solve | Peak memory | CPU hours |
+|---|---:|---:|---:|
+| Quick tree: 64 flops, 21 rounds of 32, 96 last (832 a node) | 0.9-1.9 | 135 MB | about 208 |
+| Finer tree's difference: 60 flops a node in all | 20 single-raised, 9 3bet, 3 4bet | 645 MB | about 55 |
+| Preflop solves and the flop estimator | | | about 15 (a guess) |
+
+About **280 CPU hours**: 4.7 days in one `heavy` slot at the 2.5 cores three workers got here, 2.3 in two. Twice the
+middle rounds, if it settles as slowly as 47.3, makes it about 450 (7.5 days in one slot). The ten other stored 6-max
+depths (20-200bb) have 3,479 nodes, 5.6 times as many: about 1,570 CPU hours, for one rake. Tournament depths 10-50bb, by
+node count: 441 nodes 6-max, 534 8-max, 758 9-max, 0.7-1.2 times the 100bb game each. Depths in between would be read off
+solved ones.
+
+### 47.7 Where this leaves the decision
+
+Not established yet, so **no 6-max run is recommended on this alone**. Open: the two-level run, the two starts, the
+published solutions, Lizard's own heads-up game. Runs: `library-build/runs/w20-hu` on the mini (`an/` has each finished
+run's analysis).

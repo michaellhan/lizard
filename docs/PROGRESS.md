@@ -7335,3 +7335,16 @@ Workstream W11 of the second GAP_PLAN run (ACCURACY section 18.13).
 - Gates: `scripts/engine/test_pf_flopvals.py` 11 OK; `python -m unittest discover -s scripts/benchmarks` 40 OK.
 - Cost: 3.1 CPU hours of the mini under `heavy` (`runs/w16c-rake`, `runs/w16c-eval`), every process under 0.75 GB.
   gtosolver's data was not touched.
+
+## 2026-12-15 — W20 (interim): heads-up preflop on flop values solved at its own ranges, iterated
+
+- New, research only: `scripts/pf/hu_game.py` (an independent heads-up preflop game), `hu_fixed_point.py` (the iteration,
+  resumable), `flop_sample.py` (1,755-flop estimates from a subset), `hu_other.py` (the owner's `preflop` project's solve,
+  read only), `hu_refs.py` (published heads-up totals with sources), `scripts/engine/test_hu_fixed_point.py` (18 tests).
+- Measured (ACCURACY section 47), on the `preflop` project's heads-up game:
+  - two independent postflop solvers give the same flop values at the same ranges, within the flop samples' error;
+  - the iteration goes from 264 + 192 mbb/hand at lz4's strategy to 19.5 + 10.1 in 23 rounds, and isn't settled by hand;
+  - the SB limps 22.9% against that project's 39.0%, whose own strategy loses 302 + 41 at its own ranges;
+  - 6-max 100bb would take about 280 CPU hours (450 if it settles slowly), under 0.7 GB a process.
+- Still solving on the mini (`library-build/runs/w20-hu/queue.txt`): the two-level run, a second start, two published
+  games, Lizard's own heads-up game. No engine, stored-game, `web/` or `FEATURE_MATRIX.md` change.
