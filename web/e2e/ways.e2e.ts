@@ -58,3 +58,19 @@ test("Answering by frequency: shares of 100% scored against the answer's mix, no
   expect(await overflow(page)).toBeLessThanOrEqual(0);
   expect(problems.errors).toEqual([]);
 });
+
+test("Time limit: the clock shown at your decision, and out of time the hand is folded for you, ungraded and counted apart", async ({ page, problems }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await session(page, () => page.getByRole("combobox", { name: "Time limit" }).selectOption("7"));
+  await expect(options(page).first()).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByRole("timer", { name: "Time left" })).toHaveText(/^[1-7] s$/);
+  expect(await overflow(page)).toBeLessThanOrEqual(0);
+  // (heads-up on the button: there's a bet to you, so it folds)
+  await expect(last(page).getByText("Not graded: time ran out")).toBeVisible({ timeout: 15_000 });
+  await expect(last(page)).toContainText("preflop: played for you, fold");
+  await expect(page.getByText(/^You folded/)).toBeVisible();
+  const score = page.getByRole("region", { name: "Score" });
+  await expect(score).toContainText("Decisions graded0");
+  await expect(score).toContainText("Out of time1");
+  expect(problems.errors).toEqual([]);
+});

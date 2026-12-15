@@ -157,3 +157,17 @@ describe("answering by frequency at the table", () => {
     expect(screen.getByText(/^Hand \d+/).textContent).toBe(hand);
   });
 });
+
+describe("the time limit at the table", () => {
+  it("is off until set, says what a timeout does, and shows the time left", async () => {
+    await start(() => {
+      const pick = screen.getByRole("combobox", { name: "Time limit" });
+      expect(pick).toHaveValue("");
+      expect(within(pick).getAllByRole("option").map((o) => o.textContent)).toEqual(["Off", "7 seconds", "15 seconds", "25 seconds", "40 seconds"]);
+      fireEvent.change(pick, { target: { value: "25" } });
+      expect(pick).toHaveAccessibleDescription(/Out of time, the hand checks where it's free and folds to a bet\. That move has no grade/);
+    });
+    await options();
+    expect(screen.getByRole("timer", { name: "Time left" })).toHaveTextContent(/^2[45] s$/);
+  });
+});

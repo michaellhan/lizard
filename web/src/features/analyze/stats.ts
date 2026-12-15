@@ -4,7 +4,7 @@
 // and your bet and raise sizes. Each move is read on the table engine (poker/table.ts) as it stood, so an all-in counts
 // as a raise only where it raises. The same pass keeps what a decision record doesn't: the size each move faced or chose
 // and the effective stack (MoveFact, breakdown.ts), so nothing here is read twice.
-import type { HandRecord } from "@/data/db";
+import type { HandRecord, SetAside } from "@/data/db";
 import { importHand, finalSim, type ReplayedHand } from "@/hh/replay";
 import { resultOf } from "@/hh/results";
 import { simulate, type Lines, type Move, type Street } from "@/poker/table";
@@ -158,26 +158,34 @@ function factOf(x: Step): MoveFact {
   };
 }
 
+/** Why a move in a Practice hand wasn't one you made (data/db.ts SetAside). */
+const MADE_FOR_YOU: ReadonlySet<string> = new Set(["time"] satisfies SetAside[]);
+
 /** One hand's stats (null where the replay stopped short of the history: it's left out). `playedFor`: the record's, where
  * Practice played your preflop, so none of it counts; from the flop it's yours, on the line as it stood (c-betting a raise
- * drawn for you is a c-bet). `text`: the history, for what it says you won (without it, no "River call won"). */
-export function handStats(r: ReplayedHand, playedFor?: HandRecord["playedFor"], text?: string): HandStats | null {
+ * drawn for you is a c-bet). `text`: the history, for what it says you won (without it, no "River call won"). `ungraded`:
+ * the record's, whose moves made for you (out of time) are no more yours than a preflop played for you: none is an
+ * opportunity or a size, and what's said of the whole hand or street isn't said of one with such a move in it. A move
+ * drawn from your own frequencies is yours. */
+export function handStats(r: ReplayedHand, playedFor?: HandRecord["playedFor"], text?: string, ungraded?: HandRecord["ungraded"]): HandStats | null {
   if (r.stopped) return null;
   const hero = r.hand.hero;
   const all = steps(r);
   const mine = (s: Street) => all.filter((x) => x.street === s && x.m.pos === hero);
+  const chosen = (x: Step) => !MADE_FOR_YOU.has(ungraded?.[`${x.street}|${x.i}`] ?? "");
   const at: HandStats["at"] = {};
-  const out: HandStats = { at, pos: hero, bets: [], raises: [], moves: all.filter((x) => x.m.pos === hero).map(factOf), eff: r.hand.effective };
+  const out: HandStats = { at, pos: hero, bets: [], raises: [], moves: all.filter((x) => x.m.pos === hero && chosen(x)).map(factOf), eff: r.hand.effective };
   const once = (k: StatKey, took: boolean) => {
     if (!(k in at)) at[k] = took;
   };
 
   const pre = playedFor === "preflop" ? [] : mine("preflop");
-  if (pre.length) {
+  if (pre.length && pre.every(chosen)) {
     at.vpip = pre.some((x) => x.m.action !== "fold" && x.m.action !== "check");
     at.pfr = pre.some((x) => x.agg);
   }
   for (const x of pre) {
+    if (!chosen(x)) continue;
     const n = x.aggBefore.length;
     if (x === pre[0] && !n && !x.limps) {
       once("rfi", x.agg);
@@ -197,7 +205,7 @@ export function handStats(r: ReplayedHand, playedFor?: HandRecord["playedFor"], 
   // c-bet, then the barrels while you keep betting
   const firstUnopened = (s: Street) => {
     const f = mine(s)[0];
-    return f && !f.aggBefore.length ? f : null;
+    return f && !f.aggBefore.length && chosen(f) ? f : null;
   };
   if (pfr === hero) {
     const f = firstUnopened("flop");
@@ -216,29 +224,29 @@ export function handStats(r: ReplayedHand, playedFor?: HandRecord["playedFor"], 
     const k = flop.findIndex((x) => x.agg);
     if (k >= 0 && flop[k]!.m.pos === pfr) {
       const next = flop.slice(k + 1).find((x) => x.m.pos === hero);
-      if (next && next.aggBefore.length === 1) at.foldcbet = next.m.action === "fold";
+      if (next && next.aggBefore.length === 1 && chosen(next)) at.foldcbet = next.m.action === "fold";
     }
   }
   const flopMine = mine("flop");
   if (flopMine[0]?.m.action === "check") {
     const later = flopMine.slice(1).find((x) => x.facing);
-    if (later) at.xr = later.agg;
+    if (later && chosen(later) && chosen(flopMine[0])) at.xr = later.agg;
   }
   // the river's first bet, by another, answered: the history can't say whether your hand only beat bluffs, so every call
   // counts, and the money says how they went
   const facedRiver = mine("river").find((x) => x.facing && x.aggBefore.length === 1 && x.aggBefore[0] !== hero);
-  if (facedRiver) {
+  if (facedRiver && chosen(facedRiver)) {
     at.rivercall = !facedRiver.agg && facedRiver.m.action !== "fold";
     const net = at.rivercall && text !== undefined ? resultOf(r.hand, text).net : null;
     if (net != null) at.rivercallwon = net > EPS;
   }
-  if (!foldedPre && r.hand.board.length >= 3) {
+  if (!foldedPre && r.hand.board.length >= 3 && all.every((x) => x.m.pos !== hero || chosen(x))) {
     const folded = all.some((x) => x.m.pos === hero && x.m.action === "fold");
     at.wtsd = !folded && finalSim(r).active.size >= 2;
   }
   const counted = playedFor === "preflop" ? (x: Step) => x.street !== "preflop" : () => true;
   for (const x of all) {
-    if (x.m.pos !== hero || !x.agg || !counted(x)) continue;
+    if (x.m.pos !== hero || !x.agg || !counted(x) || !chosen(x)) continue;
     if (x.street !== "preflop" && !x.facing && x.pot > EPS) out.bets.push({ street: x.street, pct: (x.to / x.pot) * 100 });
     else if (x.curBet > EPS) out.raises.push({ street: x.street, x: x.to / x.curBet });
   }
@@ -344,7 +352,7 @@ export async function readStats(hands: readonly HandRecord[], opts: { signal?: A
     if (!cache.has(h.id)) {
       let s: HandStats | null;
       try {
-        s = handStats(importHand(h.text), h.playedFor, h.text);
+        s = handStats(importHand(h.text), h.playedFor, h.text, h.ungraded);
       } catch {
         s = null;
       }

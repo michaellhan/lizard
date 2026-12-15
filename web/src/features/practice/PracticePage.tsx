@@ -41,6 +41,7 @@ import { SetupForm } from "./SetupForm";
 import { assumedWords, readWords } from "./exploit";
 import { answering } from "./TableTile";
 import { useHandSounds } from "./sounds";
+import { ClockLine } from "./ClockLine";
 import { MixForm, type MixKeys } from "./MixForm";
 import { asksMix, rollAt, waysWords } from "./ways";
 
@@ -269,6 +270,7 @@ function FullHands({ pace, pause, guard, active }: { pace: number; pause?: numbe
       (back?.isConnected && back !== document.body ? back : saidRef.current)?.focus({ preventScroll: true });
     }
   }, [asking]);
+  useEffect(() => room.setOver("link", asking !== null), [room, asking]);
   const answerLink = (replace: boolean) => {
     if (!asking) return;
     const { setup: s, name } = asking;
@@ -444,6 +446,10 @@ function OneTable({ room, snap, active, side }: { room: Room; snap: RoomSnapshot
   const [rangeLook, setRangeLook] = useState<RangeLook>("mix");
   const [retrying, setRetrying] = useState(false);
   const retry = useMemo(() => ({ getClient: room.retryClient, onOpen: setRetrying }), [room]);
+  useEffect(() => {
+    room.setOver("retry", retrying);
+    return () => room.setOver("retry", false);
+  }, [room, retrying]);
   const keepAll = useSettings((s) => s.keepHands);
   const setSettings = useSettings((s) => s.set);
 
@@ -616,6 +622,7 @@ function OneTable({ room, snap, active, side }: { room: Room; snap: RoomSnapshot
               {answering(sim, hand)}…
             </p>
           )}
+          {phase.kind === "hero" && answer && snap.clock && !hand.revealed && <ClockLine key={`clock|${spotKey}`} room={room} clock={snap.clock} />}
           {phase.kind === "hero" && answer && mixing && <MixForm key={`mix|${spotKey}`} options={optionsAt(hand, answer, sim)} keysRef={mixKeys} onAnswer={(f) => room.answerMix(f)} />}
           {phase.kind === "hero" && answer && !mixing && session.opts.rng && <YourNumber n={rollAt(hand)} to={session.opts.rng} />}
           {phase.kind === "hero" && answer && !mixing && (

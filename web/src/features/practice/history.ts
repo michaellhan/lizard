@@ -111,14 +111,14 @@ export function handHistory(h: PracticeHand, head: { site: string; number: strin
 
 /** Your decisions that aren't for grading, by where Analyze finds them, the street and the move's index on that street's
  * line (your moves on a street are your decisions there, in order: only a preflop played for you has others, and it has no
- * decisions), each with why: made after Reveal, or drawn from the frequencies you gave. */
+ * decisions), each with why: made after Reveal, drawn from the frequencies you gave, or made for you as time ran out. */
 function setAside(h: Pick<PracticeHand, "hero" | "lines" | "decisions">): [string, "reveal" | SetAside][] {
   return STREETS.flatMap((s) => {
     const mine = h.lines[s].flatMap((m, i) => (m.pos === h.hero ? [i] : []));
     return h.decisions
       .filter((d) => d.street === s)
       .flatMap((d, k): [string, "reveal" | SetAside][] => {
-        const why = d.answered ? "mix" : d.revealed ? "reveal" : null;
+        const why = d.timedOut ? "time" : d.answered ? "mix" : d.revealed ? "reveal" : null;
         return why && mine[k] !== undefined ? [[`${s}|${mine[k]}`, why]] : [];
       });
   });

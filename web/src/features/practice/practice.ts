@@ -77,6 +77,8 @@ export interface Decision {
   /** answered by how often you'd take each action (ways.ts): your mix and its score. The move was drawn from it, so it has
    * no grade */
   answered?: MixAnswer;
+  /** you ran out of time (ways.ts), so it was checked or folded for you: no grade, and no move of yours in any stat */
+  timedOut?: true;
 }
 
 /** What Quick said of a decision that was then re-checked at Fast (recheck.ts): its verdict, the action it named best, the

@@ -138,8 +138,9 @@ describe("sessions history", () => {
     const mixes = { charts: { n: 2, score: 120, ne: 0, loss: 0, lossPct: 0 }, live: { n: 1, score: 84, ne: 1, loss: 0.1, lossPct: 2 } };
     const r = rowOf({ ...NEW, decisions: 0, meta: { ...NEW.meta, rng: "high", answer: "freq", mixes, sources: {} } });
     expect(r.what).toBe("2 players · 100bb · random number (high is aggressive) · answering by frequency");
-    expect(r.mixes).toBe("Mix score 84 of 100 over 1, 60 of 100 over 2 not a solve (Preflop charts (approximate) 2, Live solve 1)");
-    expect(rowOf(NEW)).not.toHaveProperty("mixes");
+    expect(r.aside).toBe("Mix score 84 of 100 over 1, 60 of 100 over 2 not a solve (Preflop charts (approximate) 2, Live solve 1)");
+    expect(rowOf(NEW)).not.toHaveProperty("aside");
+    expect(rowOf({ ...NEW, meta: { ...NEW.meta, clock: 15, timeouts: 3 } })).toMatchObject({ what: "2 players · 100bb · 15 s a decision", aside: "3 decisions ran out of time" });
     expect(rowOf({ ...NEW, meta: { ...NEW.meta, rng: "sideways", mixes: "x" } }).what).toBe("2 players · 100bb");
   });
 

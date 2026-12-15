@@ -1,7 +1,7 @@
 // The ways a session puts its decisions to you (ways.ts): the random number's ranges, which must cover 1 to 100 once and
 // follow the rule said on screen, and what each option is read back as.
 import { describe, expect, it } from "vitest";
-import { asksMix, drawnAt, gradedByWords, mixRead, mixScoreText, mixSums, mixTally, pointedAt, readShares, readWays, rollAt, rollRanges, rollRead, rollRule, rollTally, scoreMix, waysOf, waysWords, type RollEnd } from "./ways";
+import { asksMix, drawnAt, gradedByWords, linkedWays, mixRead, mixScoreText, mixSums, mixTally, pointedAt, readShares, readWays, rollAt, rollRanges, rollRead, rollRule, rollTally, scoreMix, waysOf, waysWords, type RollEnd } from "./ways";
 
 // (in an answer's own order, the raise first, as the charts list them)
 const MIX = [
@@ -167,6 +167,11 @@ describe("a setup's ways", () => {
     expect(readWays({ answer: "freq" })).toEqual({ answer: "freq" });
     expect(readWays({ answer: "essay" })).toBeNull();
     expect(waysWords({ answer: "freq" })).toEqual(["answering by frequency"]);
+    expect(readWays({ clock: 15 })).toEqual({ clock: 15 });
+    expect(readWays({ clock: 12 })).toBeNull();
+    expect(readWays({ clock: "15" })).toBeNull();
+    expect(linkedWays(new URLSearchParams("clock=7&rng=low&play=full"))).toEqual({ rng: "low", clock: 7 });
+    expect(waysWords({ clock: 25 })).toEqual(["25 s a decision"]);
     expect([asksMix({ answer: "freq" }, 1), asksMix({ answer: "freq" }, 2), asksMix({}, 1)]).toEqual([true, false, false]);
   });
 });

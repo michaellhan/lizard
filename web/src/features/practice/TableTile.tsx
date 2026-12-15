@@ -34,6 +34,7 @@ export function verdictLine(d: Decision): { text: string; title?: string } {
   const p = d.provenance;
   const source = p ? `${p.approximate ? "≈ " : ""}${describeProvenance(p).split(" · ")[0]}` : sourceLabel("unknown");
   if (!g && d.answered?.score !== undefined) return { text: `Mix score ${d.answered.score} of 100 · ${d.street} · ${source}`, ...(p ? { title: describeProvenance(p) } : {}) };
+  if (d.timedOut) return { text: `Time ran out · ${d.street} · ${d.chose}, not graded` };
   if (!g) return { text: `Not graded · ${d.street} · ${d.chose}` };
   const gave = !g.byEv ? "by frequency" : g.loss > 0.005 ? `−${bb(g.loss)}${evUnit(p)}` : "no EV lost";
   const again = recheckWords(d);

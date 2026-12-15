@@ -21,6 +21,7 @@ import { PRIZE_UNIT } from "@/solver/provenance";
 import { anyHandOnly, INSTANT_FLOPS, isPotDrill, phaseOf, POT_DRILLS, simOf } from "./practice";
 import { optionsAt } from "./pfGrade";
 import { flopsNote, seatOf, seatsFor, spotOf, type Room, type RoomSnapshot, type RoomTable, type Spot } from "./room";
+import { ClockLine } from "./ClockLine";
 import { keyOf, type PracticeSession } from "./session";
 import { resultLine, Spinner, stateOf, TableTile, verdictLine, type TableState } from "./TableTile";
 import { rollAt } from "./ways";
@@ -243,6 +244,7 @@ function Dock({ room, snap, state, head }: { room: Room; snap: RoomSnapshot; sta
         </div>
         {ready && (
           <>
+            {snap.clock && <ClockLine key={`clock|${focus}|${key}`} room={room} clock={snap.clock} />}
             {rng && <YourNumber n={rollAt(h)} to={rng} />}
             {/* (the guard shows on nothing: it's over before you'd read it, and dimming each new spot read as a fault) */}
             <div role="group" aria-label="Your options" aria-disabled={guarded || undefined} className="flex flex-wrap gap-2">

@@ -10,6 +10,9 @@
 // is scored against the answer's: how much the two have in common, and the EV yours gives up where every action has one.
 // The hand goes on with an action drawn from your mix by the decision's number. The move wasn't picked, so it has no grade
 // and is in no total of grades: the scores have a tally of their own, kept by what answered.
+//
+// The time limit (`clock`): seconds for each decision, at the table in front. What runs out is checked or folded for you:
+// a move you didn't choose, so it's in no total but the count of them, and Analyze's stats leave it out.
 import { seeded } from "@/poker/table";
 import { TOL, whoOf, type Grade } from "@/grading/grade";
 import type { ResultSource } from "@/solver/types";
@@ -18,12 +21,18 @@ import { shownOrder } from "./keys";
 /** The end of 1 to 100 the more aggressive actions are at. */
 export type RollEnd = "high" | "low";
 
+/** The seconds a decision can be given. */
+export const CLOCKS = [7, 15, 25, 40] as const;
+export type ClockSeconds = (typeof CLOCKS)[number];
+
 /** The part of a session's setup that says how its decisions are put to you. Each is left out where it's off, so a setup
  * kept before there was one is the same setup. */
 export interface PlayWays {
   rng?: RollEnd;
   /** you answer with how often you'd take each action, in place of taking one */
   answer?: "freq";
+  /** seconds for each decision */
+  clock?: ClockSeconds;
 }
 
 const ENDS: readonly unknown[] = ["high", "low"];
@@ -35,19 +44,22 @@ export function readWays(o: Record<string, unknown>): PlayWays | null {
   if (rng !== undefined && !ENDS.includes(rng)) return null;
   const answer = o.answer ?? undefined;
   if (answer !== undefined && answer !== "freq") return null;
-  return { ...(rng ? { rng: rng as RollEnd } : {}), ...(answer ? { answer } : {}) };
+  const clock = o.clock ?? undefined;
+  if (clock !== undefined && !(CLOCKS as readonly unknown[]).includes(clock)) return null;
+  return { ...(rng ? { rng: rng as RollEnd } : {}), ...(answer ? { answer } : {}), ...(clock ? { clock: clock as ClockSeconds } : {}) };
 }
 
 /** A link's params for them (setupLink.ts), and what's in one, to be read as a kept setup's is. */
-export const WAY_PARAMS = ["rng", "answer"] as const;
-export const linkedWays = (p: URLSearchParams): PlayWays => Object.fromEntries(WAY_PARAMS.flatMap((k) => (p.has(k) ? [[k, p.get(k)]] : [])));
+export const WAY_PARAMS = ["rng", "answer", "clock"] as const;
+const NUMBERS: ReadonlySet<string> = new Set(["clock"] satisfies (keyof PlayWays)[]);
+export const linkedWays = (p: URLSearchParams): PlayWays => Object.fromEntries(WAY_PARAMS.flatMap((k) => (p.has(k) ? [[k, NUMBERS.has(k) ? Number(p.get(k)) : p.get(k)]] : [])));
 
 /** The ways of a setup alone. */
-export const waysOf = (o: PlayWays): PlayWays => ({ ...(o.rng ? { rng: o.rng } : {}), ...(o.answer ? { answer: o.answer } : {}) });
+export const waysOf = (o: PlayWays): PlayWays => ({ ...(o.rng ? { rng: o.rng } : {}), ...(o.answer ? { answer: o.answer } : {}), ...(o.clock ? { clock: o.clock } : {}) });
 
 /** A setup's ways in words, each on its own. */
 export const waysWords = (o: PlayWays): string[] =>
-  [o.rng ? `random number (${o.rng} is aggressive)` : "", o.answer ? "answering by frequency" : ""].filter(Boolean);
+  [o.rng ? `random number (${o.rng} is aggressive)` : "", o.answer ? "answering by frequency" : "", o.clock ? `${o.clock} s a decision` : ""].filter(Boolean);
 
 // ---- the random number
 
@@ -280,3 +292,18 @@ export function mixSums(t: MixTally | undefined): { solved: MixCount | null; uns
 /** A tally's average score, "84 of 100 over 3". */
 export const mixScoreText = (c: MixCount) => `${Math.round(c.score / c.n)} of 100 over ${c.n}`;
 export const mixLossText = (c: MixCount, unit: string) => `${cents(c.loss / c.ne)}${unit} · ${(c.lossPct / c.ne).toFixed(1)}% pot`;
+
+// ---- the time limit
+
+/** The decisions in a row that run out before the clock stops: past it nobody's there, and it would play on without them. */
+export const CLOCK_HALT = 2;
+
+/** What the clock does, as the form says it. */
+export const CLOCK_RULE = `The clock starts as your options show, at the table in front. Out of time, the hand checks where it's free and folds to a bet. That move has no grade and counts only as out of time: no score, leak or stat has it. The clock waits while the page is hidden, stops once you Reveal, and after ${CLOCK_HALT} in a row it waits for you to act.`;
+export const CLOCK_HALTED = `${CLOCK_HALT} decisions in a row ran out of time, so the clock has stopped. It starts again when you act.`;
+
+/** The seconds left at which the count is said aloud, once. */
+export const clockWarns = (limit: number) => (limit >= 15 ? 5 : 3);
+
+/** "3 decisions ran out of time", for a session's totals. */
+export const timeoutWords = (n: number) => `${n} decision${n === 1 ? "" : "s"} ran out of time`;

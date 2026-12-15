@@ -1,6 +1,6 @@
 // The setup's fields for how a session puts its decisions to you (ways.ts): each off until you set it, and what it does
 // said under them once you have, as a phone has no tooltip.
-import { MIX_EV_RULE, MIX_RULE, rollRule, type PlayWays, type RollEnd } from "./ways";
+import { CLOCK_RULE, CLOCKS, MIX_EV_RULE, MIX_RULE, rollRule, type ClockSeconds, type PlayWays, type RollEnd } from "./ways";
 
 const SELECT = "rounded border border-border bg-surface-2 px-1.5 py-1";
 /** `ways` with one of them set, or gone from it: a way that's off is left out, so the setup is the one it was before. */
@@ -17,6 +17,7 @@ export function WaysFields({ ways, onWays }: { ways: PlayWays; onWays: (w: PlayW
       says: `${rollRule(ways.rng)} Your move is graded as always, never by the number; the review says where it pointed.${ways.answer ? " Answering by frequency, it isn't shown: it draws your move." : ""}`,
     },
     ways.answer && { k: "answer", says: `You give each action a share of 100%. ${MIX_RULE} ${MIX_EV_RULE} The hand goes on with a move drawn from your mix, which gets no grade. At one table; at several you pick a move as usual.` },
+    ways.clock && { k: "clock", says: CLOCK_RULE },
   ].filter((x): x is { k: string; says: string } => !!x);
   return (
     <fieldset className="flex basis-full flex-wrap items-center gap-2">
@@ -48,6 +49,24 @@ export function WaysFields({ ways, onWays }: { ways: PlayWays; onWays: (w: PlayW
         >
           <option value="">Picking a move</option>
           <option value="freq">Giving frequencies</option>
+        </select>
+      </label>
+      <label className="flex items-center gap-1">
+        <span className="text-muted">Time limit</span>
+        <select
+          aria-label="Time limit"
+          aria-describedby={ways.clock ? "ways-clock" : undefined}
+          title="Seconds for each decision"
+          value={ways.clock ?? ""}
+          onChange={(e) => onWays(put(ways, "clock", (Number(e.target.value) || undefined) as ClockSeconds | undefined))}
+          className={SELECT}
+        >
+          <option value="">Off</option>
+          {CLOCKS.map((s) => (
+            <option key={s} value={s}>
+              {s} seconds
+            </option>
+          ))}
         </select>
       </label>
       {notes.map((x) => (

@@ -33,7 +33,7 @@ import { mistakes, recent, type Reviewed } from "./review";
 import { LEVEL_HANDS, leftOf, levelOf } from "./tournamentPlay";
 import { sessionUnit, type Kept, type PracticeSession } from "./session";
 import { retrySpot, SessionRetry } from "./SessionRetry";
-import { gradedByWords, MIX_EV_RULE, MIX_RULE, mixLossText, mixRead, mixScoreText, mixSums, rollHint, rollRead, type Roll } from "./ways";
+import { gradedByWords, MIX_EV_RULE, MIX_RULE, mixLossText, mixRead, mixScoreText, mixSums, rollHint, rollRead, timeoutWords, type Roll } from "./ways";
 
 export const fmt = (x: number) => String(Math.round(x * 100) / 100);
 export { optionLabel };
@@ -133,6 +133,7 @@ export function ScoreStrip({ session, acc, loss, lossPct, recheck, children }: {
     session.opts.exploit && exploitNote(session.opts.exploit),
     session.opts.exploit && !!session.read?.off && `${many(session.read.off, "hand")} left out of Net against the profile.`,
     !!session.rolls && `You took the action your number pointed to at ${session.rolls.hit} of ${many(session.rolls.n, "graded decision")}. No grade goes by the number.`,
+    !!session.timeouts && `${timeoutWords(session.timeouts)}: checked or folded for you, and in no grade, total or streak.`,
     !!session.revealed && `${session.revealed} revealed decision${session.revealed === 1 ? "" : "s"} not graded.`,
     s.ne > 0 && SCORE_LOSS_WORDS,
     !!recheck && (recheck.on || recheck.done > 0 || recheck.failed > 0) && RECHECK_WORDS,
@@ -154,6 +155,7 @@ export function ScoreStrip({ session, acc, loss, lossPct, recheck, children }: {
       {mixes.solved && item("Mix score", mixScoreText(mixes.solved))}
       {mixes.unsolved && item("Mix score, not a solve", mixScoreText(mixes.unsolved))}
       {!!mixes.solved?.ne && item("EV lost per mix", mixLossText(mixes.solved, sessionUnit(session.opts)))}
+      {!!session.timeouts && item("Out of time", String(session.timeouts))}
       {session.rolls && item("By your number", `${session.rolls.hit} of ${session.rolls.n}`)}
       {!session.opts.preflopOnly && !session.opts.tournament && !session.opts.exploit && item("Net", `${signed(session.net)}bb`)}
       {session.opts.exploit && item("Net against the profile", session.read?.hands ? `${signed(session.read.net)}bb · ${many(session.read.hands, "hand")}` : "–")}
@@ -567,10 +569,10 @@ export function DecisionView({ d, title = "Your last decision", spot, children }
             Mix score <span className="font-mono">{d.answered.score}</span> of 100
           </span>
         ) : (
-          <span className="text-xs text-muted">Not graded{d.revealed ? ": you revealed the answer first" : d.offProfile ? ": no best response came back here" : ""}</span>
+          <span className="text-xs text-muted">Not graded{d.timedOut ? ": time ran out" : d.revealed ? ": you revealed the answer first" : d.offProfile ? ": no best response came back here" : ""}</span>
         )}
         <span>
-          {d.street}: {d.answered ? "you answered by frequency" : "you took "}
+          {d.street}: {d.answered ? "you answered by frequency" : d.timedOut ? "played for you, " : "you took "}
           {!d.answered && <span className="font-mono">{d.chose}</span>}
           {g && g.a !== g.best && d.mix[g.best] && (
             <>
@@ -597,6 +599,7 @@ export function DecisionView({ d, title = "Your last decision", spot, children }
         </p>
       )}
       {g && d.pfWhy && <p className="text-muted">Chart&rsquo;s grade, not the solve&rsquo;s: {d.pfWhy}</p>}
+      {!g && d.answered && d.pfWhy && <p className="text-muted">Scored against the chart, not the solve: {d.pfWhy}</p>}
       {g && d.mix.length > 0 && (
         <p>
           {whyText(
@@ -631,7 +634,7 @@ export function DecisionView({ d, title = "Your last decision", spot, children }
           </p>
         </div>
       )}
-      {d.mix.length > 0 && <MixTable mix={d.mix} hasEv={hasEv} labelOf={label} chose={d.answered ? undefined : d.chose} yours={d.answered?.f} unit={evUnit(d.provenance)} />}
+      {d.mix.length > 0 && <MixTable mix={d.mix} hasEv={hasEv} labelOf={label} chose={d.answered || d.timedOut ? undefined : d.chose} yours={d.answered?.f} unit={evUnit(d.provenance)} />}
       {children}
       {g && spot && <CopyForAi key={`${spot.n}|${d.study}|${d.chose}`} text={() => reviewedText(spot)} />}
       {g && spot && <ExplainButton key={`explain|${spot.n}|${d.study}|${d.chose}`} request={() => fromReviewed(spot)} />}

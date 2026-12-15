@@ -11,7 +11,7 @@ import { profileName } from "@/features/practice/exploit";
 import { handLabel, isHandKey } from "@/features/practice/handFilter";
 import { isPotDrill, POT_DRILLS } from "@/features/practice/practice";
 import { isTextureFilter } from "@/features/practice/texture";
-import { mixScoreText, mixSums, readWays as setupWays, waysWords } from "@/features/practice/ways";
+import { mixScoreText, mixSums, readWays as setupWays, timeoutWords, waysWords } from "@/features/practice/ways";
 import { describeLock, type Lock } from "@/features/study/locks";
 import { fromSearch } from "@/features/study/studyState";
 import { scored, type Grade } from "@/grading/grade";
@@ -318,8 +318,9 @@ export interface SessionRow {
   /** full hands: hands played, and net over them (null preflop only) */
   hands?: number;
   net?: number | null;
-  /** full hands answered by frequency (practice/ways.ts): what the mixes scored and against what, in words */
-  mixes?: string;
+  /** full hands' decisions that no grade counts (practice/ways.ts), in words: what the mixes scored and against what, and
+   * how many ran out of time */
+  aside?: string;
   /** exploit sessions: the net over the hands where every move of the opponent's after the flop was the profile's, and
    * the hands left out; null for one kept before 2026-11-10, when the opponent played the equilibrium (exploit.ts) */
   readNet?: { hands: number; net: number; off: number } | null;
@@ -364,8 +365,8 @@ function mixesText(kept: unknown): string {
 /** A kept session as a row of the history. */
 export function rowOf(s: SessionRecord): SessionRow {
   const m = s.meta ?? {};
-  const mixes = mixesText(m.mixes);
-  const base = { id: s.id, kind: s.kind, at: num(s.startedAt), n: num(s.decisions), split: sessionSplit(s), ...(mixes ? { mixes } : {}) };
+  const aside = [mixesText(m.mixes), num(m.timeouts) ? timeoutWords(num(m.timeouts)) : ""].filter(Boolean).join(" · ");
+  const base = { id: s.id, kind: s.kind, at: num(s.startedAt), n: num(s.decisions), split: sessionSplit(s), ...(aside ? { aside } : {}) };
   // (how a full-hands session's decisions were put to you, practice/ways.ts)
   const ways = waysWords(setupWays(m) ?? {}).map((w) => ` · ${w}`).join("");
   if (isTournamentKind(s.kind)) {

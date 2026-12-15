@@ -200,3 +200,116 @@ describe("answering by frequency in a session", () => {
     expect(keptTables(doc({ ...session, mixes: { stars: session.mixes!.charts } }))).toBeNull();
   });
 });
+
+describe("the time limit in a session", () => {
+  const visible = (v: "visible" | "hidden") => {
+    vi.spyOn(document, "visibilityState", "get").mockReturnValue(v);
+    document.dispatchEvent(new Event("visibilitychange"));
+  };
+  afterEach(() => vi.restoreAllMocks());
+
+  it("folds to a bet and checks where it's free, ungraded, and counts only as out of time", async () => {
+    const room = await play({ clock: 7 });
+    expect(room.snapshot().clock).toEqual({ limit: 7, running: true, halted: false });
+    await flush(6900);
+    expect(room.clockLeft()).toBe(100);
+    expect(at(room).hand.decisions).toEqual([]);
+    room.choose(2);
+    await flush();
+    // (the flop, checked to you: a new clock)
+    expect(room.clockLeft()).toBe(7000);
+    await flush(7000);
+    const d = at(room).hand.decisions[1]!;
+    expect(d).toMatchObject({ chose: "check", grade: null, timedOut: true, provenance: { source: "live" } });
+    expect(d).not.toHaveProperty("basis");
+    const { session } = room.snapshot();
+    expect(session.timeouts).toBe(1);
+    expect(session.score.n).toBe(1);
+    expect(session.review.length).toBe(1);
+    expect(session.sources).toEqual({ charts: 1 });
+    expect(toRecord(session)).toMatchObject({ decisions: 1, meta: { clock: 7, timeouts: 1 } });
+    expect(Object.values(session.cells ?? {}).reduce((n, c) => n + c.n, 0)).toBe(1);
+  });
+
+  it("folds preflop, and stops after two in a row until you act", async () => {
+    const room = await play({ clock: 7 }, { players: 2 });
+    await flush(7000);
+    expect(at(room).hand.result).toMatchObject({ folded: true });
+    expect(at(room).last).toMatchObject({ chose: "fold", timedOut: true });
+    // (Next hand is yours to press, so it's you acting)
+    room.nextHand();
+    await flush();
+    expect(room.snapshot().clock).toMatchObject({ halted: false });
+
+    const two = await play({ clock: 7 }, { tables: 2, pause: 0, guard: 0 });
+    await flush(7000);
+    await flush(7000);
+    expect(two.snapshot().clock).toEqual({ limit: 7, running: false, halted: true });
+    const n = two.snapshot().session.timeouts;
+    expect(n).toBe(2);
+    await flush(60_000);
+    expect(two.snapshot().session.timeouts).toBe(n);
+    two.choose(2);
+    await flush();
+    expect(two.snapshot().clock).toMatchObject({ running: true, halted: false });
+  });
+
+  it("waits while the page is hidden, its tab isn't shown or something is over the table, and keeps the time used", async () => {
+    const room = await play({ clock: 15 });
+    await flush(5000);
+    visible("hidden");
+    await flush(60_000);
+    expect(room.clockLeft()).toBe(10_000);
+    visible("visible");
+    await flush(1000);
+    room.setActive(false);
+    await flush(60_000);
+    room.setActive(true);
+    await flush(1000);
+    room.setOver("retry", true);
+    expect(room.snapshot().clock).toMatchObject({ running: false, halted: false });
+    await flush(60_000);
+    room.setOver("retry", false);
+    expect(room.clockLeft()).toBe(8000);
+    await flush(8000);
+    expect(room.snapshot().session.timeouts).toBe(1);
+  });
+
+  it("stops at Reveal, and isn't there with no limit", async () => {
+    const room = await play({ clock: 7 });
+    room.reveal();
+    expect(room.snapshot().clock).toMatchObject({ running: false });
+    await flush(60_000);
+    expect(at(room).hand.decisions).toEqual([]);
+    const plain = await play({});
+    expect(plain.snapshot().clock).toBeNull();
+    expect(plain.clockLeft()).toBeNull();
+    await flush(600_000);
+    expect(at(plain).hand.decisions).toEqual([]);
+  });
+
+  it("runs above one table only at the one in front, each keeping what it used", async () => {
+    const room = await play({ clock: 7 }, { tables: 2, pause: 0, guard: 0 });
+    await flush(3000);
+    const was = room.snapshot().focus;
+    room.skip();
+    await flush();
+    expect(room.snapshot().focus).not.toBe(was);
+    expect(room.clockLeft()).toBe(7000);
+    await flush(1000);
+    room.pick(was);
+    expect(room.clockLeft()).toBe(4000);
+  });
+
+  it("comes back with a kept session", async () => {
+    const room = await play({ clock: 7 });
+    room.choose(2);
+    await flush();
+    await flush(7000);
+    const { session } = room.snapshot();
+    const doc = JSON.parse(JSON.stringify({ v: 1, n: 2, focus: 0, session, tables: [{ hand: at(room).hand, stats: at(room).stats, last: at(room).last, lastHand: null }, null, null, null] })) as unknown;
+    const back = keptTables(doc);
+    expect(back?.session.timeouts).toBe(1);
+    expect(back?.tables[0]?.hand?.decisions[1]).toMatchObject({ timedOut: true, grade: null });
+  });
+});

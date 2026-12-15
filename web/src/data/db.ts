@@ -211,8 +211,9 @@ export interface HandRecord {
   importedAt: number;
 }
 
-/** Why a Practice decision isn't graded, other than Reveal: drawn from the frequencies you gave for it ("mix"). */
-export type SetAside = "mix";
+/** Why a Practice decision isn't graded, other than Reveal: drawn from the frequencies you gave for it ("mix"), or made
+ * for you as your time ran out ("time"). The second was never your move, so your stats leave it out too. */
+export type SetAside = "mix" | "time";
 
 /** One of your graded decisions in an imported hand. */
 export interface DecisionRecord {

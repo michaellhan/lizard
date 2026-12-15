@@ -75,6 +75,7 @@ import { useSettings } from "@/state/settings";
 import { aheadJobs, ASK_AHEAD, habit, NO_METER, noteBad, onward, readHabits, saveHabits, type AheadMeter, type Habits, type Waiting } from "./ahead";
 import { tallyRead } from "./exploit";
 import { adviceKey, chartDraw, moveOf, needOf, type Need } from "./flow";
+import { aheadOption, shownOrder } from "./keys";
 import { gradedOn, type HeldAnswer, type PfAsked } from "./pfGrade";
 import type { PfDemand, PfDemandStatus } from "@/grading/pfDemand";
 import { practiceRecord } from "./history";
@@ -116,7 +117,7 @@ import {
 } from "./practice";
 import { activeAt, bounded, flagged, handAt, RECHECK_IDLE, recheckable, recheckAsk, recheckQueue, regraded, type RecheckStatus, type Waiting as RecheckWaiting } from "./recheck";
 import { estimate, plan, queue, refocus, SHORT, streetKey, type Asked, type Front, type Job, type Waiter } from "./scheduler";
-import { asksMix, drawnAt, readShares, rollAt, scoreMix } from "./ways";
+import { asksMix, CLOCK_HALT, drawnAt, readShares, rollAt, scoreMix } from "./ways";
 import { afterDeal, afterDecision, afterHand, afterRecheck, afterRecheckFailed, atTables, freshSession, gradesOf, keyOf, NONE_RECHECKED, sameDecision, setupKey, toRecord, type Kept, type PracticeSession } from "./session";
 
 /** ms an opponent's move and a new card take at least at one table, so the hand can be followed. */
@@ -302,6 +303,15 @@ export interface RoomSnapshot {
   /** the session's preflop game being solved in this browser for the grade, where no stored solve is of it
    * (grading/pfDemand.ts), or where that came to; null where none was needed */
   pfSolve: PfDemandStatus | null;
+  /** the time limit at the table in front (ways.ts); null where the session has none */
+  clock: RoomClock | null;
+}
+
+/** A decision's clock: the seconds it has, whether it's running, and whether it has stopped as nobody seems to be there. */
+export interface RoomClock {
+  limit: number;
+  running: boolean;
+  halted: boolean;
 }
 
 /** The longest a preflop solve Practice runs beside the table may be expected to take, seconds (the engine's estimate);
@@ -369,6 +379,8 @@ interface Table {
   solved: Set<string>;
   /** the flop last told the client */
   told: string;
+  /** the time your decision there has used, ms, banked as the clock stops (`since`: when it last started, while it runs) */
+  clock: { of: string; used: number; since: number | null };
 }
 
 interface Flight {
@@ -537,6 +549,12 @@ export class Room {
   private readonly waits: Wait[] = [];
   private readonly solves: Solved[] = [];
   private guardTimer: ReturnType<typeof setTimeout> | undefined;
+  /** comes back as the time for the decision in front runs out */
+  private clockTimer: ReturnType<typeof setTimeout> | undefined;
+  /** decisions that ran out of time since you last did anything at the tables (CLOCK_HALT) */
+  private ranOut = 0;
+  /** what the page has over the table, so the clock waits: a retry open, a link being asked about */
+  private readonly over = new Set<string>();
   /** comes back as a look-ahead in the air runs past SHORT */
   private lateTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -598,6 +616,7 @@ export class Room {
       readyAt: -Infinity,
       solved: new Set(),
       told: "",
+      clock: { of: "", used: 0, since: null },
     };
   }
 
@@ -640,6 +659,7 @@ export class Room {
     clearTimeout(this.guardTimer);
     clearTimeout(this.lateTimer);
     clearTimeout(this.recheckTimer);
+    this.watchClock();
     for (const t of this.tables) this.clearTimer(t);
     this.stopFlight();
     this.pfDemand?.ctl.abort();
@@ -666,6 +686,14 @@ export class Room {
   setActive(active: boolean): void {
     if (active === this.active) return;
     this.active = active;
+    this.pump();
+  }
+
+  /** Something of the page's is over the table, or no longer is (`what` names it): the clock waits under it. */
+  setOver(what: string, on: boolean): void {
+    if (this.over.has(what) === on) return;
+    if (on) this.over.add(what);
+    else this.over.delete(what);
     this.pump();
   }
 
@@ -825,6 +853,7 @@ export class Room {
     this.front = FREE;
     this.resetStacks = false;
     this.endedAt = null;
+    this.ranOut = 0;
     this.endHold();
     // (a session given up unread goes as one read would)
     this.keptRead = null;
@@ -870,6 +899,7 @@ export class Room {
   nextHand(reset = false, table = this.front.focus): void {
     const t = this.tables[table];
     if (!t?.hand.result) return;
+    this.ranOut = 0;
     // (a setup pending starts in this hand's place; above one table, once the others' hands you're in are over)
     if (this.pending && !this.many) this.begin(this.pending.players, this.pending.stack, this.pending.opts);
     else if (!this.pending) {
@@ -882,6 +912,7 @@ export class Room {
   /** Every finished table's next hand now, not after `pause`. */
   dealFinished(): void {
     if (!this.many || this.pending) return;
+    this.ranOut = 0;
     for (const t of this.tables) if (t.hand.result) this.deal(t);
     this.pump();
   }
@@ -906,6 +937,7 @@ export class Room {
       this.acts(at, r);
       if (this.persist) this.noteMistake(h, r.decision);
       this.noteRecheck(h, r.decision, t);
+      this.ranOut = 0;
       this.commit(t, r.hand);
       this.acted();
     }
@@ -929,10 +961,71 @@ export class Room {
       const { grade, basis, mix, pot } = taken.decision;
       const r = unpicked(taken, { answered: { f: shares, n, ...(grade ? scoreMix(shares, mix, answerNoise(basis ?? {}, pot)) : {}) } });
       this.acts(at, r);
+      this.ranOut = 0;
       this.commit(t, r.hand);
       this.acted();
     }
     this.pump();
+  }
+
+  // ---- the time limit (ways.ts)
+
+  /** The table whose decision is on the clock now: the one in front, waiting for you and past its guard, with the page on
+   * screen, this tab shown and nothing over it. Not after Reveal, as that decision counts for nothing, nor once CLOCK_HALT
+   * in a row have run out. */
+  private get timed(): Table | null {
+    const t = this.tables[this.front.focus];
+    if (!this.session.opts.clock || !t || t.waiting === null || t.hand.revealed || this.ranOut >= CLOCK_HALT) return null;
+    if (!this.live || !this.active || this.over.size || document.visibilityState !== "visible" || this.guardLeft() > 0) return null;
+    return t;
+  }
+
+  private clockUsed({ clock }: Table): number {
+    return clock.used + (clock.since === null ? 0 : this.now() - clock.since);
+  }
+
+  /** The ms left for the decision in front, for the page to count down by; null with no limit, or nothing to decide. */
+  readonly clockLeft = (): number | null => {
+    const { clock } = this.session.opts;
+    const t = this.tables[this.front.focus];
+    return clock && t && t.waiting !== null ? Math.max(0, clock * 1000 - this.clockUsed(t)) : null;
+  };
+
+  /** The clock as things now stand: started at the table it runs at, banked at any other, and the pump back as it ends. */
+  private watchClock(): void {
+    clearTimeout(this.clockTimer);
+    const limit = this.session.opts.clock;
+    const on = this.timed;
+    for (const t of this.tables) {
+      const of = `${t.hand.seed}|${t.hand.n}|${t.hand.decisions.length}`;
+      if (t.clock.of !== of) t.clock = { of, used: 0, since: null };
+      if (t === on) t.clock.since ??= this.now();
+      else t.clock = { of, used: this.clockUsed(t), since: null };
+    }
+    if (on && limit) this.clockTimer = setTimeout(() => this.pump(), Math.max(0, Math.ceil(limit * 1000 - this.clockUsed(on))));
+  }
+
+  /** The decision in front, out of time: checked where that's free, else folded (with neither in the answer, its most
+   * passive action). You chose nothing, so it has no grade, no habit, no place in the review, and no total but its own. */
+  private timeUp(): void {
+    const t = this.timed;
+    if (!t || t.clock.since === null || this.clockUsed(t) < this.session.opts.clock! * 1000) return;
+    const at = this.yours(this.front.focus);
+    if (!at) return;
+    const options = optionsOf(at.on.data);
+    const i = aheadOption(options.map((a) => a.action));
+    const taken = decide(at.h, at.on.data, i >= 0 ? i : shownOrder(options)[0]!, at.on.provenance, at.sim, at.on.pfWhy);
+    this.ranOut += 1;
+    if ("error" in taken) {
+      // (it stays yours, with the clock stopped)
+      t.error = taken.error;
+      this.ranOut = CLOCK_HALT;
+      return;
+    }
+    const r = unpicked(taken, { timedOut: true });
+    this.acts(at, r);
+    this.commit(t, r.hand);
+    this.acted();
   }
 
   /** Your spot at `table`, with its answer in hand: null where a press there isn't taken (`choose`). */
@@ -966,6 +1059,8 @@ export class Room {
     if (need.kind !== "you" || !this.adv.has(need.key)) return;
     t.hand = { ...t.hand, revealed: true };
     this.begun = true;
+    this.ranOut = 0;
+    this.watchClock();
     this.emit();
   }
 
@@ -1019,6 +1114,7 @@ export class Room {
       t.lastRange = null;
       this.begun = true;
       this.saveNow = true;
+      this.ranOut = 0;
       this.commit(t, r);
       this.acted();
     }
@@ -1069,6 +1165,7 @@ export class Room {
   /** A table picked by a click or a tab: in front until you act there or pick another, also one not waiting for you. */
   pick(table: number): void {
     if (!this.tables[table] || table === this.front.focus) return;
+    this.ranOut = 0;
     this.front = { focus: table, focusAt: -Infinity, pin: true, next: false };
     this.pump();
   }
@@ -1078,6 +1175,7 @@ export class Room {
     const f = this.tables[this.front.focus];
     const q = queue(this.waiters).filter((i) => i !== this.front.focus);
     if (!f || !q.length) return;
+    this.ranOut = 0;
     if (f.waiting !== null) f.waiting = Math.max(this.now(), ...q.map((i) => this.tables[i]!.waiting!)) + 1e-3;
     this.front = { focus: q[0]!, focusAt: -Infinity, pin: false, next: false };
     this.pump();
@@ -1124,6 +1222,7 @@ export class Room {
   }
 
   private advance(): void {
+    this.timeUp();
     this.takePending();
     const mode = this.mode;
     if (mode !== this.played) {
@@ -1144,6 +1243,7 @@ export class Room {
     this.front = refocus(this.front, this.waiters, this.now());
     for (const t of ready) this.usedAhead(t, t.turnKey!);
     this.watchGuard();
+    this.watchClock();
     const f = this.flight;
     const real = this.tables.flatMap((t, i) => this.wants(t, i, needs[i]!, mode));
     const late = !!f && this.now() - f.at >= SHORT * 1000;
@@ -1917,6 +2017,7 @@ export class Room {
       underWay: this.keptRead === "waiting" || this.session.hands > 0 || this.tables.some((t) => t.hand.decisions.length > 0),
       pending: !!this.pending,
       pfSolve: this.pfStatus,
+      clock: this.session.opts.clock ? { limit: this.session.opts.clock, running: this.timed !== null, halted: this.ranOut >= CLOCK_HALT } : null,
     };
   }
 
@@ -1946,9 +2047,9 @@ export class Room {
   private record(): void {
     const s = this.session;
     const w = this.wrote;
-    if (!this.persist || (w && w.id === s.id && w.hands === s.hands && w.score === s.score && w.mixes === s.mixes)) return;
+    if (!this.persist || (w && w.id === s.id && w.hands === s.hands && w.score === s.score && w.mixes === s.mixes && w.timeouts === s.timeouts)) return;
     this.wrote = s;
-    if (s.hands || s.score.n || s.mixes) void putSession(toRecord(s, s.tables)).catch(() => {});
+    if (s.hands || s.score.n || s.mixes || s.timeouts) void putSession(toRecord(s, s.tables)).catch(() => {});
   }
 
   /** The doc as things stand: above one table only. */
