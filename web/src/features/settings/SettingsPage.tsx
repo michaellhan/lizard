@@ -7,6 +7,8 @@ import { ModePicker } from "@/features/study/ModePicker";
 // (off until the service is deployed, by LIZARD_SYNC in the deploy: docs/DEPLOYMENT.md)
 const SyncPanel = import.meta.env.VITE_SYNC === "on" ? lazy(() => import("./SyncPanel")) : null;
 
+const ShortcutsPanel = lazy(() => import("@/features/shortcuts/ShortcutsPanel"));
+
 export function SettingsPage() {
   const s = useSettings();
   return (
@@ -67,6 +69,10 @@ export function SettingsPage() {
         </label>
         <p className="text-xs text-muted">Off: no rake, with the charts moved to no rake. A spot&apos;s own rake (Solve, Practice) still applies.</p>
       </fieldset>
+
+      <Suspense fallback={null}>
+        <ShortcutsPanel />
+      </Suspense>
 
       {SyncPanel && (
         <Suspense fallback={null}>

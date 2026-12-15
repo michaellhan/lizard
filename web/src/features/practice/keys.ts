@@ -1,7 +1,9 @@
 // Practice's keys, one scheme for a full hand at one table or several and for the drills, so a session can be played
 // from the keyboard alone. Options go by what they are (F, C/X, R/B, A) so a key stays put when the order changes, or by
-// place (1–9). KEY_HELP is what the page's key list (?) shows.
+// place (1–9). These are the default keys, which every handler goes by: features/shortcuts has the ones you've changed, turns
+// what you press into these, and makes the page's key list (?).
 import { kindOf } from "@/components/actions";
+import { capLabel, keysOf, type Bindings } from "@/features/shortcuts/shortcuts";
 
 /** The option a key takes among `actions` (each option's action name, in the order shown), or -1. 1–9 by place; F fold;
  * C or X check or call; R or B the smallest bet or raise, Shift with it the largest; A all-in. */
@@ -25,13 +27,16 @@ export function optionFromKey(key: string, actions: readonly string[]): number {
   return -1;
 }
 
+const TAKES = [["fold", "f"], ["call", "c"], ["allin", "a"], ["raise", "r"], ["raiseMax", "R"]] as const;
+
 /** The key drawn on each of `actions` (in the order shown), read back from `optionFromKey` so the two can't differ: its
- * letter where one is its own (B on a bet, R on a raise, with ⇧ the largest), else its place, and none past the ninth. */
-export function keyHints(actions: readonly string[]): string[] {
+ * own where it has one, as bound now (by default B on a bet, R on a raise, with ⇧ the largest), else its place, and none
+ * past the ninth. */
+export function keyHints(actions: readonly string[], mine: Bindings): string[] {
   return actions.map((a, i) => {
     const size = kindOf(a) === "bet" ? "B" : "R";
-    const letters = [["f", "F"], ["c", "C"], ["a", "A"], [size.toLowerCase(), size], [size, `⇧${size}`]] as const;
-    return letters.find(([key]) => optionFromKey(key, actions) === i)?.[1] ?? (i < 9 ? String(i + 1) : "");
+    const key = TAKES.flatMap(([id, k]) => (optionFromKey(k, actions) === i ? [...keysOf(id, mine)].sort((x, y) => Number(y.endsWith(size)) - Number(x.endsWith(size))).slice(0, 1) : []))[0];
+    return key ? capLabel(key) : i < 9 ? String(i + 1) : "";
   });
 }
 
@@ -66,41 +71,3 @@ export function takenByField(e: KeyboardEvent): boolean {
 
 /** "Next hand": Enter, Space or N. */
 export const isNextKey = (key: string) => key === "Enter" || key === " " || key.toLowerCase() === "n";
-
-export type KeyRow = { keys: string[]; what: string };
-export type KeyGroup = { title: string; rows: KeyRow[] };
-
-export const KEY_HELP: readonly KeyGroup[] = [
-  {
-    title: "Your move",
-    rows: [
-      { keys: ["1", "–", "9"], what: "Your options by place, left to right (Combos: your answer, 1–4)" },
-      { keys: ["F"], what: "Fold (before your turn: check/fold ahead, on or off)" },
-      { keys: ["C", "X"], what: "Check or call" },
-      { keys: ["R", "B"], what: "The smallest bet or raise" },
-      { keys: ["Shift+R"], what: "The largest bet or raise" },
-      { keys: ["A"], what: "All-in" },
-      { keys: ["H"], what: "Hint: what the spot is" },
-      { keys: ["Shift+H"], what: "Reveal the answer (that decision isn't graded)" },
-    ],
-  },
-  {
-    title: "After you act",
-    rows: [
-      { keys: ["Enter", "Space", "N"], what: "Next hand (several tables: deal the finished ones; Combos: next question)" },
-      { keys: ["O"], what: "Run it out or show hands" },
-      { keys: ["K"], what: "Keep the finished hand in Analyze" },
-      { keys: ["G"], what: "Your range: switch between hands and strategy (several tables: open or close the last decision's range)" },
-    ],
-  },
-  {
-    title: "The page",
-    rows: [
-      { keys: ["S"], what: "Several tables: go to the next one waiting for you" },
-      { keys: ["E"], what: "Edit the game: open the setup and go to its first field" },
-      { keys: ["D"], what: "Switch between Full hands and Drills (from Combos: Full hands)" },
-      { keys: ["Esc"], what: "Leave a field, so these keys work again" },
-      { keys: ["?"], what: "Show or hide this list" },
-    ],
-  },
-];

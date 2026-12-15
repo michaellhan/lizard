@@ -11,6 +11,8 @@ import { rowKeys } from "@/components/rowKeys";
 import { bb, pct } from "@/components/actions";
 import { GRADE_WAYS, sourcesText, WAY_WORDS, wayFigures } from "@/features/history/history";
 import { seatLabel, seatsOf } from "@/poker/seats";
+import { keyFor } from "@/features/shortcuts/shortcuts";
+import { useBindings } from "@/features/shortcuts/useShortcuts";
 import { useSettings } from "@/state/settings";
 import { MAX_TABLES } from "./keep";
 import { DecisionView, FallbackMoves, fmt, KeepHand, optionLabel, RangeView, ReviewMistakes, signed, useHandKeys, YourNumber } from "./PracticeParts";
@@ -211,8 +213,11 @@ function Dock({ room, snap, state, head }: { room: Room; snap: RoomSnapshot; sta
   const key = t.turnKey ?? "";
   const options = optionsAt(h, ready, sim);
   const order = shownOrder(options);
-  const hints = keyHints(order.map((k) => options[k]!.action));
+  const bound = useBindings();
+  const hints = keyHints(order.map((k) => options[k]!.action), bound);
+  const helpKey = keyFor("help", bound);
   const next = queue[0];
+  const skipKey = keyFor("skip", bound);
   const more = queue.filter((i) => i !== focus).length;
   const busy = tables.filter((x) => !x.hand.result && !x.failed && !x.spent).length;
   // (where the spot is, as a next one at the same table can be ready at once, and a line that hasn't changed isn't read out;
@@ -240,7 +245,7 @@ function Dock({ room, snap, state, head }: { room: Room; snap: RoomSnapshot; sta
               ))}
             </span>
           )}
-          {ready && <span className="ml-auto hidden text-xs text-faint sm:inline">Letters or 1–9 · ? all keys</span>}
+          {ready && <span className="ml-auto hidden text-xs text-faint sm:inline">Letters or 1–9{helpKey && ` · ${helpKey} all keys`}</span>}
         </div>
         {ready && (
           <>
@@ -292,7 +297,7 @@ function Dock({ room, snap, state, head }: { room: Room; snap: RoomSnapshot; sta
           <p>
             Table {next + 1} is waiting for you ·{" "}
             <button type="button" className="underline" onClick={() => room.skip()}>
-              Go (S)
+              Go{skipKey && ` (${skipKey})`}
             </button>
           </p>
         )}

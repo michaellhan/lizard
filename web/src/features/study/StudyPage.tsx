@@ -73,6 +73,8 @@ import { ProfilePanel } from "./ProfilePanel";
 import { ComboPanel } from "./ComboPanel";
 import { classOf } from "@/engine/nlhe/cards";
 import { studyText } from "@/features/practice/copyForAi";
+import { ariaKeys } from "@/features/shortcuts/shortcuts";
+import { useBindings } from "@/features/shortcuts/useShortcuts";
 import { CopyForAi } from "@/features/practice/HintReveal";
 import { ExplainButton } from "@/explain/ExplainButton";
 import { fromStudy } from "@/explain/request";
@@ -211,6 +213,7 @@ function HoldemStudy() {
   const [paints] = useState(() => new Map<string, BuildSaved>());
   const evUnit = useSettings((s) => s.evUnit);
   const keys = useSettings((s) => s.studyKeys);
+  const bound = useBindings();
   const wide = useSplitWide();
   // the keyboard stays with the answer as one node's buttons go and the next one's arrive
   const answerBox = useFocusHold<HTMLDivElement>();
@@ -404,6 +407,7 @@ function HoldemStudy() {
     <button
       type="button"
       aria-pressed={building}
+      aria-keyshortcuts={keys ? ariaKeys("build", bound) : undefined}
       onClick={toggleBuild}
       title="Paint your strategy and score it"
       className={`rounded border px-2 py-0.5 ${building ? "border-accent bg-surface-3" : "border-border text-muted hover:bg-surface-2"}`}
@@ -430,7 +434,7 @@ function HoldemStudy() {
   // none of them with the keys turned off in Settings
   const onKey = useEffectEvent((e: KeyboardEvent) => {
     if (!keys || e.defaultPrevented) return;
-    const k = studyKey(e);
+    const k = studyKey(e, bound);
     if (!k || !studyKeyFrom(e.target as Element | null, e.key)) return;
     if (k.kind === "build") {
       if (buildable) toggleBuild();
@@ -570,7 +574,7 @@ function HoldemStudy() {
           <button
             ref={backButton}
             type="button"
-            aria-keyshortcuts={keys ? "ArrowLeft" : undefined}
+            aria-keyshortcuts={keys ? ariaKeys("back", bound) : undefined}
             onClick={() => prevNode && setHand(prevNode)}
             disabled={!prevNode}
             className="rounded px-2 py-0.5 text-muted hover:bg-surface-2 disabled:opacity-40"
@@ -580,7 +584,7 @@ function HoldemStudy() {
           <button
             ref={forwardButton}
             type="button"
-            aria-keyshortcuts={keys ? "ArrowRight" : undefined}
+            aria-keyshortcuts={keys ? ariaKeys("forward", bound) : undefined}
             onClick={() => nextNode && setHand(nextNode)}
             disabled={!nextNode}
             className="rounded px-2 py-0.5 text-muted hover:bg-surface-2 disabled:opacity-40"

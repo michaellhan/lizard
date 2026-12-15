@@ -199,3 +199,37 @@ describe("only close decisions at the table", () => {
     expect(screen.queryByRole("group", { name: "Your options" })).toBeNull();
   });
 });
+
+describe("keys changed in Settings", () => {
+  afterEach(() => useSettings.setState({ shortcuts: {} }));
+  const key = (k: string) => fireEvent.keyDown(document.body, { key: k });
+
+  it("play the table, and the lists and buttons show them", async () => {
+    useSettings.setState({ shortcuts: { raise: ["T"], next: ["M"], help: ["/"], hint: ["R"] } });
+    await start(() => {});
+    await options();
+    expect(screen.getByRole("button", { name: /^raise 2\.5/ })).toHaveTextContent(/^Traise/);
+    expect(screen.getByRole("button", { name: /^fold/ })).toHaveTextContent(/^Ffold/);
+    key("?");
+    expect(screen.queryByRole("region", { name: "Keyboard shortcuts" })).toBeNull();
+    key("/");
+    const list = screen.getByRole("region", { name: "Keyboard shortcuts" });
+    expect(within(list).getByText("The smallest bet or raise").closest("div")).toHaveTextContent(/^T/);
+    expect(within(list).getByRole("link", { name: "Change keys" })).toHaveAttribute("href", "/settings#shortcuts");
+    expect(within(list).getByRole("button", { name: "Close (/)" })).toBeInTheDocument();
+    // (R is the hint now, not a raise)
+    key("r");
+    expect(screen.getByRole("button", { name: "Hint" })).toHaveAttribute("aria-expanded", "true");
+    expect(screen.queryByRole("region", { name: "Last decision" })).toBeNull();
+    key("t");
+    expect(await lastDecision()).toHaveTextContent(/raise 2\.5/);
+    fireEvent.click(await screen.findByRole("button", { name: "bet 33% (1.6bb)" }));
+    const next = await screen.findByRole("button", { name: "Next hand" });
+    expect(next).toHaveTextContent("M");
+    const hand = screen.getByText(/^Hand \d+ · heads-up/).textContent;
+    key("n");
+    expect(screen.getByText(/^Hand \d+ · heads-up/).textContent).toBe(hand);
+    key("m");
+    await waitFor(() => expect(screen.getByText(/^Hand \d+ · heads-up/).textContent).not.toBe(hand));
+  });
+});

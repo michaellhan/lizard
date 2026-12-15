@@ -26,7 +26,8 @@ import { exploitNote } from "./exploit";
 const many = (n: number, one: string) => `${n.toLocaleString()} ${one}${n === 1 ? "" : "s"}`;
 import { takenByField } from "./keys";
 import { pfWords } from "./pfGrade";
-import { CopyForAi, Kbd, MixTable, REVEAL_NOTE } from "./HintReveal";
+import { keyHeard } from "@/features/shortcuts/useShortcuts";
+import { CopyForAi, KeyName, MixTable, REVEAL_NOTE } from "./HintReveal";
 import { chipsAfter, optionLabel, runEnd, sayMove, setupOf, shownCards, simOf, type Decision, type HandTournament, type PracticeHand, type RangeAt } from "./practice";
 import { RECHECK_WORDS, recheckLine, recheckNote, recheckWords, type RecheckStatus } from "./recheck";
 import { mistakes, recent, type Reviewed } from "./review";
@@ -39,11 +40,14 @@ export const fmt = (x: number) => String(Math.round(x * 100) / 100);
 export { optionLabel };
 export const signed = (x: number) => `${x > 0 ? "+" : x < 0 ? "−" : ""}${fmt(Math.abs(x))}`;
 
+/** A key as the handlers know it: the default one of the action it's bound to (features/shortcuts). */
+export type HandKey = { key: string; preventDefault: () => void };
+
 /** Keys for a view of the hand while its tab is shown, `tag` being what's focused (the latest handler, read through a ref:
  * the listener stays, and it's set as the page commits, so a key pressed once the new options show never reaches the last
  * spot's handler). A held key doesn't repeat into the next spot; a modifier, or typing in a field, is someone else's
  * (keys.ts `takenByField`). */
-export function useHandKeys(active: boolean, onKey: (e: KeyboardEvent, tag: string) => void): void {
+export function useHandKeys(active: boolean, onKey: (e: HandKey, tag: string) => void): void {
   const handler = useRef(onKey);
   useLayoutEffect(() => {
     handler.current = onKey;
@@ -53,7 +57,7 @@ export function useHandKeys(active: boolean, onKey: (e: KeyboardEvent, tag: stri
     const on = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement | null)?.tagName ?? "";
       if (e.repeat || e.metaKey || e.ctrlKey || e.altKey || takenByField(e)) return;
-      handler.current(e, tag);
+      handler.current({ key: keyHeard(e, "practice"), preventDefault: () => e.preventDefault() }, tag);
     };
     window.addEventListener("keydown", on);
     return () => window.removeEventListener("keydown", on);
@@ -80,7 +84,7 @@ export function KeepHand({ kept, all, onKeep, onAll }: { kept: Kept | null; all:
           className="rounded-md border border-border px-3 py-1.5 hover:bg-surface-2 disabled:opacity-50"
         >
           {kept?.st === "saving" ? "Keeping…" : "Keep in Analyze"}
-          <Kbd>K</Kbd>
+          <KeyName id="keep" />
         </button>
       )}
       {kept?.st === "error" && (

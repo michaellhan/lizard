@@ -4,13 +4,15 @@
 // it what's left, so a pure answer is one key and Enter. The page's one key handler passes its keys here (`keysRef`), as a
 // second listener would see the same Enter the answer was sent by and deal the next hand with it.
 import { useEffect, useState, type RefObject } from "react";
+import { useBindings } from "@/features/shortcuts/useShortcuts";
 import type { AdvisorActionStat } from "@/solver/protocol";
 import { KeyCap } from "./HintReveal";
 import { keyHints, optionFromKey, shownOrder } from "./keys";
 import { optionLabel } from "./practice";
+import type { HandKey } from "./PracticeParts";
 
 const STEP = 5;
-export type MixKeys = (e: KeyboardEvent, tag: string) => void;
+export type MixKeys = (e: HandKey, tag: string) => void;
 
 /** `options`: the answer's actions; `onAnswer` gets a share of 1 for each, in that order. */
 export function MixForm({ options, keysRef, onAnswer }: { options: readonly AdvisorActionStat[]; keysRef: RefObject<MixKeys | null>; onAnswer: (f: number[]) => void }) {
@@ -18,7 +20,7 @@ export function MixForm({ options, keysRef, onAnswer }: { options: readonly Advi
   const [given, setGiven] = useState<number[]>(() => options.map(() => 0));
   const [short, setShort] = useState(false);
   const order = shownOrder(options);
-  const hints = keyHints(order.map((j) => options[j]!.action));
+  const hints = keyHints(order.map((j) => options[j]!.action), useBindings());
   const left = 100 - given.reduce((x, y) => x + y, 0);
   const put = (i: number, to: number) => {
     const v = Math.max(0, Math.min(given[i]! + left, to));

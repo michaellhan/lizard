@@ -27,7 +27,9 @@ import { ComboQuiz } from "./ComboQuiz";
 import { DrillsPanel } from "./DrillsPanel";
 import { MultiTables, TablesBar } from "./MultiTables";
 import { handHint, HINT_SOURCE } from "./hint";
-import { HintReveal, Kbd, KeyCap, REVEAL_NOTE, RevealedMix } from "./HintReveal";
+import { ariaKeys, keyFor, type Bindings } from "@/features/shortcuts/shortcuts";
+import { useBindings } from "@/features/shortcuts/useShortcuts";
+import { HintReveal, KeyCap, KeyName, REVEAL_NOTE, RevealedMix } from "./HintReveal";
 import { AheadLine, AskAhead, Carried, DecisionView, FallbackMoves, fmt, HandLine, KeepHand, Looking, optionLabel, PlayedForYou, PlayedOut, ReviewMistakes, RunText, ScoreStrip, SeatView, SpotRange, useHandKeys, YourNumber, type RangeLook } from "./PracticeParts";
 import { gradedOn, optionsAt } from "./pfGrade";
 import { aheadOption, isNextKey, keyHints, optionFromKey, shownOrder } from "./keys";
@@ -152,7 +154,7 @@ function HoldemPractice({ pace = PACE, pause, guard }: { pace?: number; pause?: 
           </Link>
         )}
         <button type="button" aria-expanded={help} onClick={() => setHelp(!help)} className="hidden rounded-md border border-border px-2 py-1 text-xs text-muted hover:bg-surface-2 sm:inline-block">
-          Keyboard<Kbd>?</Kbd>
+          Keyboard<KeyName id="help" />
         </button>
       </div>
       {help && <KeysHelp onClose={() => setHelp(false)} />}
@@ -432,9 +434,9 @@ function FullHands({ pace, pause, guard, active }: { pace: number; pause?: numbe
 }
 
 /** The options in the order shown, each with its place in the answer's own list and the key drawn on it. */
-const keyed = <A extends { action: string; amount_bb?: number | null }>(opts: readonly A[]) => {
+const keyed = <A extends { action: string; amount_bb?: number | null }>(opts: readonly A[], mine: Bindings) => {
   const order = shownOrder(opts);
-  const hints = keyHints(order.map((k) => opts[k]!.action));
+  const hints = keyHints(order.map((k) => opts[k]!.action), mine);
   return order.map((k, i) => [opts[k]!, k, hints[i]!] as const);
 };
 
@@ -497,6 +499,7 @@ function OneTable({ room, snap, active, side }: { room: Room; snap: RoomSnapshot
   // Analyze; G the last decision's range; H and Shift+H are HintReveal's. None under an open retry, whose options look
   // the same and whose press must not play a move here
   const keyable = active && !retrying;
+  const bound = useBindings();
   useHandKeys(keyable, (e, tag) => {
     const k = e.key.toLowerCase();
     if (k === "g" && range) return setRangeLook((l) => (l === "mix" ? "weight" : "mix"));
@@ -604,12 +607,12 @@ function OneTable({ room, snap, active, side }: { room: Room; snap: RoomSnapshot
               <button
                 type="button"
                 aria-pressed={ahead}
-                aria-keyshortcuts={keyable ? "F" : undefined}
+                aria-keyshortcuts={keyable ? ariaKeys("fold", bound) : undefined}
                 onClick={() => setAheadFor(ahead ? null : handKey)}
                 className={`rounded-md border px-3 py-1 ${ahead ? "border-accent bg-accent/15 text-text" : "border-border bg-surface-2 text-muted hover:bg-surface-3 hover:text-text"}`}
               >
                 <span aria-hidden className="mr-1.5 text-xs text-faint">
-                  F
+                  {keyFor("fold", bound)}
                 </span>
                 Check/fold
               </button>
@@ -629,7 +632,7 @@ function OneTable({ room, snap, active, side }: { room: Room; snap: RoomSnapshot
           {phase.kind === "hero" && answer && !mixing && session.opts.rng && <YourNumber n={rollAt(hand)} to={session.opts.rng} />}
           {phase.kind === "hero" && answer && !mixing && (
             <div role="group" aria-label="Your options" className="flex flex-wrap gap-2">
-              {keyed(optionsAt(hand, answer, sim)).map(([a, k, hint]) => (
+              {keyed(optionsAt(hand, answer, sim), bound).map(([a, k, hint]) => (
                 <button
                   key={a.action}
                   type="button"
@@ -704,12 +707,12 @@ function OneTable({ room, snap, active, side }: { room: Room; snap: RoomSnapshot
                   className="rounded-md border border-border px-3 py-1.5 text-sm hover:bg-surface-2"
                 >
                   {runKind(hand, sim) === "played" ? "Run it out" : "Show hands"}
-                  <Kbd>O</Kbd>
+                  <KeyName id="runout" />
                 </button>
               )}
               <button ref={nextRef} type="button" onClick={() => room.nextHand()} className="rounded-md bg-accent px-3 py-1.5 text-sm font-medium text-bg hover:bg-accent-strong">
                 Next hand
-                <Kbd>N</Kbd>
+                <KeyName id="next" />
               </button>
               {!stalled && (
                 <KeepHand

@@ -173,6 +173,14 @@ describe("studyKey", () => {
     expect(key("ArrowLeft", { metaKey: true })).toBeNull();
     expect(key("1", { ctrlKey: true })).toBeNull();
   });
+
+  it("goes by the keys you've changed", () => {
+    const mine = { back: [","], build: ["P"] };
+    const own = (k: string, shiftKey = false) => studyKey({ key: k, ctrlKey: false, metaKey: false, altKey: false, shiftKey }, mine);
+    expect([own(","), own("p"), own("ArrowRight"), own("2")]).toEqual([{ kind: "back" }, { kind: "build" }, { kind: "forward" }, { kind: "play", index: 1 }]);
+    for (const k of ["ArrowLeft", "Backspace", "b"]) expect(own(k)).toBeNull();
+    expect(own("ArrowRight", true)).toBeNull();
+  });
 });
 
 describe("potOdds", () => {

@@ -719,6 +719,11 @@ describe("the dock", () => {
     expect(buttons[0]!.textContent).toMatch(/^Bbet 5%/);
     expect(buttons[8]!.textContent).toMatch(/^9bet/);
     expect(buttons[9]!.textContent).toMatch(/^⇧Bbet/);
+    // (the keys as they're set, the list's own too)
+    act(() => useSettings.setState({ shortcuts: { raise: ["T"], help: ["/"] } }));
+    expect(buttons[0]!.textContent).toMatch(/^Tbet 5%/);
+    expect(screen.getByText("Letters or 1–9 · / all keys")).toBeInTheDocument();
+    act(() => useSettings.setState({ shortcuts: {} }));
   });
 });
 
