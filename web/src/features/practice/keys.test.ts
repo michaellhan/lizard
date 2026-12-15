@@ -73,6 +73,11 @@ describe("takenByField", () => {
     }
     expect(at("<button></button>", "f")).toBe(false);
   });
+
+  it("leaves a slider its arrows and Enter, and no letter or digit", () => {
+    for (const key of ["ArrowLeft", "Home", "Enter", " "]) expect(at('<input type="range">', key)).toBe(true);
+    for (const key of ["f", "1"]) expect(at('<input type="range">', key)).toBe(false);
+  });
 });
 
 describe("the key list", () => {

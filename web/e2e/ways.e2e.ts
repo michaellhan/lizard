@@ -36,3 +36,25 @@ test("Random number: shown at your decision, what it pointed to said after, and 
   await expect(page.getByRole("combobox", { name: "Random number" })).toHaveValue("high");
   expect(problems.errors).toEqual([]);
 });
+
+test("Answering by frequency: shares of 100% scored against the answer's mix, no grade, and no sideways scroll on a phone", async ({ page, problems }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await session(page, () => page.getByRole("combobox", { name: "Answer by" }).selectOption("freq"));
+  const form = page.getByRole("form", { name: "Your frequencies" });
+  await expect(form).toBeVisible({ timeout: 60_000 });
+  const sliders = form.getByRole("slider");
+  expect(await sliders.count()).toBeGreaterThanOrEqual(2);
+  await sliders.first().press("ArrowRight");
+  await expect(sliders.first()).toHaveAttribute("aria-valuetext", "5%");
+  await form.getByRole("button", { name: /^Give the rest to/ }).last().click();
+  await expect(form.getByRole("status")).toHaveText("All 100% given.");
+  expect(await overflow(page)).toBeLessThanOrEqual(0);
+  await form.getByRole("button", { name: "Answer" }).click();
+  await expect(last(page).getByText(/Mix score [\d.]+ of 100/)).toBeVisible();
+  const yours = last(page).getByRole("group", { name: "Your mix" });
+  await expect(yours).toContainText(/Your mix: .* 95%, .* 5%\. It scores [\d.]+ of 100 against the mix of the /);
+  await expect(yours).toContainText(/The hand went on with .*, drawn from your mix by the number \d+\. That move isn’t graded\./);
+  await expect(last(page).getByText(/^(Best|Correct|Inaccuracy|Wrong|Blunder)$/)).toHaveCount(0);
+  expect(await overflow(page)).toBeLessThanOrEqual(0);
+  expect(problems.errors).toEqual([]);
+});

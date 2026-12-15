@@ -9,7 +9,7 @@ import { regraded } from "./recheck";
 import { Room, type RoomClient, type RoomOptions } from "./room";
 import { freshSession, setupKey, toRecord } from "./session";
 import type { SessionOptions } from "./practice";
-import { pointedAt, rollAt } from "./ways";
+import { drawnAt, pointedAt, rollAt } from "./ways";
 
 const prov = (source: Provenance["source"]): Provenance => ({ source, approximate: source === "charts", mode: "quick", transport: "worker", solverVersion: "test", partial: false, receivedAt: 0 });
 const CHART: AdvisorResponse = {
@@ -128,5 +128,75 @@ describe("the random number in a session", () => {
     const d = at(room).last!;
     const out = regraded(before, d, { ...FLOP, actions: [{ action: "check", freq: 1, ev_bb: 3 }, { ...FLOP.actions![1]!, freq: 0 }] }, { ...prov("live"), mode: "fast" });
     expect("decision" in out && out.decision.roll).toEqual(d.roll);
+  });
+});
+
+describe("answering by frequency in a session", () => {
+  it("scores your mix, plays a move drawn from it, and grades nothing", async () => {
+    const room = await play({ answer: "freq" });
+    const n = rollAt(at(room).hand);
+    room.answerMix([0.2, 0.3, 0.5]);
+    await flush();
+    const d = at(room).hand.decisions[0]!;
+    expect(d).toMatchObject({ grade: null, provenance: { source: "charts" }, answered: { f: [0.2, 0.3, 0.5], n, score: 80 } });
+    expect(d.answered).not.toHaveProperty("loss");
+    expect(d.chose).toBe(CHART.actions![drawnAt([0.2, 0.3, 0.5], d.mix, { n, to: "high" })]!.action.replace("raise 2.5", "raise 2.5bb"));
+    const { session } = room.snapshot();
+    expect(session.score.n).toBe(0);
+    expect(session.sources).toEqual({});
+    expect(session.review).toEqual([]);
+    expect(session.mixes).toEqual({ charts: { n: 1, score: 80, ne: 0, loss: 0, lossPct: 0 } });
+    expect(toRecord(session)).toMatchObject({ decisions: 0, meta: { answer: "freq", mixes: session.mixes } });
+  });
+
+  it("gives up EV by how often the worse action is taken, where the answer has EVs", async () => {
+    const room = await play({ answer: "freq" });
+    room.answerMix([0, 0, 1]);
+    await flush();
+    room.answerMix([1, 0]);
+    const d = at(room).last!;
+    expect(d.answered).toMatchObject({ f: [1, 0], score: 40 });
+    expect(d.answered!.loss).toBeCloseTo(0.2, 9);
+    expect(room.snapshot().session.mixes).toMatchObject({ live: { n: 1, ne: 1 }, charts: { n: 1 } });
+  });
+
+  it("takes only shares that add up, only where it was asked for, and only at one table", async () => {
+    const room = await play({ answer: "freq" });
+    for (const f of [[1, 0], [0.5, 0.2, 0.2], [2, -1, 0]]) room.answerMix(f);
+    expect(at(room).hand.decisions).toEqual([]);
+    const plain = await play({});
+    plain.answerMix([0, 0, 1]);
+    expect(at(plain).hand.decisions).toEqual([]);
+    room.setTables(2);
+    await flush(1000);
+    room.answerMix([0, 0, 1]);
+    expect(room.snapshot().tables.flatMap((t) => t.hand.decisions)).toEqual([]);
+    room.choose(2);
+    expect(room.snapshot().session.score.n).toBe(1);
+  });
+
+  it("after Reveal is kept unscored", async () => {
+    const room = await play({ answer: "freq" });
+    room.reveal();
+    room.answerMix([0, 0, 1]);
+    expect(at(room).last).toMatchObject({ revealed: true, grade: null, answered: { f: [0, 0, 1] } });
+    expect(at(room).last!.answered).not.toHaveProperty("score");
+    expect(room.snapshot().session).not.toHaveProperty("mixes");
+    expect(room.snapshot().session.revealed).toBe(1);
+  });
+
+  it("comes back with a kept session, and one that makes no sense doesn't", async () => {
+    const room = await play({ answer: "freq" });
+    room.answerMix([0, 0, 1]);
+    await flush();
+    const { session } = room.snapshot();
+    const doc = (s: unknown, h: unknown = at(room).hand) => JSON.parse(JSON.stringify({ v: 1, n: 2, focus: 0, session: s, tables: [{ hand: h, stats: at(room).stats, last: at(room).last, lastHand: null }, null, null, null] })) as Record<string, unknown>;
+    const back = keptTables(doc(session));
+    expect(back?.session.mixes).toEqual(session.mixes);
+    expect(back?.tables[0]?.hand?.decisions[0]?.answered).toEqual(at(room).hand.decisions[0]!.answered);
+    const { hand } = at(room);
+    const d = hand.decisions[0]!;
+    expect(keptTables(doc(session, { ...hand, decisions: [{ ...d, answered: { ...d.answered!, f: [1] } }] }))?.tables[0]?.hand ?? null).toBeNull();
+    expect(keptTables(doc({ ...session, mixes: { stars: session.mixes!.charts } }))).toBeNull();
   });
 });

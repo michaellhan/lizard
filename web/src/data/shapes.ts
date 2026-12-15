@@ -151,6 +151,7 @@ export function validHand(d: Record<string, unknown>): boolean {
     isOptStr(d.tournament) &&
     (d.playedFor === undefined || d.playedFor === "preflop") &&
     (d.revealed === undefined || isStrs(d.revealed)) &&
+    (d.ungraded === undefined || (isObj(d.ungraded) && Object.values(d.ungraded).every(isStr))) &&
     (d.setup === undefined || isHandSetup(d.setup)) &&
     (d.tags === undefined || isStrs(d.tags)) &&
     isOptStr(d.note)

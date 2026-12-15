@@ -33,7 +33,7 @@ import { mistakes, recent, type Reviewed } from "./review";
 import { LEVEL_HANDS, leftOf, levelOf } from "./tournamentPlay";
 import { sessionUnit, type Kept, type PracticeSession } from "./session";
 import { retrySpot, SessionRetry } from "./SessionRetry";
-import { gradedByWords, rollHint, rollRead, type Roll } from "./ways";
+import { gradedByWords, MIX_EV_RULE, MIX_RULE, mixLossText, mixRead, mixScoreText, mixSums, rollHint, rollRead, type Roll } from "./ways";
 
 export const fmt = (x: number) => String(Math.round(x * 100) / 100);
 export { optionLabel };
@@ -125,7 +125,9 @@ export function ScoreStrip({ session, acc, loss, lossPct, recheck, children }: {
       <span className={`font-mono ${line ? "text-[0.8125rem]" : ""}`}>{value}</span>
     </div>
   );
+  const mixes = mixSums(session.mixes);
   const notes = [
+    (mixes.solved || mixes.unsolved) && `Mixes scored against: ${sourcesText(Object.fromEntries(Object.entries(session.mixes!).map(([k, c]) => [k, c.n])))}. ${MIX_RULE} ${MIX_EV_RULE} No grade counts them.`,
     session.opts.pfSolve && pfWords(session.cells),
     session.opts.tournament && tournamentNote(session.opts.tournament),
     session.opts.exploit && exploitNote(session.opts.exploit),
@@ -149,6 +151,9 @@ export function ScoreStrip({ session, acc, loss, lossPct, recheck, children }: {
         </>
       )}
       {item("Streak", `${s.streak} (best ${s.best})`)}
+      {mixes.solved && item("Mix score", mixScoreText(mixes.solved))}
+      {mixes.unsolved && item("Mix score, not a solve", mixScoreText(mixes.unsolved))}
+      {!!mixes.solved?.ne && item("EV lost per mix", mixLossText(mixes.solved, sessionUnit(session.opts)))}
       {session.rolls && item("By your number", `${session.rolls.hit} of ${session.rolls.n}`)}
       {!session.opts.preflopOnly && !session.opts.tournament && !session.opts.exploit && item("Net", `${signed(session.net)}bb`)}
       {session.opts.exploit && item("Net against the profile", session.read?.hands ? `${signed(session.read.net)}bb · ${many(session.read.hands, "hand")}` : "–")}
@@ -547,15 +552,26 @@ export function FallbackMoves({ hand, onMove }: { hand: PracticeHand; onMove: (a
 export function DecisionView({ d, title = "Your last decision", spot, children }: { d: Omit<Decision, "move">; players?: number; title?: string; spot?: Reviewed; children?: ReactNode }) {
   const g = d.grade;
   // (a stored turn keeps no hand's EV, so there's no column of dashes to read as if one had been left out)
-  const rolled = rollRead(d, (a) => optionLabel(a.action, a.amount));
+  const label = (a: { action: string; amount?: number }) => optionLabel(a.action, a.amount);
+  const rolled = rollRead(d, label);
+  const mixed = mixRead(d, label, evUnit(d.provenance));
   const hasEv = d.provenance?.source !== "library-turn" && d.provenance?.source !== "push-fold" && d.provenance?.evIn !== "chips" && d.mix.some((a) => a.ev != null);
   return (
     <section aria-label={title === "Your last decision" ? "Last decision" : title} className="space-y-2 panel p-3 text-sm">
       <div className="flex flex-wrap items-center gap-2">
         <h2 className="font-medium">{title}</h2>
-        {g ? <VerdictTag v={g.verdict} /> : <span className="text-xs text-muted">Not graded{d.revealed ? ": you revealed the answer first" : d.offProfile ? ": no best response came back here" : ""}</span>}
+        {g ? (
+          <VerdictTag v={g.verdict} />
+        ) : d.answered?.score !== undefined ? (
+          <span className="rounded border border-border px-1.5 py-0.5 text-xs">
+            Mix score <span className="font-mono">{d.answered.score}</span> of 100
+          </span>
+        ) : (
+          <span className="text-xs text-muted">Not graded{d.revealed ? ": you revealed the answer first" : d.offProfile ? ": no best response came back here" : ""}</span>
+        )}
         <span>
-          {d.street}: you took <span className="font-mono">{d.chose}</span>
+          {d.street}: {d.answered ? "you answered by frequency" : "you took "}
+          {!d.answered && <span className="font-mono">{d.chose}</span>}
           {g && g.a !== g.best && d.mix[g.best] && (
             <>
               ; {whoOf(d.provenance?.source).replace(/^The /, "the ")}&rsquo;s best was <span className="font-mono">{d.mix[g.best]!.action}</span>
@@ -604,7 +620,18 @@ export function DecisionView({ d, title = "Your last decision", spot, children }
           {g && <span className="text-muted"> {gradedByWords(g)}</span>}
         </p>
       )}
-      {d.mix.length > 0 && <MixTable mix={d.mix} hasEv={hasEv} labelOf={(a) => optionLabel(a.action, a.amount)} chose={d.chose} unit={evUnit(d.provenance)} />}
+      {mixed && (
+        <div aria-label="Your mix" role="group" className="space-y-1">
+          <p>
+            {mixed.yours} {mixed.score} {mixed.ev}
+          </p>
+          <p className="text-muted">
+            {d.answered?.score !== undefined && `${MIX_RULE} `}
+            {mixed.drawn} That move isn&rsquo;t graded.
+          </p>
+        </div>
+      )}
+      {d.mix.length > 0 && <MixTable mix={d.mix} hasEv={hasEv} labelOf={label} chose={d.answered ? undefined : d.chose} yours={d.answered?.f} unit={evUnit(d.provenance)} />}
       {children}
       {g && spot && <CopyForAi key={`${spot.n}|${d.study}|${d.chose}`} text={() => reviewedText(spot)} />}
       {g && spot && <ExplainButton key={`explain|${spot.n}|${d.study}|${d.chose}`} request={() => fromReviewed(spot)} />}

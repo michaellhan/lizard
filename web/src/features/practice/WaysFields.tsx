@@ -1,6 +1,6 @@
 // The setup's fields for how a session puts its decisions to you (ways.ts): each off until you set it, and what it does
 // said under them once you have, as a phone has no tooltip.
-import { rollRule, type PlayWays, type RollEnd } from "./ways";
+import { MIX_EV_RULE, MIX_RULE, rollRule, type PlayWays, type RollEnd } from "./ways";
 
 const SELECT = "rounded border border-border bg-surface-2 px-1.5 py-1";
 /** `ways` with one of them set, or gone from it: a way that's off is left out, so the setup is the one it was before. */
@@ -11,7 +11,13 @@ const put = <K extends keyof PlayWays>(ways: PlayWays, k: K, v: PlayWays[K] | un
 };
 
 export function WaysFields({ ways, onWays }: { ways: PlayWays; onWays: (w: PlayWays) => void }) {
-  const notes = [ways.rng && { k: "rng", says: `${rollRule(ways.rng)} Your move is graded as always, never by the number; the review says where it pointed.` }].filter((x): x is { k: string; says: string } => !!x);
+  const notes = [
+    ways.rng && {
+      k: "rng",
+      says: `${rollRule(ways.rng)} Your move is graded as always, never by the number; the review says where it pointed.${ways.answer ? " Answering by frequency, it isn't shown: it draws your move." : ""}`,
+    },
+    ways.answer && { k: "answer", says: `You give each action a share of 100%. ${MIX_RULE} ${MIX_EV_RULE} The hand goes on with a move drawn from your mix, which gets no grade. At one table; at several you pick a move as usual.` },
+  ].filter((x): x is { k: string; says: string } => !!x);
   return (
     <fieldset className="flex basis-full flex-wrap items-center gap-2">
       <legend className="sr-only">How you decide</legend>
@@ -28,6 +34,20 @@ export function WaysFields({ ways, onWays }: { ways: PlayWays; onWays: (w: PlayW
           <option value="">Off</option>
           <option value="high">On: high is aggressive</option>
           <option value="low">On: low is aggressive</option>
+        </select>
+      </label>
+      <label className="flex items-center gap-1">
+        <span className="text-muted">Answer by</span>
+        <select
+          aria-label="Answer by"
+          aria-describedby={ways.answer ? "ways-answer" : undefined}
+          title="Pick a move, or say how often you'd make each"
+          value={ways.answer ?? ""}
+          onChange={(e) => onWays(put(ways, "answer", e.target.value === "freq" ? "freq" : undefined))}
+          className={SELECT}
+        >
+          <option value="">Picking a move</option>
+          <option value="freq">Giving frequencies</option>
         </select>
       </label>
       {notes.map((x) => (

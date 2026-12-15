@@ -111,8 +111,20 @@ const isQuickRead = (x: unknown) =>
 /** A decision's random number (ways.ts). */
 const isRoll = (x: unknown) => isObj(x) && isCount(x.n) && x.n >= 1 && x.n <= 100 && (x.to === "high" || x.to === "low");
 
+/** Frequencies given for a decision (ways.ts), one for each of the answer's actions, and what they scored. */
+const isAnswered = (x: unknown, mix: unknown) =>
+  isObj(x) &&
+  isList(x.f, isNum) &&
+  isList(mix, () => true) &&
+  x.f.length === mix.length &&
+  isCount(x.n) &&
+  [x.score, x.loss, x.noise].every((n) => opt(n, isNum)) &&
+  opt(x.rough, (r) => r === true);
+const isMixes = (x: unknown) => isObj(x) && Object.entries(x).every(([k, c]) => isSource(k) && isObj(c) && [c.n, c.ne].every(isCount) && [c.score, c.loss, c.lossPct].every(isNum));
+
 /** A decision as it was taken. A graded one must say what graded it: no number is shown without its source. One made
- * after Reveal has no grade, and keeps the answer that was seen with that answer's source. */
+ * after Reveal has no grade, and keeps the answer that was seen with that answer's source, as one answered by frequency
+ * does. */
 const isDecision = (x: unknown): x is Decision =>
   isObj(x) &&
   STREETS.includes(x.street as Street) &&
@@ -128,7 +140,8 @@ const isDecision = (x: unknown): x is Decision =>
   opt(x.quick, (q) => x.grade !== null && isQuickRead(q)) &&
   opt(x.recheckFailed, isStr) &&
   opt(x.roll, isRoll) &&
-  (x.grade === null ? x.provenance === null || ((x.revealed === true || x.offProfile === true) && isProvenance(x.provenance)) : x.revealed === undefined && isGrade(x.grade) && isProvenance(x.provenance));
+  opt(x.answered, (a) => x.grade === null && isAnswered(a, x.mix)) &&
+  (x.grade === null ? x.provenance === null || ((x.revealed === true || x.offProfile === true || x.answered !== undefined) && isProvenance(x.provenance)) : x.revealed === undefined && isGrade(x.grade) && isProvenance(x.provenance));
 
 const isHand = (x: unknown): x is PracticeHand =>
   isObj(x) &&
@@ -249,6 +262,7 @@ const isSession = (x: unknown): x is PracticeSession =>
   isList(x.review, isReviewed) &&
   opt(x.revealed, isCount) &&
   opt(x.rolls, (r) => isObj(r) && isCount(r.n) && isCount(r.hit) && r.hit <= r.n) &&
+  opt(x.mixes, isMixes) &&
   opt(x.rechecked, (r) => isObj(r) && [r.done, r.changed, r.failed].every(isCount) && (r.changed as number) <= (r.done as number));
 
 /** A place in the doc: a hand of another game is as lost as one that won't replay, since the table deals on from it. */

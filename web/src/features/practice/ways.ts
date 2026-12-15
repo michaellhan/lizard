@@ -5,8 +5,13 @@
 // The random number (`rng`): 1 to 100, a fresh one at each of your decisions, to play a mixed strategy by. The answer's
 // actions are laid along 1 to 100 in the order your options are shown, each as long as it's played often, and the number
 // falls on one. Which end is the more aggressive action is yours to set, so the rule can be said before the answer is.
+//
+// Frequency answers (`answer`), at one table: you say how often you'd take each action in place of taking one, and the mix
+// is scored against the answer's: how much the two have in common, and the EV yours gives up where every action has one.
+// The hand goes on with an action drawn from your mix by the decision's number. The move wasn't picked, so it has no grade
+// and is in no total of grades: the scores have a tally of their own, kept by what answered.
 import { seeded } from "@/poker/table";
-import { whoOf, type Grade } from "@/grading/grade";
+import { TOL, whoOf, type Grade } from "@/grading/grade";
 import type { ResultSource } from "@/solver/types";
 import { shownOrder } from "./keys";
 
@@ -17,6 +22,8 @@ export type RollEnd = "high" | "low";
  * kept before there was one is the same setup. */
 export interface PlayWays {
   rng?: RollEnd;
+  /** you answer with how often you'd take each action, in place of taking one */
+  answer?: "freq";
 }
 
 const ENDS: readonly unknown[] = ["high", "low"];
@@ -26,18 +33,21 @@ const ENDS: readonly unknown[] = ["high", "low"];
 export function readWays(o: Record<string, unknown>): PlayWays | null {
   const rng = o.rng ?? undefined;
   if (rng !== undefined && !ENDS.includes(rng)) return null;
-  return { ...(rng ? { rng: rng as RollEnd } : {}) };
+  const answer = o.answer ?? undefined;
+  if (answer !== undefined && answer !== "freq") return null;
+  return { ...(rng ? { rng: rng as RollEnd } : {}), ...(answer ? { answer } : {}) };
 }
 
 /** A link's params for them (setupLink.ts), and what's in one, to be read as a kept setup's is. */
-export const WAY_PARAMS = ["rng"] as const;
+export const WAY_PARAMS = ["rng", "answer"] as const;
 export const linkedWays = (p: URLSearchParams): PlayWays => Object.fromEntries(WAY_PARAMS.flatMap((k) => (p.has(k) ? [[k, p.get(k)]] : [])));
 
 /** The ways of a setup alone. */
-export const waysOf = (o: PlayWays): PlayWays => ({ ...(o.rng ? { rng: o.rng } : {}) });
+export const waysOf = (o: PlayWays): PlayWays => ({ ...(o.rng ? { rng: o.rng } : {}), ...(o.answer ? { answer: o.answer } : {}) });
 
 /** A setup's ways in words, each on its own. */
-export const waysWords = (o: PlayWays): string[] => [o.rng ? `random number (${o.rng} is aggressive)` : ""].filter(Boolean);
+export const waysWords = (o: PlayWays): string[] =>
+  [o.rng ? `random number (${o.rng} is aggressive)` : "", o.answer ? "answering by frequency" : ""].filter(Boolean);
 
 // ---- the random number
 
@@ -98,8 +108,10 @@ export const rollHint = (to: RollEnd) => `of 100. ${to === "high" ? "High" : "Lo
 /** Sources that are no solve of the spot: their frequencies are said as that. */
 const NO_SOLVE: ReadonlySet<ResultSource> = new Set(["charts", "push-fold", "rules", "equity", "unknown"]);
 
+export const isSolve = (source: ResultSource | undefined) => !NO_SOLVE.has(source ?? "unknown");
+
 /** Whose mix it is, "The chart (not a solve)" where it's no solve. */
-export const whoseMix = (source: ResultSource | undefined) => `${whoOf(source)}${NO_SOLVE.has(source ?? "unknown") ? " (not a solve)" : ""}`;
+export const whoseMix = (source: ResultSource | undefined) => `${whoOf(source)}${isSolve(source) ? "" : " (not a solve)"}`;
 
 export interface RollRead {
   /** the action it pointed to, in the mix; -1 for none */
@@ -140,3 +152,131 @@ export function rollTally(t: RollTally | undefined, d: Parameters<typeof rollRea
   const had = t ?? { n: 0, hit: 0 };
   return { n: had.n + 1, hit: had.hit + (d.mix[r]!.action === d.chose ? 1 : 0) };
 }
+
+// ---- frequency answers
+
+/** Whether your decisions are answered by frequency: at one table, as above one a mix would hold the others up. */
+export const asksMix = (o: PlayWays, tables: number) => o.answer === "freq" && tables === 1;
+
+/** A decision answered by frequency. */
+export interface MixAnswer {
+  /** how often you'd take each of the answer's actions, shares of 1 in the order of its mix */
+  f: number[];
+  /** the number your move was drawn from them by */
+  n: number;
+  /** what your mix has in common with the answer's, 0 to 100. None where it isn't scored: you'd seen the answer first */
+  score?: number;
+  /** the EV your mix gives up on average against the best action, bb, where every action has an EV */
+  loss?: number;
+  /** the gap the answer's EVs can't tell from none here, bb */
+  noise?: number;
+  /** you gave part of it to an action whose EV is rough */
+  rough?: true;
+}
+
+/** Your frequencies as they're kept: a share for each action, none negative, adding to 1 (as near as percentages come);
+ * null where they aren't that. */
+export function readShares(f: readonly number[], n: number): number[] | null {
+  if (f.length !== n || !n || !f.every((x) => Number.isFinite(x) && x >= 0)) return null;
+  const sum = f.reduce((x, y) => x + y, 0);
+  return Math.abs(sum - 1) < 0.005 ? f.map((x) => x / sum) : null;
+}
+
+type EvMix = readonly { action: string; freq: number; ev: number | null; amount?: number; rough?: true }[];
+
+/** Your mix `f` against the answer's: the overlap (each action's lower share of the two, added up), and the EV it gives up
+ * (each action's gap to the best, by how often you'd take it; a gap under TOL is none, as in a grade). `noise`: the
+ * answer's own (grade.ts answerNoise). Empty where the answer has no frequencies. */
+export function scoreMix(f: readonly number[], mix: EvMix, noise: number): Pick<MixAnswer, "score" | "loss" | "noise" | "rough"> {
+  const total = mix.reduce((x, a) => x + Math.max(0, a.freq || 0), 0);
+  if (!(total > 0)) return {};
+  const score = Math.round(mix.reduce((x, a, i) => x + Math.min(f[i] ?? 0, Math.max(0, a.freq || 0) / total), 0) * 1000) / 10;
+  if (!mix.every((a) => a.ev !== null)) return { score };
+  const top = Math.max(...mix.map((a) => a.ev!));
+  const gap = (ev: number) => (top - ev <= TOL ? 0 : top - ev);
+  const loss = mix.reduce((x, a, i) => x + (f[i] ?? 0) * gap(a.ev!), 0);
+  return { score, loss, noise, ...(mix.some((a, i) => a.rough && (f[i] ?? 0) > 0) ? { rough: true as const } : {}) };
+}
+
+/** The action a number draws from your own mix, as an index into it. */
+export const drawnAt = (f: readonly number[], mix: Mix, r: Roll): number => pointedAt(mix.map((a, i) => ({ ...a, freq: f[i] ?? 0 })), r);
+
+/** The score, as it's defined on the form and beside each one. */
+export const MIX_RULE = "The score is what your mix has in common with the answer's, out of 100: each action counts the lower of your share and its share, so 100 is the same mix and 0 shares nothing with it.";
+export const MIX_EV_RULE = "Where every action has an EV, it also says what your mix gives up on average against the best action.";
+
+const share = (x: number) => `${Math.round(x * 1000) / 10}%`;
+const cents = (x: number) => (Math.round(x * 100) / 100).toFixed(2);
+
+export interface MixRead {
+  /** "Your mix: fold 20%, call 80%." */
+  yours: string;
+  /** what it scored, and against what */
+  score: string;
+  /** what it gives up, where the answer has EVs */
+  ev?: string;
+  /** what the hand went on with */
+  drawn: string;
+}
+
+/** A decision answered by frequency, in words; null where it wasn't. `unit`: what its EVs are in. */
+export function mixRead(d: { answered?: MixAnswer; mix: EvMix; chose: string; pot: number; provenance?: { source: ResultSource } | null }, labelOf: (a: EvMix[number]) => string, unit = "bb"): MixRead | null {
+  const a = d.answered;
+  if (!a) return null;
+  const gave = d.mix.flatMap((x, i) => ((a.f[i] ?? 0) > 0 ? [`${labelOf(x)} ${share(a.f[i]!)}`] : []));
+  const who = whoseMix(d.provenance?.source);
+  const of = who.replace(/^The /, "the ");
+  const loss = a.loss;
+  const ev =
+    loss === undefined
+      ? a.score === undefined
+        ? undefined
+        : "No EV for this mix: the answer has none here."
+      : loss === 0
+        ? "Your mix gives up no EV."
+        : `Your mix gives up ${a.rough ? "≈" : ""}${cents(loss)}${unit} on average (${((100 * loss) / Math.max(d.pot, 1e-9)).toFixed(1)}% of the pot) against the best action${a.noise !== undefined && loss <= a.noise ? `, within what this answer can tell apart (${cents(a.noise)}${unit})` : ""}.`;
+  return {
+    yours: `Your mix: ${gave.join(", ")}.`,
+    score: a.score === undefined ? "Not scored." : `It scores ${a.score} of 100 against the mix of ${of}.`,
+    ...(ev ? { ev } : {}),
+    drawn: `The hand went on with ${d.chose}, drawn from your mix by the number ${a.n}.`,
+  };
+}
+
+/** Mixes scored: how many, their scores added up, and of those with EVs how many and what they gave up, in bb and in % of
+ * the pot. */
+export interface MixCount {
+  n: number;
+  score: number;
+  ne: number;
+  loss: number;
+  lossPct: number;
+}
+/** The session's, by what answered, so a chart's is never added to a solve's. */
+export type MixTally = Partial<Record<ResultSource, MixCount>>;
+
+const NO_MIXES: MixCount = { n: 0, score: 0, ne: 0, loss: 0, lossPct: 0 };
+
+export function mixTally(t: MixTally | undefined, d: { answered?: MixAnswer; pot: number; provenance?: { source: ResultSource } | null }): MixTally | undefined {
+  const a = d.answered;
+  if (a?.score === undefined) return t;
+  const source = d.provenance?.source ?? "unknown";
+  const had = t?.[source] ?? NO_MIXES;
+  const ev = a.loss !== undefined ? { ne: had.ne + 1, loss: had.loss + a.loss, lossPct: had.lossPct + (d.pot > 0 ? (100 * a.loss) / d.pot : 0) } : {};
+  return { ...t, [source]: { ...had, n: had.n + 1, score: had.score + a.score, ...ev } };
+}
+
+/** The tally in two: against solves, and against charts and other answers that are none. Null where there's nothing. */
+export function mixSums(t: MixTally | undefined): { solved: MixCount | null; unsolved: MixCount | null } {
+  const sum = (solve: boolean) =>
+    Object.entries(t ?? {}).reduce<MixCount | null>((x, [k, c]) => {
+      if (isSolve(k as ResultSource) !== solve || !c.n) return x;
+      const y = x ?? NO_MIXES;
+      return { n: y.n + c.n, score: y.score + c.score, ne: y.ne + c.ne, loss: y.loss + c.loss, lossPct: y.lossPct + c.lossPct };
+    }, null);
+  return { solved: sum(true), unsolved: sum(false) };
+}
+
+/** A tally's average score, "84 of 100 over 3". */
+export const mixScoreText = (c: MixCount) => `${Math.round(c.score / c.n)} of 100 over ${c.n}`;
+export const mixLossText = (c: MixCount, unit: string) => `${cents(c.loss / c.ne)}${unit} · ${(c.lossPct / c.ne).toFixed(1)}% pot`;

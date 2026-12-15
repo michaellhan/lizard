@@ -31,9 +31,10 @@ export function resultLine(r: HandResult): string {
  * gave up, and what answered, `≈` where that's approximate. `title`: the whole of the answer's provenance. */
 export function verdictLine(d: Decision): { text: string; title?: string } {
   const g = d.grade;
-  if (!g) return { text: `Not graded · ${d.street} · ${d.chose}` };
   const p = d.provenance;
   const source = p ? `${p.approximate ? "≈ " : ""}${describeProvenance(p).split(" · ")[0]}` : sourceLabel("unknown");
+  if (!g && d.answered?.score !== undefined) return { text: `Mix score ${d.answered.score} of 100 · ${d.street} · ${source}`, ...(p ? { title: describeProvenance(p) } : {}) };
+  if (!g) return { text: `Not graded · ${d.street} · ${d.chose}` };
   const gave = !g.byEv ? "by frequency" : g.loss > 0.005 ? `−${bb(g.loss)}${evUnit(p)}` : "no EV lost";
   const again = recheckWords(d);
   return { text: `${g.verdict} · ${d.street} · ${d.chose} · ${gave} · ${source}${again ? ` · ${again}` : ""}`, ...(p ? { title: describeProvenance(p) } : {}) };

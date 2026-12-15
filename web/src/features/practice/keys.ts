@@ -54,11 +54,13 @@ export function aheadOption(actions: readonly string[]): number {
 }
 
 /** A key that belongs to what's focused, not to the page: typed in a field or on a select (type-ahead there), or Space or
- * Enter on a tick box or a radio. One you've just clicked takes no other key, or a click there would leave the rest dead. */
+ * Enter on a tick box or a radio, or on a slider anything but a character (its arrows, and the Enter that sends its form).
+ * One you've just used takes no other key, or a click there would leave the rest dead. */
 export function takenByField(e: KeyboardEvent): boolean {
   const at = e.target as HTMLElement | null;
   const tag = at?.tagName ?? "";
   if (tag === "INPUT" && /^(checkbox|radio)$/.test((at as HTMLInputElement).type)) return e.key === " " || e.key === "Enter";
+  if (tag === "INPUT" && (at as HTMLInputElement).type === "range") return e.key === " " || [...e.key].length !== 1;
   return /^(INPUT|SELECT|TEXTAREA)$/.test(tag);
 }
 

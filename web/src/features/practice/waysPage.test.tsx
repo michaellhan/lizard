@@ -91,3 +91,69 @@ describe("the random number at the table", () => {
     expect(screen.queryByText("By your number")).toBeNull();
   });
 });
+
+describe("answering by frequency at the table", () => {
+  const mix = () => screen.findByRole("form", { name: "Your frequencies" });
+  const start2 = () =>
+    start(() => {
+      fireEvent.change(screen.getByRole("combobox", { name: "Answer by" }), { target: { value: "freq" } });
+      expect(screen.getByRole("combobox", { name: "Answer by" })).toHaveAccessibleDescription(/The score is what your mix has in common with the answer's, out of 100.*against the best action.*gets no grade/);
+    });
+
+  it("gives each option a share, scores the mix against the chart as no solve, and grades nothing", async () => {
+    await start2();
+    const form = await mix();
+    expect(within(form).getAllByRole("slider").map((x) => x.getAttribute("aria-label"))).toEqual(["fold, how often", "call, how often", "raise 2.5bb, how often"]);
+    const send = within(form).getByRole("button", { name: "Answer" });
+    const slide = (name: string, v: number) => fireEvent.change(within(form).getByRole("slider", { name: `${name}, how often` }), { target: { value: String(v) } });
+    slide("raise 2.5bb", 60);
+    // (no more than what's left to give)
+    slide("call", 80);
+    expect(within(form).getByRole("slider", { name: "call, how often" })).toHaveAttribute("aria-valuetext", "40%");
+    slide("call", 20);
+    fireEvent.click(send);
+    expect(within(form).getByRole("status")).toHaveTextContent("20% left to give: give it all, then Answer.");
+    fireEvent.click(within(form).getByRole("button", { name: "Give the rest to fold" }));
+    expect(within(form).getByRole("status")).toHaveTextContent("All 100% given.");
+    fireEvent.click(send);
+    const view = within(await lastDecision());
+    expect(view.getByText(/Mix score/)).toHaveTextContent("Mix score 90 of 100");
+    const yours = view.getByRole("group", { name: "Your mix" });
+    expect(yours).toHaveTextContent(/Your mix: fold 20%, call 20%, raise 2\.5bb 60%\. It scores 90 of 100 against the mix of the chart \(not a solve\)\. No EV for this mix/);
+    expect(yours).toHaveTextContent(/each action counts the lower of your share and its share.*That move isn’t graded\.$/);
+    expect(view.getByRole("columnheader", { name: "Yours" })).toBeInTheDocument();
+    const score = within(screen.getByRole("region", { name: "Score" }));
+    expect(score.getByText("Mix score, not a solve").nextElementSibling).toHaveTextContent("90 of 100 over 1");
+    expect(score.queryByText("Mix score")).toBeNull();
+  });
+
+  it("draws one form at each decision, the next one's included", async () => {
+    const said = vi.spyOn(console, "error").mockImplementation(() => {});
+    await start2();
+    for (let k = 0; k < 2; k++) {
+      const form = await mix();
+      expect(screen.getAllByRole("form", { name: "Your frequencies" })).toHaveLength(1);
+      fireEvent.click(within(form).getAllByRole("button", { name: /^Give the rest to/ }).at(-1)!);
+      fireEvent.click(within(form).getByRole("button", { name: "Answer" }));
+      await waitFor(() => expect(form).not.toBeInTheDocument());
+    }
+    expect(said.mock.calls.map((c) => String(c[0])).filter((x) => x.includes("same key"))).toEqual([]);
+    said.mockRestore();
+  });
+
+  it("is played by the keys: an option's takes what's left, Enter answers, and doesn't deal the next hand too", async () => {
+    await start2();
+    await mix();
+    fireEvent.keyDown(window, { key: "Enter" });
+    expect(within(await mix()).getByRole("status")).toHaveTextContent(/100% left to give: give it all/);
+    // (from a slider you've just moved too)
+    fireEvent.keyDown(within(await mix()).getByRole("slider", { name: "call, how often" }), { key: "c" });
+    expect(within(await mix()).getByRole("slider", { name: "call, how often" })).toHaveAttribute("aria-valuetext", "100%");
+    fireEvent.keyDown(window, { key: "1" });
+    expect(within(await mix()).getByRole("slider", { name: "fold, how often" })).toHaveAttribute("aria-valuetext", "100%");
+    const hand = screen.getByText(/^Hand \d+/).textContent;
+    fireEvent.keyDown(window, { key: "Enter" });
+    expect(await screen.findByText(/You folded/)).toBeInTheDocument();
+    expect(screen.getByText(/^Hand \d+/).textContent).toBe(hand);
+  });
+});

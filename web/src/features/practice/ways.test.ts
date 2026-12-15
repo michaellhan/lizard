@@ -1,7 +1,7 @@
 // The ways a session puts its decisions to you (ways.ts): the random number's ranges, which must cover 1 to 100 once and
 // follow the rule said on screen, and what each option is read back as.
 import { describe, expect, it } from "vitest";
-import { gradedByWords, pointedAt, readWays, rollAt, rollRanges, rollRead, rollRule, rollTally, waysOf, waysWords, type RollEnd } from "./ways";
+import { asksMix, drawnAt, gradedByWords, mixRead, mixScoreText, mixSums, mixTally, pointedAt, readShares, readWays, rollAt, rollRanges, rollRead, rollRule, rollTally, scoreMix, waysOf, waysWords, type RollEnd } from "./ways";
 
 // (in an answer's own order, the raise first, as the charts list them)
 const MIX = [
@@ -87,6 +87,74 @@ describe("the random number", () => {
   });
 });
 
+describe("an answer by frequency", () => {
+  const ev = (e: (number | null)[], rough?: number) => MIX.map((a, i) => ({ ...a, ev: e[i]!, ...(i === rough ? { rough: true as const } : {}) }));
+
+  it("takes shares that add to all of it, and nothing else", () => {
+    expect(readShares([0.2, 0.3, 0.5], 3)).toEqual([0.2, 0.3, 0.5]);
+    expect(readShares([0.33, 0.33, 0.34], 3)!.reduce((a, b) => a + b, 0)).toBeCloseTo(1, 12);
+    for (const bad of [[0.5, 0.5], [0.5, 0.4, 0], [1.5, -0.5, 0], [NaN, 0.5, 0.5], []]) expect(readShares(bad, 3)).toBeNull();
+  });
+
+  it("scores what it has in common with the answer's: 100 the same mix, 0 nothing shared", () => {
+    const none = ev([null, null, null]);
+    expect(scoreMix([0.15, 0.45, 0.4], none, 0)).toEqual({ score: 100 });
+    expect(scoreMix([0, 0, 1], none, 0)).toEqual({ score: 40 });
+    expect(scoreMix([0.5, 0.5, 0], none, 0)).toEqual({ score: 60 });
+    expect(scoreMix([1, 0], [{ action: "check", freq: 0, ev: null }, { action: "bet", freq: 1, ev: null }], 0)).toEqual({ score: 0 });
+    // (frequencies that don't add to 1 are read as shares; none at all scores nothing)
+    expect(scoreMix([1, 0, 0], ev([null, null, null]).map((a) => ({ ...a, freq: a.freq / 2 })), 0)).toEqual({ score: 15 });
+    expect(scoreMix([1, 0, 0], none.map((a) => ({ ...a, freq: 0 })), 0)).toEqual({});
+  });
+
+  it("gives up the EV each action lacks by how often it's taken, only where every action has one", () => {
+    const r = scoreMix([0.5, 0.25, 0.25], ev([2, 1, 0]), 0.05);
+    expect(r).toMatchObject({ noise: 0.05 });
+    expect(r.loss).toBeCloseTo(0.25 * 1 + 0.25 * 2, 12);
+    // (the solver's own mix among equal actions gives up nothing)
+    expect(scoreMix([0.15, 0.45, 0.4], ev([1, 1.005, 0.999]), 0.05).loss).toBe(0);
+    expect(scoreMix([0, 0, 1], ev([2, null, 0]), 0)).toEqual({ score: 40 });
+    expect(scoreMix([1, 0, 0], ev([2, 1, 0], 0), 0)).toHaveProperty("rough", true);
+    expect(scoreMix([0, 1, 0], ev([2, 1, 0], 0), 0)).not.toHaveProperty("rough");
+  });
+
+  it("draws the move from your mix, never from the answer's", () => {
+    for (let n = 1; n <= 100; n++) {
+      expect(drawnAt([0, 1, 0], MIX, { n, to: "high" })).toBe(1);
+      expect(drawnAt([0.5, 0, 0.5], MIX, { n, to: "high" })).toBe(n <= 50 ? 2 : 0);
+    }
+  });
+
+  it("says what was given, what it scored and against what, and a chart's is called no solve", () => {
+    const d = { answered: { f: [0.25, 0.75, 0], n: 12, score: 60 }, mix: ev([null, null, null]), chose: "call", pot: 3, provenance: { source: "charts" as const } };
+    expect(mixRead(d, label)).toEqual({
+      yours: "Your mix: raise 2.5 25%, call 75%.",
+      score: "It scores 60 of 100 against the mix of the chart (not a solve).",
+      ev: "No EV for this mix: the answer has none here.",
+      drawn: "The hand went on with call, drawn from your mix by the number 12.",
+    });
+    const solved = { ...d, answered: { ...d.answered, loss: 0.3, noise: 0.05 }, provenance: { source: "live" as const } };
+    expect(mixRead(solved, label)!.ev).toBe("Your mix gives up 0.30bb on average (10.0% of the pot) against the best action.");
+    expect(mixRead({ ...solved, answered: { ...solved.answered, noise: 0.5 } }, label)!.ev).toContain("within what this answer can tell apart (0.50bb)");
+    expect(mixRead({ ...solved, answered: { ...solved.answered, loss: 0 } }, label)!.ev).toBe("Your mix gives up no EV.");
+    expect(mixRead({ ...d, answered: { f: [1, 0, 0], n: 1 } }, label)).toMatchObject({ score: "Not scored." });
+    expect(mixRead({ ...d, answered: undefined }, label)).toBeNull();
+  });
+
+  it("keeps a chart's scores apart from a solve's", () => {
+    const at = (source: "charts" | "live" | "library", score: number, loss?: number) => ({ answered: { f: [1], n: 1, score, ...(loss === undefined ? {} : { loss }) }, pot: 10, provenance: { source } });
+    let t = mixTally(undefined, at("charts", 40));
+    t = mixTally(t, at("live", 80, 0.5));
+    t = mixTally(t, at("library", 90));
+    expect(mixTally(t, { answered: { f: [1], n: 1 }, pot: 1 })).toBe(t);
+    const { solved, unsolved } = mixSums(t);
+    expect(solved).toEqual({ n: 2, score: 170, ne: 1, loss: 0.5, lossPct: 5 });
+    expect(unsolved).toMatchObject({ n: 1, score: 40, ne: 0 });
+    expect(mixScoreText(solved!)).toBe("85 of 100 over 2");
+    expect(mixSums(undefined)).toEqual({ solved: null, unsolved: null });
+  });
+});
+
 describe("a setup's ways", () => {
   it("are read back as the form offers them, left out where off, and refused where they're nothing it does", () => {
     expect(readWays({ rng: "low", other: 1 })).toEqual({ rng: "low" });
@@ -96,5 +164,9 @@ describe("a setup's ways", () => {
     expect(waysOf({ rng: undefined })).toEqual({});
     expect(waysWords({ rng: "high" })).toEqual(["random number (high is aggressive)"]);
     expect(waysWords({})).toEqual([]);
+    expect(readWays({ answer: "freq" })).toEqual({ answer: "freq" });
+    expect(readWays({ answer: "essay" })).toBeNull();
+    expect(waysWords({ answer: "freq" })).toEqual(["answering by frequency"]);
+    expect([asksMix({ answer: "freq" }, 1), asksMix({ answer: "freq" }, 2), asksMix({}, 1)]).toEqual([true, false, false]);
   });
 });

@@ -1,8 +1,9 @@
 // The New session form: the table's size and stack, your seat, what's played (full hands, preflop only, one kind of pot,
 // push/fold or a tournament), in one kind of pot an assumed profile to exploit, the ante, rake and straddle, chips carried
 // and your own bet sizes, how your decisions are put to you (WaysFields.tsx), and in a stored game the preflop solve as
-// what grades preflop, at its raise sizes if you ask. A change you make goes to `onApply` as soon as the form is whole (a typed field once you've paused), so it needs no New
-// session; New session starts again at once. It keeps a setup that can start as a saved scenario.
+// what grades preflop, at its raise sizes if you ask. A change you make goes to `onApply` as soon as the form is whole (a
+// typed field once you've paused), so it needs no New session; New session starts again at once. It keeps a setup that
+// can start as a saved scenario.
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { SaveScenario } from "@/features/saved/SaveScenario";
 import {

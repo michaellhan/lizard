@@ -41,7 +41,7 @@ import { assumedWords, bestResponse, type Exploit, type ReadTally } from "./expl
 import { drawFit, HAND_DRAWS, handLabel, isHandKey } from "./handFilter";
 import { worthPlaying } from "./live";
 import { flopsLike, type TextureFilter } from "./texture";
-import type { PlayWays, Roll } from "./ways";
+import type { MixAnswer, PlayWays, Roll } from "./ways";
 import { depthsWords, nearestDepth, nearestOf, PF_DEPTHS, PF_DEPTHS_WORDS, PF_PLAYERS, PF_STORED_RAKE, PF_STRADDLE_PLAYERS, pfForcedOf, pfGradeDepths, pfGradeSizes, pfStoredAnte } from "@/solver/pfStored";
 import { PF_ICM_PRESETS, pfIcmStage, PF_ICM_WORDS } from "./pfIcmStored";
 import { icmDemandRefusal } from "@/features/tournaments/pfIcmOnDemand";
@@ -74,6 +74,9 @@ export interface Decision {
   recheckFailed?: string;
   /** the random number you had for it, in a session with one (ways.ts). The grade never reads it */
   roll?: Roll;
+  /** answered by how often you'd take each action (ways.ts): your mix and its score. The move was drawn from it, so it has
+   * no grade */
+  answered?: MixAnswer;
 }
 
 /** What Quick said of a decision that was then re-checked at Fast (recheck.ts): its verdict, the action it named best, the
@@ -949,6 +952,15 @@ export function decide(
 /** A decision just taken (`decide`) with more kept of it, the same in the hand's own list. */
 export function noted(r: { hand: PracticeHand; decision: Decision }, more: Partial<Decision>): { hand: PracticeHand; decision: Decision } {
   const decision = { ...r.decision, ...more };
+  return { hand: { ...r.hand, decisions: [...r.hand.decisions.slice(0, -1), decision] }, decision };
+}
+
+/** A decision just taken that you didn't pick, kept with its answer but with no grade (`more` says why): nothing that
+ * counts grades can count it. */
+export function unpicked(r: { hand: PracticeHand; decision: Decision }, more: Partial<Decision>): { hand: PracticeHand; decision: Decision } {
+  const { basis: _, ...d } = r.decision;
+  void _;
+  const decision: Decision = { ...d, ...more, grade: null };
   return { hand: { ...r.hand, decisions: [...r.hand.decisions.slice(0, -1), decision] }, decision };
 }
 

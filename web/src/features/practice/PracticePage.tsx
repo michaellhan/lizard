@@ -41,7 +41,8 @@ import { SetupForm } from "./SetupForm";
 import { assumedWords, readWords } from "./exploit";
 import { answering } from "./TableTile";
 import { useHandSounds } from "./sounds";
-import { rollAt, waysWords } from "./ways";
+import { MixForm, type MixKeys } from "./MixForm";
+import { asksMix, rollAt, waysWords } from "./ways";
 
 export { optionLabel };
 
@@ -460,7 +461,10 @@ function OneTable({ room, snap, active, side }: { room: Room; snap: RoomSnapshot
   const [aheadFor, setAheadFor] = useState<string | null>(null);
   const ahead = aheadFor === handKey;
   const live = !hand.result && phase.kind !== "over";
-  const canAhead = live && !(phase.kind === "hero" && (answer || failed));
+  // (answered by frequency, ways.ts: your options are MixForm's, with the keys passed to it, and no pick is set ahead)
+  const mixing = asksMix(session.opts, tables.length);
+  const mixKeys = useRef<MixKeys | null>(null);
+  const canAhead = live && !mixing && !(phase.kind === "hero" && (answer || failed));
   const playedAhead = useRef<string | null>(null);
   useEffect(() => {
     if (!ahead || phase.kind !== "hero" || !answer || retrying || playedAhead.current === spotKey) return;
@@ -491,6 +495,7 @@ function OneTable({ room, snap, active, side }: { room: Room; snap: RoomSnapshot
     const k = e.key.toLowerCase();
     if (k === "g" && range) return setRangeLook((l) => (l === "mix" ? "weight" : "mix"));
     if (k === "f" && canAhead) return setAheadFor(ahead ? null : handKey);
+    if (phase.kind === "hero" && answer && mixing) return mixKeys.current?.(e, tag);
     if (phase.kind === "hero" && answer) {
       const opts = optionsAt(hand, answer, sim);
       const order = shownOrder(opts);
@@ -611,8 +616,9 @@ function OneTable({ room, snap, active, side }: { room: Room; snap: RoomSnapshot
               {answering(sim, hand)}…
             </p>
           )}
-          {phase.kind === "hero" && answer && session.opts.rng && <YourNumber n={rollAt(hand)} to={session.opts.rng} />}
-          {phase.kind === "hero" && answer && (
+          {phase.kind === "hero" && answer && mixing && <MixForm key={`mix|${spotKey}`} options={optionsAt(hand, answer, sim)} keysRef={mixKeys} onAnswer={(f) => room.answerMix(f)} />}
+          {phase.kind === "hero" && answer && !mixing && session.opts.rng && <YourNumber n={rollAt(hand)} to={session.opts.rng} />}
+          {phase.kind === "hero" && answer && !mixing && (
             <div role="group" aria-label="Your options" className="flex flex-wrap gap-2">
               {keyed(optionsAt(hand, answer, sim)).map(([a, k, hint]) => (
                 <button

@@ -10,7 +10,7 @@ import { PRIZE_UNIT } from "@/solver/provenance";
 import { playedByRead } from "./exploit";
 import { carries, othersPlay, playsOn, simOf, type Decision, type GameOptions, type HandOptions, type HandResult, type PracticeHand, type SessionOptions } from "./practice";
 import { reviewed, withReviewed, type Reviewed } from "./review";
-import { rollTally, waysOf, type RollTally } from "./ways";
+import { mixTally, rollTally, waysOf, type MixTally, type RollTally } from "./ways";
 
 export interface PracticeSession {
   id: string;
@@ -45,6 +45,8 @@ export interface PracticeSession {
   rechecked?: Rechecked;
   /** with a random number (ways.ts): the decisions that had one, and how many went the way it pointed. No grade is in it */
   rolls?: RollTally;
+  /** answered by frequency (ways.ts): the mixes scored, by what answered. None of them is in the score above */
+  mixes?: MixTally;
 }
 
 export interface Rechecked {
@@ -91,9 +93,15 @@ export const afterDeal = (s: PracticeSession): PracticeSession => ({ ...s, dealt
 export const atTables = (s: PracticeSession, n: number): PracticeSession => (n > s.tables ? { ...s, tables: n } : s);
 
 /** The session after your decision `d` at the hand `h` as it stood when you decided; `table`, above one table (from 1).
- * One not graded isn't counted, and one made after Reveal is only noted as that. */
+ * One not graded isn't counted: one made after Reveal is only noted as that, and one answered by frequency has its own
+ * tally. */
 export function afterDecision(s: PracticeSession, h: PracticeHand, d: Decision, table?: number): PracticeSession {
-  if (!d.grade) return d.revealed ? { ...s, revealed: (s.revealed ?? 0) + 1 } : s;
+  if (!d.grade) {
+    const mixes = mixTally(s.mixes, d);
+    // (nothing to note: the same session, so nothing is written for it)
+    if (!d.revealed && mixes === s.mixes) return s;
+    return { ...s, ...(mixes ? { mixes } : {}), ...(d.revealed ? { revealed: (s.revealed ?? 0) + 1 } : {}) };
+  }
   const rolls = rollTally(s.rolls, d);
   return {
     ...s,
@@ -203,6 +211,7 @@ export const toRecord = (s: PracticeSession, tables = 1): SessionRecord => ({
     ...(s.revealed ? { revealed: s.revealed } : {}),
     ...waysOf(s.opts),
     ...(s.rolls ? { rolls: s.rolls } : {}),
+    ...(s.mixes ? { mixes: s.mixes } : {}),
     byPot: s.byPot,
     sources: s.sources,
     cells: s.cells ?? {},

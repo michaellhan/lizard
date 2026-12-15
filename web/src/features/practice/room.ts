@@ -62,6 +62,7 @@ import { readSetup, type ScenarioSetup } from "@/data/scenarios";
 import { addHands } from "@/data/hands";
 import { keepMistake, takeBackMiss } from "@/data/mistakes";
 import { addHandToPot, addSource, dropSource, emptyTally, regradePot, type PotTally } from "@/features/history/history";
+import { answerNoise } from "@/grading/grade";
 import { handMistake, missedAgain, recheckedMiss, spotKey } from "@/features/review/mistakes";
 import { candsFor, flopIndex, gamesHeld, gameWords, heldSpots, instantSpots, isChart, libFlop, type FlopSpot } from "@/library/flops";
 import { seatsOf } from "@/poker/seats";
@@ -90,10 +91,12 @@ import {
   anyHandOnly,
   following,
   isPotDrill,
+  mixOf,
   needsIndex,
   newHand,
   noted,
   offDrill,
+  optionsOf,
   pfByDefault,
   phaseOf,
   rangeAt,
@@ -102,6 +105,7 @@ import {
   seeking,
   simOf,
   stateFor,
+  unpicked,
   withVillain,
   type Decision,
   type SessionOptions,
@@ -112,7 +116,7 @@ import {
 } from "./practice";
 import { activeAt, bounded, flagged, handAt, RECHECK_IDLE, recheckable, recheckAsk, recheckQueue, regraded, type RecheckStatus, type Waiting as RecheckWaiting } from "./recheck";
 import { estimate, plan, queue, refocus, SHORT, streetKey, type Asked, type Front, type Job, type Waiter } from "./scheduler";
-import { rollAt } from "./ways";
+import { asksMix, drawnAt, readShares, rollAt, scoreMix } from "./ways";
 import { afterDeal, afterDecision, afterHand, afterRecheck, afterRecheckFailed, atTables, freshSession, gradesOf, keyOf, NONE_RECHECKED, sameDecision, setupKey, toRecord, type Kept, type PracticeSession } from "./session";
 
 /** ms an opponent's move and a new card take at least at one table, so the hand can be followed. */
@@ -397,6 +401,15 @@ interface Recheck extends RecheckWaiting {
   place?: number;
   /** cancels nobody here made: the second marks it failed, or it would go round for ever */
   cancels: number;
+}
+
+/** Your spot, its answer in hand (`yours`): the hand as you decide, and what it's graded on. */
+interface Yours {
+  table: number;
+  t: Table;
+  h: PracticeHand;
+  sim: Sim;
+  on: ReturnType<typeof gradedOn>;
 }
 
 /** The answers held for each cache (multitable.js:24). */
@@ -879,15 +892,9 @@ export class Room {
   choose(i: number): void;
   choose(table: number, key: string, i: number, typed?: boolean): void;
   choose(first: number, key?: string, i = first, typed = false): void {
-    const table = key === undefined ? this.front.focus : first;
-    const t = this.tables[table];
-    if (!t || table !== this.front.focus || this.guardLeft(typed ? this.keyGuard : this.guard) > 0) return;
-    const h = t.hand;
-    const sim = simOf(h);
-    const need = this.needAt(h, this.mode, sim);
-    const answer = need.kind === "you" && (key ?? need.key) === need.key ? this.adv.get(need.key) : undefined;
-    if (!answer) return;
-    const on = gradedOn(h, answer, sim);
+    const at = this.yours(key === undefined ? this.front.focus : first, key, typed ? this.keyGuard : this.guard);
+    if (!at) return;
+    const { t, h, sim, on } = at;
     const taken = decide(h, on.data, i, on.provenance, sim, on.pfWhy);
     if ("error" in taken) {
       t.error = taken.error;
@@ -895,19 +902,58 @@ export class Room {
       // (the number you had goes with the decision, whose grade is made without it)
       const { rng } = this.session.opts;
       const r = rng ? noted(taken, { roll: { n: rollAt(h), to: rng } }) : taken;
-      t.error = null;
-      t.last = r.decision;
-      t.lastRange = rangeAt(h, on.data, on.provenance, sim);
       this.noteHabit(facingBet(sim, h.hero), r.decision.move.action);
-      this.session = afterDecision(this.session, h, r.decision, this.many ? table + 1 : undefined);
+      this.acts(at, r);
       if (this.persist) this.noteMistake(h, r.decision);
       this.noteRecheck(h, r.decision, t);
-      this.begun = true;
-      this.saveNow = true;
       this.commit(t, r.hand);
       this.acted();
     }
     this.pump();
+  }
+
+  /** Your frequencies at your spot (ways.ts), a share for each of the options in the answer's order, scored against the
+   * answer in hand: the hand goes on with an action drawn from them by the decision's number. A session that asks for them
+   * takes them at one table; shares that don't add up are ignored, as the page holds its button until they do. */
+  answerMix(f: readonly number[]): void {
+    const at = asksMix(this.session.opts, this.tables.length) ? this.yours(0) : null;
+    const shares = at && readShares(f, optionsOf(at.on.data).length);
+    if (!at || !shares) return;
+    const { t, h, sim, on } = at;
+    const n = rollAt(h);
+    const taken = decide(h, on.data, drawnAt(shares, mixOf(on.data), { n, to: this.session.opts.rng ?? "high" }), on.provenance, sim, on.pfWhy);
+    if ("error" in taken) {
+      t.error = taken.error;
+    } else {
+      // (scored where a pick would have been graded: not after Reveal, nor where an exploit session has no best response)
+      const { grade, basis, mix, pot } = taken.decision;
+      const r = unpicked(taken, { answered: { f: shares, n, ...(grade ? scoreMix(shares, mix, answerNoise(basis ?? {}, pot)) : {}) } });
+      this.acts(at, r);
+      this.commit(t, r.hand);
+      this.acted();
+    }
+    this.pump();
+  }
+
+  /** Your spot at `table`, with its answer in hand: null where a press there isn't taken (`choose`). */
+  private yours(table: number, key?: string, guard = this.guard): Yours | null {
+    const t = this.tables[table];
+    if (!t || table !== this.front.focus || this.guardLeft(guard) > 0) return null;
+    const h = t.hand;
+    const sim = simOf(h);
+    const need = this.needAt(h, this.mode, sim);
+    const answer = need.kind === "you" && (key ?? need.key) === need.key ? this.adv.get(need.key) : undefined;
+    return answer ? { table, t, h, sim, on: gradedOn(h, answer, sim) } : null;
+  }
+
+  /** Your decision at your spot, as the table and the session have it. */
+  private acts({ table, t, h, sim, on }: Yours, r: { decision: Decision }): void {
+    t.error = null;
+    t.last = r.decision;
+    t.lastRange = rangeAt(h, on.data, on.provenance, sim);
+    this.session = afterDecision(this.session, h, r.decision, this.many ? table + 1 : undefined);
+    this.begun = true;
+    this.saveNow = true;
   }
 
   /** Reveal, at one table: the answer already in hand is shown to you, so nothing is asked and no job changes. The hand
@@ -1900,9 +1946,9 @@ export class Room {
   private record(): void {
     const s = this.session;
     const w = this.wrote;
-    if (!this.persist || (w && w.id === s.id && w.hands === s.hands && w.score === s.score)) return;
+    if (!this.persist || (w && w.id === s.id && w.hands === s.hands && w.score === s.score && w.mixes === s.mixes)) return;
     this.wrote = s;
-    if (s.hands || s.score.n) void putSession(toRecord(s, s.tables)).catch(() => {});
+    if (s.hands || s.score.n || s.mixes) void putSession(toRecord(s, s.tables)).catch(() => {});
   }
 
   /** The doc as things stand: above one table only. */

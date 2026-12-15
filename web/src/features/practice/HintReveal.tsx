@@ -16,24 +16,27 @@ export const REVEAL_NOTE = "Answer seen first: not graded.";
 /** Reveal's rule, on its button. */
 export const REVEAL_TIP = "Show the answer (then not graded)";
 
-/** Your hand's mix: each action, how often it's played, and its EV where `hasEv`. `chose`: your action, marked. */
-export function MixTable({ mix, hasEv, labelOf, chose, unit = "bb" }: { mix: Mix; hasEv: boolean; labelOf: (a: Mix[number]) => string; chose?: string; unit?: string }) {
+/** Your hand's mix: each action, how often it's played, and its EV where `hasEv`. `chose`: your action, marked. `yours`: how
+ * often you said you'd take each, beside it (your action was then drawn, not chosen: it isn't marked as yours). */
+export function MixTable({ mix, hasEv, labelOf, chose, yours, unit = "bb" }: { mix: Mix; hasEv: boolean; labelOf: (a: Mix[number]) => string; chose?: string; yours?: readonly number[]; unit?: string }) {
   return (
     <table className="w-full max-w-md text-left text-xs">
       <thead className="text-muted">
         <tr>
           <th className="py-0.5 font-normal">Action</th>
+          {yours && <th className="py-0.5 text-right font-normal">Yours</th>}
           <th className="py-0.5 text-right font-normal">Played</th>
           {hasEv && <th className="py-0.5 text-right font-normal">EV {unit}</th>}
         </tr>
       </thead>
       <tbody>
-        {mix.map((a) => (
+        {mix.map((a, i) => (
           <tr key={a.action} className={a.action === chose ? "text-accent" : ""}>
             <td className="py-0.5">
               {labelOf(a)}
               {a.action === chose && " ← you"}
             </td>
+            {yours && <td className="py-0.5 text-right">{pct(yours[i] ?? 0)}</td>}
             <td className="py-0.5 text-right">{pct(a.freq)}</td>
             {hasEv && <td className="py-0.5 text-right">{a.rough && a.ev !== null ? "≈" : ""}{bb(a.ev)}</td>}
           </tr>
