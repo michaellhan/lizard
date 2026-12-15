@@ -400,7 +400,8 @@ Format: **feature** — the user-visible behavior and UI as documented — [sour
   - 2026-09-15: preflop ICM, up to 9 players, 250bb, fields up to 4,096, about 1 second per spot. Payout presets for several dozen tournaments across 8 rooms. ICM-vs-chipEV comparison of the same spot. Preflop ranges, stacks and payouts carry into 3-way postflop ICM [B-pficm] [PL-pficm].
   - 2026-10-23: hand-history or tournament-JSON import that auto-fills payouts, stacks, players left and average stack. Reads PKO/KO bounties from the hand history. A Preset Library (PokerStars, WPN, Winamax, 888) filterable by format, buy-in, field, prize pool and seats. Final-table deals flagged. Mystery-bounty solving that estimates the initial bounty pool and average bounty [B-oct26].
 - **Bounty display:** a "Bounty Power Display" converts bounty dollars into bb [B-icm24].
-- **Not found in any public GTO Wizard source read:** a **bubble factor** or **risk premium** display, or a named MTT-stage taxonomy (for example 50% field, near bubble, ITM) [B-pficm] [PL-pficm] [B-icm24]. *Inferred opportunity:* upstream already reasons about bubble factors (`solver/gto/icm.py:9`, code). It implements KO, PKO and mystery bounty models (`solver/gto/icm.py:197-216`, code) and Malmuth-Harville equities (`solver/gto/icm.py:28-53`, code).
+- **Corrected 2026-12-15:** GTO Wizard announced bubble factors and risk premium against each opponent on 2023-01-06, shown under the solution selector and while training (https://blog.gtowizard.com/pko-solutions-and-new-dashboard/). The line below said no public source had them.
+- **Not found in any public GTO Wizard source read:** a named MTT-stage taxonomy (for example 50% field, near bubble, ITM) [B-pficm] [PL-pficm] [B-icm24]. *Inferred opportunity:* upstream already reasons about bubble factors (`solver/gto/icm.py:9`, code). It implements KO, PKO and mystery bounty models (`solver/gto/icm.py:197-216`, code) and Malmuth-Harville equities (`solver/gto/icm.py:28-53`, code).
 
 ### 3.9 Play: Play Mode, PokerArena and Table Wizard
 - **Play Mode** (2024-09-19, early access):
@@ -530,7 +531,7 @@ The official tag page (`blog.gtowizard.com/tag/patch-notes/`) shows only six 202
 | **Exportable everything** | Full-tree JSON, PIO-format ranges, drills, sessions; shareable deep links with no login | Upstream share links and text exports (plan §1) |
 | **True offline PWA** | GTO Wizard needs a connection [H-install] | Upstream already ships `solver/gto/static/sw.js` (code: file present) |
 | **Grounded AI explanations** | Not offered by GTO Wizard [H-road] | `solver/cloudflare/explain-proxy/` (code) |
-| **ICM teaching views** | Bubble factor and risk premium are absent publicly in GTO Wizard | `solver/gto/icm.py:9,197-216` (code) |
+| **ICM teaching views** | Not a gap after all: GTO Wizard has shown bubble factor and risk premium since January 2023 (corrected 2026-12-15) | `solver/gto/icm.py:9,197-216` (code) |
 | **No device or ToS restrictions on solver files** | Users own their solves | — |
 | **Ethical clarity** | Review-only scope with no live-table tooling (vs Table Wizard) | Plan §0 |
 
@@ -638,7 +639,7 @@ The status column is what upstream appears to have. "(code)" means grep-verified
 | P1-5 | Nodelocking: Set Strategy / Set Frequency (lowest-EV-loss first) / Lock-Unlock, compare nodes with EV delta, multi-step undo [H-nl] [B-3way] | Nodelock presets (code, `exploit.py:420-424`) | Combo-level locks plus a frequency-fill algorithm |
 | P1-6 | Player profiles as incentive vectors on check/bet/fold/call, excluded from EV [P-prof] | Station/nit/maniac/overfolder presets (code) | Custom profile editor; train vs profile |
 | P1-7 | GTO-Reports-style frequency comparison (VPIP/PFR/RFI/3b/4b/squeeze; flop c-bet and so on) with sample-size warnings and top-10 mistakes per stat [P-gtor] [B-analyzer] | bb/100 stats, reports (plan) | Proper opportunity denominators (plan §9) |
-| P1-8 | Tournament ICM: payouts, KO/PKO/mystery, ICM vs chipEV side-by-side, Bounty-Power-style bb conversion, **plus bubble factor and risk premium displays (differentiator)** [B-pficm] [B-icm24] | Malmuth-Harville, bounty models, bubble factor (code, `icm.py`) | Label clearly as model or approximation |
+| P1-8 | Tournament ICM: payouts, KO/PKO/mystery, ICM vs chipEV side-by-side, Bounty-Power-style bb conversion, **plus bubble factor and risk premium displays (GTO Wizard has them too, corrected 2026-12-15)** [B-pficm] [B-icm24] | Malmuth-Harville, bounty models, bubble factor (code, `icm.py`) | Label clearly as model or approximation |
 | P1-9 | 3-way postflop custom solve with side pots [B-3way] | HU and 3-way CFR (plan) | Honest convergence reporting |
 | P1-10 | Dynamic/Automatic sizing (prune to N highest-EV sizes) [H-build] [B-dyn] | Size optimization (plan) | Expose pruning log for transparency |
 | P1-11 | Study Plans and spaced-repetition review queue from mistakes [P-s5] | — | Local-only progress |
