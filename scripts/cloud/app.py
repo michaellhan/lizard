@@ -50,6 +50,18 @@ image = (modal.Image.debian_slim(python_version="3.12").apt_install("gcc", "libc
                "OMP_NUM_THREADS": "1"}))
 
 
+def _env() -> dict:
+    """A job's environment. Modal sets OPENBLAS_NUM_THREADS and OMP_NUM_THREADS to the container's cores, over the image's
+    1, and gto/native.py only sets them where unset: so every process of a job's pool started a BLAS thread a core, and 16
+    workers on 16 cores ran a 6-max preflop iteration in 3.3 s where one process alone takes 0.2 (2026-12-15, run
+    w27-malloc). Held to one here; a command that wants more exports its own. glibc's malloc kept from handing numpy's big
+    arrays back to the sandbox's kernel at every free: 0.21 -> 0.15 s an iteration alone, the same peak memory."""
+    env = dict(os.environ, OPENBLAS_NUM_THREADS="1", OMP_NUM_THREADS="1", MKL_NUM_THREADS="1")
+    for k, v in (("MALLOC_MMAP_THRESHOLD_", "4294967296"), ("MALLOC_TRIM_THRESHOLD_", "8589934592"), ("MALLOC_TOP_PAD_", "268435456")):
+        env.setdefault(k, v)
+    return env
+
+
 def _job(run: str, name: str, cmd: str, hours: float) -> dict:
     t0 = time.time()
     vol.reload()                          # (a container kept warm from the last batch doesn't see what was put since)
@@ -59,7 +71,8 @@ def _job(run: str, name: str, cmd: str, hours: float) -> dict:
         log.write(f"[cloud] {time.strftime('%m-%d %H:%M', time.gmtime())}Z {cmd}\n")
         log.flush()
         try:
-            code = subprocess.run(["bash", "-c", cmd], cwd=d, stdout=log, stderr=subprocess.STDOUT, timeout=hours * 3600).returncode
+            code = subprocess.run(["bash", "-c", cmd], cwd=d, env=_env(), stdout=log, stderr=subprocess.STDOUT,
+                                  timeout=hours * 3600).returncode
         except subprocess.TimeoutExpired:
             code = 124
         log.write(f"[cloud] exit {code} after {(time.time() - t0) / 60:.1f} min\n")
