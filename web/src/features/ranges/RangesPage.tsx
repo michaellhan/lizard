@@ -116,23 +116,23 @@ export function RangesPage() {
   const combos = rangeCombos(weights);
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       <div>
-        <h1 className="text-2xl font-semibold">Ranges</h1>
-        <p className="text-sm text-muted">Click to paint at the brush weight; again to clear.</p>
+        <h1 className="text-2xl font-semibold tracking-tight">Ranges</h1>
+        <p className="mt-0.5 text-sm text-muted">Click to paint at the brush weight; again to clear.</p>
       </div>
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
-        <div className="space-y-2">
+      <div className="grid gap-5 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] lg:items-start">
+        <div className="space-y-3 panel p-4">
           <div className="flex flex-wrap items-center gap-3 text-sm">
-            <span>
-              <b>{combos.toFixed(1)}</b> combos · {((combos / 1326) * 100).toFixed(1)}% of hands
+            <span className="tabular-nums">
+              <b className="font-semibold">{combos.toFixed(1)}</b> combos · {((combos / 1326) * 100).toFixed(1)}% of hands
             </span>
             <label className="flex items-center gap-2">
-              Brush
+              <span className="text-muted">Brush</span>
               <input type="range" min={0.05} max={1} step={0.05} value={brush} onChange={(e) => setBrush(Number(e.target.value))} aria-label="Brush weight" aria-valuetext={`${Math.round(brush * 100)}%`} />
-              <span className="w-10 font-mono">{Math.round(brush * 100)}%</span>
+              <span className="w-10 font-mono tabular-nums">{Math.round(brush * 100)}%</span>
             </label>
-            <button type="button" className="rounded border border-border px-2 py-0.5" onClick={() => setWeights({})}>
+            <button type="button" className="btn-secondary ml-auto h-7 px-2.5 text-xs" onClick={() => setWeights({})}>
               Clear
             </button>
           </div>
@@ -156,13 +156,13 @@ export function RangesPage() {
             {painted ? `${painted} ${weights[painted] ? `at ${Math.round(weights[painted] * 100)}%` : "out of the range"}. ${combos.toFixed(1)} combos in the range.` : ""}
           </p>
         </div>
-        <div className="space-y-2">
-          <label className="block text-sm font-medium" htmlFor="range-text">
+        <div className="space-y-3 panel p-4">
+          <label className="block text-sm font-semibold" htmlFor="range-text">
             Range text
           </label>
           <textarea
             id="range-text"
-            className="h-40 w-full rounded border border-border bg-surface-2 p-2 font-mono text-xs"
+            className="h-44 w-full rounded-lg border border-border bg-surface-2 p-2.5 font-mono text-xs"
             value={text || formatRange(weights)}
             onChange={(e) => setText(e.target.value)}
             aria-invalid={unknown.length > 0}
@@ -171,7 +171,7 @@ export function RangesPage() {
           <div className="flex gap-2">
             <button
               type="button"
-              className="rounded bg-accent px-3 py-1 text-sm font-medium text-bg"
+              className="btn-primary"
               onClick={() => {
                 const r = parseRange(text || formatRange(weights));
                 setWeights(r.weights);
@@ -182,7 +182,7 @@ export function RangesPage() {
             >
               Apply text
             </button>
-            <button type="button" className="rounded border border-border px-3 py-1 text-sm" onClick={() => void copy()}>
+            <button type="button" className="btn-secondary" onClick={() => void copy()}>
               Copy
             </button>
           </div>
@@ -199,13 +199,13 @@ export function RangesPage() {
           )}
           <form
             aria-label="Save range"
-            className="space-y-2 border-t border-border pt-3"
+            className="space-y-2.5 border-t border-border/70 pt-3.5"
             onSubmit={(e) => {
               e.preventDefault();
               void save();
             }}
           >
-            <label className="block text-sm font-medium" htmlFor="range-name">
+            <label className="block text-sm font-semibold" htmlFor="range-name">
               Save this range
             </label>
             <div className="flex flex-wrap gap-2">
@@ -214,16 +214,16 @@ export function RangesPage() {
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="Name, e.g. UTG open 100bb"
-                className="min-w-0 flex-1 rounded border border-border bg-surface-2 px-2 py-1 text-sm"
+                className="h-9 min-w-0 flex-1 rounded-lg border border-border bg-surface-2 px-3 text-sm"
               />
-              <button type="submit" disabled={!name.trim()} className="rounded bg-accent px-3 py-1 text-sm font-medium text-bg disabled:opacity-40">
+              <button type="submit" disabled={!name.trim()} className="btn-primary disabled:opacity-40">
                 Save
               </button>
             </div>
             {saved.length > 0 && (
               <select
                 aria-label="Open a saved range"
-                className="w-full rounded border border-border bg-surface-2 px-2 py-1 text-sm"
+                className="h-9 w-full rounded-lg border border-border bg-surface-2 px-2.5 text-sm"
                 value=""
                 onChange={(e) => e.target.value && setParams({ range: e.target.value })}
               >
@@ -235,7 +235,7 @@ export function RangesPage() {
                 ))}
               </select>
             )}
-            <p role="status" className="text-xs">
+            <p role="status" className="text-xs text-muted">
               {msg}
             </p>
           </form>

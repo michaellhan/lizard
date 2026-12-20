@@ -81,7 +81,7 @@ export function KeepHand({ kept, all, onKeep, onAll }: { kept: Kept | null; all:
           type="button"
           disabled={kept?.st === "saving"}
           onClick={onKeep}
-          className="rounded-md border border-border px-3 py-1.5 hover:bg-surface-2 disabled:opacity-50"
+          className="btn-secondary disabled:opacity-50"
         >
           {kept?.st === "saving" ? "Keeping…" : "Keep in Analyze"}
           <KeyName id="keep" />
@@ -124,9 +124,9 @@ export function ScoreStrip({ session, acc, loss, lossPct, recheck, children }: {
   const split = GRADE_WAYS.filter((w) => ways[w]);
   // (`line`: a way's figures take a line of their own, under their label where the two don't fit beside each other)
   const item = (label: string, value: string, line = false) => (
-    <div className={`flex items-baseline gap-x-1.5 ${line ? "basis-full flex-wrap justify-between" : ""}`}>
-      <span className="whitespace-nowrap text-xs text-muted">{label}</span>
-      <span className={`font-mono ${line ? "text-[0.8125rem]" : ""}`}>{value}</span>
+    <div className={line ? "col-span-full flex flex-wrap items-baseline justify-between gap-x-2 border-t border-border/60 pt-2" : "space-y-0.5"}>
+      <div className="whitespace-nowrap text-[11px] font-medium text-muted">{label}</div>
+      <div className={`font-mono font-semibold tabular-nums ${line ? "text-[0.8125rem]" : "text-sm"}`}>{value}</div>
     </div>
   );
   const mixes = mixSums(session.mixes);
@@ -145,33 +145,35 @@ export function ScoreStrip({ session, acc, loss, lossPct, recheck, children }: {
   ].filter((x): x is string => !!x);
   const rechecking = recheck && recheckLine(recheck);
   return (
-    <section aria-label="Score" className="flex flex-wrap items-baseline gap-x-5 gap-y-1 panel px-3 py-2 text-sm">
-      {item("Hands", String(session.hands))}
-      {item("Decisions graded", String(s.n))}
-      {split.length > 1 ? (
-        split.map((w) => <Fragment key={w}>{item(WAY_HEADS[w], wayFigures(w, ways[w]!, sessionUnit(session.opts)), true)}</Fragment>)
-      ) : (
-        <>
-          {item("Best or correct", s.n ? pct(acc, 0) : "–")}
-          {item("EV lost per decision", loss == null ? "–" : `${bb(loss)}${sessionUnit(session.opts)} · ${lossPct!.toFixed(1)}% pot`)}
-        </>
-      )}
-      {item("Streak", `${s.streak} (best ${s.best})`)}
-      {mixes.solved && item("Mix score", mixScoreText(mixes.solved))}
-      {mixes.unsolved && item("Mix score, not a solve", mixScoreText(mixes.unsolved))}
-      {!!mixes.solved?.ne && item("EV lost per mix", mixLossText(mixes.solved, sessionUnit(session.opts)))}
-      {!!session.timeouts && item("Out of time", String(session.timeouts))}
-      {!!session.auto && item("Played for you", String(session.auto))}
-      {session.rolls && item("By your number", `${session.rolls.hit} of ${session.rolls.n}`)}
-      {!session.opts.preflopOnly && !session.opts.tournament && !session.opts.exploit && item("Net", `${signed(session.net)}bb`)}
-      {session.opts.exploit && item("Net against the profile", session.read?.hands ? `${signed(session.read.net)}bb · ${many(session.read.hands, "hand")}` : "–")}
+    <section aria-label="Score" className="space-y-3 panel p-3.5 text-sm">
+      <div className="grid grid-cols-2 gap-x-4 gap-y-2.5 sm:grid-cols-3 lg:grid-cols-2">
+        {item("Hands", String(session.hands))}
+        {item("Decisions graded", String(s.n))}
+        {split.length > 1 ? (
+          split.map((w) => <Fragment key={w}>{item(WAY_HEADS[w], wayFigures(w, ways[w]!, sessionUnit(session.opts)), true)}</Fragment>)
+        ) : (
+          <>
+            {item("Best or correct", s.n ? pct(acc, 0) : "–")}
+            {item("EV lost per decision", loss == null ? "–" : `${bb(loss)}${sessionUnit(session.opts)} · ${lossPct!.toFixed(1)}% pot`)}
+          </>
+        )}
+        {item("Streak", `${s.streak} (best ${s.best})`)}
+        {mixes.solved && item("Mix score", mixScoreText(mixes.solved))}
+        {mixes.unsolved && item("Mix score, not a solve", mixScoreText(mixes.unsolved))}
+        {!!mixes.solved?.ne && item("EV lost per mix", mixLossText(mixes.solved, sessionUnit(session.opts)))}
+        {!!session.timeouts && item("Out of time", String(session.timeouts))}
+        {!!session.auto && item("Played for you", String(session.auto))}
+        {session.rolls && item("By your number", `${session.rolls.hit} of ${session.rolls.n}`)}
+        {!session.opts.preflopOnly && !session.opts.tournament && !session.opts.exploit && item("Net", `${signed(session.net)}bb`)}
+        {session.opts.exploit && item("Net against the profile", session.read?.hands ? `${signed(session.read.net)}bb · ${many(session.read.hands, "hand")}` : "–")}
+      </div>
       {/* (always there and one line high, so nothing under it moves as the first grade or look-ahead comes in) */}
-      <details className="basis-full text-xs text-muted">
-        <summary className="cursor-pointer">
+      <details className="border-t border-border/70 pt-2.5 text-xs text-muted">
+        <summary className="cursor-pointer transition-colors hover:text-text">
           {s.n > 0 ? `Graded against: ${sourcesText(session.sources)}` : "Nothing graded yet"}
           {rechecking && <span role="status"> · {rechecking}</span>}
         </summary>
-        <div className="mt-1 space-y-1">
+        <div className="mt-1.5 space-y-1">
           {notes.map((n) => (
             <p key={n}>{n}</p>
           ))}
@@ -227,7 +229,7 @@ function RetryOpener({ back, onClick }: { back: boolean; onClick: () => void }) 
     if (back) b.current?.focus();
   }, [back]);
   return (
-    <button ref={b} type="button" onClick={onClick} className="rounded-md border border-border px-3 py-1.5 hover:bg-surface-2">
+    <button ref={b} type="button" onClick={onClick} className="btn-secondary">
       Retry this decision
     </button>
   );
@@ -498,17 +500,23 @@ export function SeatView({ hand, sim, p }: { hand: PracticeHand; sim: Sim; p: st
     <li
       aria-label={`${seatLabel(p, hand.players)}${you ? " (you)" : ""}`}
       aria-current={toAct ? "true" : undefined}
-      className={`space-y-1 rounded-md border p-2 text-xs ${toAct ? "border-accent" : "border-border"} ${you ? "bg-surface-2" : ""} ${folded && !you ? "opacity-50" : ""}`}
+      className={`space-y-1.5 rounded-xl border p-2.5 text-xs transition-colors ${
+        toAct
+          ? "border-accent bg-surface-2/85 ring-1 ring-accent/35"
+          : you
+            ? "border-border/90 bg-surface-2/65"
+            : "border-border/80 bg-bg/35"
+      } ${folded && !you ? "opacity-45" : ""}`}
     >
       <div className="flex items-center justify-between gap-1">
-        <span className="font-medium">
-          {seatLabel(p, hand.players)}
-          {you && <span className="text-accent"> · you</span>}
+        <span className="flex items-center gap-1.5 font-semibold">
+          <span>{seatLabel(p, hand.players)}</span>
+          {you && <span className="rounded bg-accent/15 px-1 py-0.5 text-[10px] font-semibold text-accent">you</span>}
         </span>
         {/* (once the hand is over, the stack with what it collected: what the next hand starts from) */}
-        <span className="font-mono text-muted">{fmt(behind(t, sim, p) + (won ?? 0))}</span>
+        <span className="font-mono text-muted tabular-nums">{fmt(behind(t, sim, p) + (won ?? 0))}</span>
       </div>
-      <div className="flex gap-0.5">
+      <div className="flex gap-1">
         {folded && !you && !cards ? (
           <span className="text-muted">folded</span>
         ) : (
@@ -516,9 +524,9 @@ export function SeatView({ hand, sim, p }: { hand: PracticeHand; sim: Sim; p: st
           (cards ?? [null, null]).map((c, i) => <PlayingCard key={i} card={c} size={you ? "lg" : "sm"} raised={you} />)
         )}
       </div>
-      <div className="h-4 font-mono">
+      <div className="h-4 font-mono tabular-nums">
         {/* (the pot it took, chips in included: the hand's line says what it won or lost over them) */}
-        {won ? <span className="text-accent">collected {fmt(won)}</span> : bet > 0 ? <span>bet {fmt(bet)}</span> : sim.allin.has(p) && !folded ? "all-in" : folded && you ? <span className="text-muted">folded</span> : ""}
+        {won ? <span className="font-medium text-accent">collected {fmt(won)}</span> : bet > 0 ? <span className="text-text/90">bet {fmt(bet)}</span> : sim.allin.has(p) && !folded ? <span className="text-warn">all-in</span> : folded && you ? <span className="text-muted">folded</span> : ""}
       </div>
     </li>
   );
@@ -562,7 +570,7 @@ export function FallbackMoves({ hand, onMove }: { hand: PracticeHand; onMove: (a
   const lg = legal(setupOf(hand), sim);
   if (!lg) return null;
   const btn = (label: string, a: { action: string; to?: number }) => (
-    <button key={label} type="button" onClick={() => onMove(a)} className="rounded-md border border-border bg-surface-2 px-3 py-1.5 hover:bg-surface-3">
+    <button key={label} type="button" onClick={() => onMove(a)} className="btn-secondary">
       {label}
     </button>
   );
@@ -588,7 +596,7 @@ export function DecisionView({ d, title = "Your last decision", spot, children }
   const mixed = mixRead(d, label, evUnit(d.provenance));
   const hasEv = d.provenance?.source !== "library-turn" && d.provenance?.source !== "push-fold" && d.provenance?.evIn !== "chips" && d.mix.some((a) => a.ev != null);
   return (
-    <section aria-label={title === "Your last decision" ? "Last decision" : title} className="space-y-2 panel p-3 text-sm">
+    <section aria-label={title === "Your last decision" ? "Last decision" : title} className="space-y-2.5 panel p-4 text-sm">
       <div className="flex flex-wrap items-center gap-2">
         <h2 className="font-medium">{title}</h2>
         {g ? (
@@ -738,7 +746,7 @@ export function SpotRange({ r, provenance, strategy, look, onLook, empty }: { r:
   const weights = useMemo(() => (r ? Object.fromEntries(Object.entries(r.grid.cells).map(([k, c]) => [k, { w: c.w, f: [] as number[] }])) : {}), [r]);
   if (!r) {
     return (
-      <section aria-label="Your range" className="space-y-1 panel p-3 text-sm">
+      <section aria-label="Your range" className="space-y-1.5 panel p-3.5 text-sm">
         <h2 className="font-medium">Your range</h2>
         <p className="text-xs text-muted">{empty}</p>
       </section>
@@ -758,18 +766,18 @@ export function SpotRange({ r, provenance, strategy, look, onLook, empty }: { r:
         disabled={off}
         title={off ? "Shows once you've acted (or revealed the answer)" : undefined}
         onClick={() => onLook(l)}
-        className={`px-2 py-0.5 disabled:opacity-50 ${on ? "bg-surface-3 text-text" : "text-muted hover:text-text"}`}
+        className={`rounded-md px-2.5 py-1 transition-colors disabled:opacity-45 ${on ? "bg-surface-3 font-medium text-text shadow-xs" : "text-muted hover:text-text"}`}
       >
         {label}
       </button>
     );
   };
   return (
-    <section aria-label="Your range" className="space-y-2 panel p-3 text-sm">
+    <section aria-label="Your range" className="space-y-2.5 panel p-3.5 text-sm">
       <div className="flex flex-wrap items-center gap-2">
         <h2 className="font-medium">Your range</h2>
         <span className="flex-1" />
-        <div role="group" aria-label="Range view" className="flex overflow-hidden rounded-md border border-border text-xs">
+        <div role="group" aria-label="Range view" className="inline-flex gap-0.5 rounded-lg border border-border bg-surface-2 p-0.5 text-xs">
           {tab("weight", "Hands")}
           {tab("mix", "Strategy", !strategy)}
         </div>

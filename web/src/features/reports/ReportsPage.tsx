@@ -117,12 +117,17 @@ export function ReportsPage({ files, rowLimit = ROW_LIMIT, turnSample }: { files
     );
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       <div>
-        <h1 className="text-2xl font-semibold">Reports</h1>
+        <h1 className="text-2xl font-semibold tracking-tight">Reports</h1>
       </div>
       {mine && <CustomReportPanel mine={params.get("mine")} custom={params.get("custom")} from={params.get("from") === "solve" ? "solve" : "study"} params={params} set={set} rowLimit={rowLimit} />}
-      {!mine && lib.st === "loading" && <p className="text-sm text-muted">Loading the library&rsquo;s index…</p>}
+      {!mine && lib.st === "loading" && (
+        <p className="flex items-center gap-2 text-sm text-muted">
+          <span aria-hidden className="inline-block h-2 w-2 animate-pulse rounded-full bg-accent" />
+          Loading the library&rsquo;s index…
+        </p>
+      )}
       {!mine && lib.st === "error" && (
         <p role="alert" className="text-sm text-danger">
           Couldn&rsquo;t read the library: {lib.message}
@@ -166,7 +171,7 @@ export function ReportControls({ seats, views, p, set, children }: { seats: read
   return (
     <form aria-label="Report" className="flex flex-wrap items-center gap-2 text-sm" onSubmit={(e) => e.preventDefault()}>
       {children}
-      <span role="group" aria-label="Decision" className="segmented inline-flex overflow-hidden rounded-md border border-border">
+      <span role="group" aria-label="Decision" className="segmented inline-flex gap-0.5 rounded-lg border border-border bg-surface-2 p-0.5">
         {decisions.map((v) => (
           <button
             key={v}
@@ -175,16 +180,16 @@ export function ReportControls({ seats, views, p, set, children }: { seats: read
             disabled={views != null && !views.includes(v) && v !== view}
             title={views != null && !views.includes(v) ? "In no flop here" : undefined}
             onClick={() => set({ view: v === "oop" ? null : v })}
-            className={`px-2.5 py-1 disabled:opacity-40 ${v === view ? "bg-surface-3 text-text" : "text-muted enabled:hover:bg-surface-2"}`}
+            className={`rounded-md px-2.5 py-1 transition-colors disabled:opacity-40 ${v === view ? "bg-surface-3 font-medium text-text shadow-xs" : "text-muted enabled:hover:text-text"}`}
           >
             {viewLabel(v, seats)}
           </button>
         ))}
       </span>
       {TEXTURE_GROUPS.map((g) => (
-        <label key={g.key} className="flex items-center gap-1">
+        <label key={g.key} className="flex items-center gap-1.5">
           <span className="text-muted">{g.label}</span>
-          <select aria-label={g.label} value={filter[g.key] ?? ""} onChange={(e) => set({ [g.key]: e.target.value || null })} className="rounded border border-border bg-surface-2 px-1.5 py-1">
+          <select aria-label={g.label} value={filter[g.key] ?? ""} onChange={(e) => set({ [g.key]: e.target.value || null })} className="h-8 rounded-lg border border-border bg-surface-2 px-2">
             <option value="">Any</option>
             {Object.entries(g.values).map(([v, l]) => (
               <option key={v} value={v}>
@@ -194,9 +199,9 @@ export function ReportControls({ seats, views, p, set, children }: { seats: read
           </select>
         </label>
       ))}
-      <label className="flex items-center gap-1">
+      <label className="flex items-center gap-1.5">
         <span className="text-muted">Group</span>
-        <select aria-label="Group by" value={group ?? ""} onChange={(e) => set({ group: e.target.value || null })} className="rounded border border-border bg-surface-2 px-1.5 py-1">
+        <select aria-label="Group by" value={group ?? ""} onChange={(e) => set({ group: e.target.value || null })} className="h-8 rounded-lg border border-border bg-surface-2 px-2">
           <option value="">No groups</option>
           {TEXTURE_GROUPS.map((g) => (
             <option key={g.key} value={g.key}>

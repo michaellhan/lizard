@@ -98,7 +98,7 @@ function SeatChip({ hand, sim, p }: { hand: PracticeHand; sim: Sim; p: string })
     <li
       aria-label={`${seatLabel(p, hand.players)}${you ? " (you)" : ""}`}
       aria-current={toAct ? "true" : undefined}
-      className={`h-9 overflow-hidden whitespace-nowrap rounded border px-1.5 text-xs leading-4 ${toAct ? "border-accent" : "border-border"} ${you ? "bg-surface-3" : ""} ${folded ? "opacity-45" : ""}`}
+      className={`h-9 overflow-hidden whitespace-nowrap rounded-md border px-1.5 text-xs leading-4 transition-colors ${toAct ? "border-accent bg-surface-2" : "border-border/80"} ${you ? "bg-surface-3" : ""} ${folded ? "opacity-45" : ""}`}
     >
       <span className="flex justify-between gap-1">
         <span className={`font-medium ${you ? "text-accent" : ""}`}>{seatLabel(p, hand.players)}</span>
@@ -134,7 +134,7 @@ export function TableTile({ i, t, state, front, onPick, onRetry }: { i: number; 
       aria-label={`Table ${i + 1}`}
       aria-current={front ? "true" : undefined}
       onClick={onPick}
-      className={`@container space-y-2 rounded-lg border bg-surface p-2.5 text-sm ${front ? "border-accent ring-2 ring-accent" : EDGE[state.tone]} ${front && state.tone === "seek" ? "opacity-60" : ""} ${front ? "" : "hidden sm:block"}`}
+      className={`@container space-y-2 rounded-xl border bg-surface p-3 text-sm transition-colors ${front ? "border-accent ring-1 ring-accent/50" : EDGE[state.tone]} ${front && state.tone === "seek" ? "opacity-60" : ""} ${front ? "" : "hidden sm:block"}`}
     >
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 sm:flex-nowrap">
         {/* (a click anywhere on the tile picks it: this is the keyboard's way there) */}
@@ -163,7 +163,7 @@ export function TableTile({ i, t, state, front, onPick, onRetry }: { i: number; 
           ))}
         </div>
         <div role="group" aria-label="Board" className="flex gap-1">
-          {h.board.map((c, k) => (k < boardShown(h) ? <PlayingCard key={k} card={c} /> : <span key={k} aria-hidden className="inline-block h-11 w-8 rounded border border-dashed border-border" />))}
+          {h.board.map((c, k) => (k < boardShown(h) ? <PlayingCard key={k} card={c} /> : <span key={k} aria-hidden className="inline-block h-12 w-[2.125rem] rounded-md border border-border/60 bg-bg/45" />))}
         </div>
         <div className="flex min-w-0 basis-full items-baseline gap-x-3 whitespace-nowrap @sm:flex-1 @sm:basis-0 @sm:flex-col">
           <span>

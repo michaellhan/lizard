@@ -4,7 +4,6 @@
 import { useEffect, useState } from "react";
 import { useLocation } from "react-router";
 import { nudgeDue, nudgeState, onNudgeState, snoozeNudge, type NudgeState } from "@/data/backupNudge";
-import { downloadBackup } from "@/features/saved/backupFile";
 
 // (sync/session.ts's FLAG, set while signed in; not imported, which would load sync into the first bundle)
 const syncing = () => {
@@ -37,7 +36,9 @@ export function BackupNudge() {
         type="button"
         onClick={() => {
           setFailed(null);
-          downloadBackup().catch((e: unknown) => setFailed(e instanceof Error ? e.message : String(e)));
+          import("@/features/saved/backupFile")
+            .then(({ downloadBackup }) => downloadBackup())
+            .catch((e: unknown) => setFailed(e instanceof Error ? e.message : String(e)));
         }}
         className="text-text underline underline-offset-2 hover:text-accent"
       >

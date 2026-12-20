@@ -45,11 +45,11 @@ function TreeNote() {
 function BunchingField({ value, onChange, problem }: { value: BunchingSource | "off"; onChange: (v: BunchingSource | "off") => void; problem: object }) {
   const transport = useSettings((s) => s.transport);
   return (
-    <fieldset className="min-w-0 space-y-2 panel p-4">
-      <legend className="font-medium">Bunching</legend>
+    <fieldset className="min-w-0 space-y-2.5 panel p-5">
+      <legend className="font-semibold">Bunching</legend>
       <label className="flex flex-wrap items-center gap-2 text-sm">
         <span>Weigh the ranges by the preflop folds</span>
-        <select aria-label="Bunching" value={value} onChange={(e) => onChange(e.target.value as BunchingSource | "off")} {...problem} className="rounded-md border border-border bg-surface-2 px-2 py-1 text-sm">
+        <select aria-label="Bunching" value={value} onChange={(e) => onChange(e.target.value as BunchingSource | "off")} {...problem} className="h-8 rounded-lg border border-border bg-surface-2 px-2.5 text-sm">
           <option value="off">Off</option>
           <option value="charts">From the charts&rsquo; folds</option>
           <option value="solve">From the preflop solve&rsquo;s folds</option>
@@ -66,9 +66,9 @@ function BunchingField({ value, onChange, problem }: { value: BunchingSource | "
 /** Cash or tournament, one page: each its own address (/solve, /tournaments), carrying the table, stacks, sizes and
  * ranges typed so far, and leaving behind what the other kind doesn't have. */
 function KindSwitch({ tour, cash, tourney }: { tour: boolean; cash: string; tourney: string }) {
-  const tab = (on: boolean) => `whitespace-nowrap rounded-md px-3 py-1 text-sm ${on ? "bg-surface-3 text-text underline decoration-accent decoration-2 underline-offset-4" : "text-muted hover:bg-surface-2 hover:text-text"}`;
+  const tab = (on: boolean) => `whitespace-nowrap rounded-md px-3 py-1 text-sm transition-colors ${on ? "bg-surface-3 font-medium text-text shadow-xs" : "text-muted hover:text-text"}`;
   return (
-    <nav aria-label="Kind of game" className="segmented flex gap-1 rounded-lg border border-border p-1">
+    <nav aria-label="Kind of game" className="segmented inline-flex gap-0.5 rounded-lg border border-border bg-surface-2 p-0.5">
       <Link to={cash} aria-current={tour ? undefined : "page"} className={tab(!tour)}>
         Cash
       </Link>
@@ -312,20 +312,20 @@ export function SolvePage({ kind = "cash" }: { kind?: "cash" | "tournament" }) {
     const i = problems.findIndex((p) => about.some((a) => p.includes(a)));
     return i < 0 ? {} : { "aria-invalid": true, "aria-describedby": `setup-problem-${i}` };
   };
-  const field = "rounded-md border border-border bg-surface-2 px-2 py-1 font-mono text-sm";
+  const field = "h-8 rounded-lg border border-border bg-surface-2 px-2.5 font-mono text-sm";
   // the seats, folded until wanted: open in a tournament (its stacks are the spot), where a seat's been set, or where one has a problem
   const seatsSet = seats.filter((p) => stacks[p]?.trim() || ranges[p]?.trim() || bSeats[p]?.trim()).length;
   const seatProblem = seats.some((p) => problems.some((q) => q.includes(`${p}'s`)));
   const seatsOpen = seatsShown ?? (tour || seatsSet > 0);
 
   return (
-    <div className="max-w-4xl space-y-4">
+    <div className="max-w-4xl space-y-5">
       <div className="flex flex-wrap items-center gap-3">
-        <h1 className="text-2xl font-semibold">{tour ? "Solve a tournament spot" : "Solve"}</h1>
+        <h1 className="text-2xl font-semibold tracking-tight">{tour ? "Solve a tournament spot" : "Solve"}</h1>
         <KindSwitch tour={tour} cash={cashLink} tourney={tourneyLink} />
         {!tour && (
-          <Link to="/analyze?tab=import&from=screenshot" className="text-sm text-muted underline hover:text-text">
-            From a screenshot
+          <Link to="/analyze?tab=import&from=screenshot" className="text-sm text-muted transition-colors hover:text-accent">
+            From a screenshot →
           </Link>
         )}
       </div>
@@ -341,8 +341,8 @@ export function SolvePage({ kind = "cash" }: { kind?: "cash" | "tournament" }) {
           if (!problems.length) void navigate(`/study?${toSearch(hand)}`);
         }}
       >
-        <fieldset className="min-w-0 space-y-2 panel p-4">
-          <legend className="font-medium">Table</legend>
+        <fieldset className="min-w-0 space-y-3 panel p-5">
+          <legend className="font-semibold">Table</legend>
           <div className="flex flex-wrap items-center gap-3 text-sm">
             <label className="flex items-center gap-1.5">
               Players
@@ -374,8 +374,8 @@ export function SolvePage({ kind = "cash" }: { kind?: "cash" | "tournament" }) {
         </fieldset>
 
         {tour && (
-          <fieldset className="min-w-0 space-y-3 panel p-4">
-            <legend className="font-medium">Tournament</legend>
+          <fieldset className="min-w-0 space-y-3.5 panel p-5">
+            <legend className="font-semibold">Tournament</legend>
             <div className="space-y-1 text-sm">
               <div className="flex flex-wrap items-center gap-1.5 text-xs" role="group" aria-label="Stages">
                 <span className="text-muted">Stages:</span>
@@ -507,9 +507,9 @@ export function SolvePage({ kind = "cash" }: { kind?: "cash" | "tournament" }) {
         <details
           open={seatsOpen || seatProblem}
           onToggle={(e) => setSeatsShown(e.currentTarget.open)}
-          className="min-w-0 space-y-2 panel px-4 py-3"
+          className="min-w-0 space-y-2.5 panel px-5 py-3.5"
         >
-          <summary className="cursor-pointer font-medium">
+          <summary className="cursor-pointer font-semibold">
             Seats
             <span className="text-sm font-normal text-muted">
               {seatsSet ? `: ${seatsSet} set by you, the rest the table's stack and the charts' range` : ": each the table's stack and the charts' range"}
@@ -570,23 +570,23 @@ export function SolvePage({ kind = "cash" }: { kind?: "cash" | "tournament" }) {
         )}
 
         <div className={`grid gap-4 ${tour ? "" : "md:grid-cols-[3fr_2fr]"}`}>
-        <fieldset className="min-w-0 space-y-2 panel p-4">
-          <legend className="font-medium">Bet sizes</legend>
+        <fieldset className="min-w-0 space-y-3 panel p-5">
+          <legend className="font-semibold">Bet sizes</legend>
           <p className="text-xs text-muted">
             % of the pot, up to {LIMITS.sizes} a street. Blank: the engine&rsquo;s.
           </p>
-          <div className={`grid gap-2 sm:grid-cols-2 ${tour ? "" : "md:grid-cols-1 lg:grid-cols-2"}`}>
+          <div className={`grid gap-2.5 sm:grid-cols-2 ${tour ? "" : "md:grid-cols-1 lg:grid-cols-2"}`}>
             {SIZE_STREETS.map((k) => (
               <label key={k} className="flex items-center gap-2 text-sm">
-                <span className="w-20 shrink-0">{SIZE_LABEL[k]}</span>
+                <span className="w-20 shrink-0 text-muted">{SIZE_LABEL[k]}</span>
                 <input aria-label={SIZE_LABEL[k]} placeholder="e.g. 33, 75" value={sizes[k]} onChange={(e) => setSizes({ ...sizes, [k]: e.target.value })} {...flag(k === "raise" ? "raise sizes" : `${k} bet sizes`)} className={`${field} min-w-0 flex-1`} />
                 <span className="text-muted">%</span>
               </label>
             ))}
           </div>
           <label className="flex flex-wrap items-center gap-2 text-sm">
-            <span className="w-20 shrink-0">Raise cap</span>
-            <select aria-label="Raise cap" value={raises} onChange={(e) => setRaises(Number(e.target.value))} className="rounded-md border border-border bg-surface-2 px-2 py-1 text-sm">
+            <span className="w-20 shrink-0 text-muted">Raise cap</span>
+            <select aria-label="Raise cap" value={raises} onChange={(e) => setRaises(Number(e.target.value))} className="h-8 rounded-lg border border-border bg-surface-2 px-2.5 text-sm">
               {[1, 2, 3, 4].map((n) => (
                 <option key={n} value={n}>
                   {n} {n === ENGINE_RAISES ? "(the engine’s)" : ""}
@@ -601,8 +601,8 @@ export function SolvePage({ kind = "cash" }: { kind?: "cash" | "tournament" }) {
         </fieldset>
 
         {!tour && (
-          <fieldset className="min-w-0 space-y-2 panel p-4">
-            <legend className="font-medium">Rake</legend>
+          <fieldset className="min-w-0 space-y-3 panel p-5">
+            <legend className="font-semibold">Rake</legend>
             <div className="flex flex-wrap items-center gap-3 text-sm">
               <label className="flex items-center gap-1.5">
                 <input aria-label="Rake" type="number" inputMode="decimal" step="any" min={0} max={LIMITS.rakePct} placeholder="0" value={rake} onChange={(e) => setRake(e.target.value)} {...flag("the rake must")} className={`${field} w-20`} />
@@ -632,8 +632,8 @@ export function SolvePage({ kind = "cash" }: { kind?: "cash" | "tournament" }) {
         )}
 
         {/* (kept in view at the window's foot while a long setup scrolls, so the way on is always there) */}
-        <div className="sticky bottom-0 z-10 -mx-1 flex flex-wrap items-center gap-3 border-t border-border bg-bg/95 px-1 py-2 text-sm backdrop-blur">
-          <button type="submit" disabled={problems.length > 0} className="rounded-md border border-accent bg-accent/15 px-3 py-1.5 font-medium hover:bg-accent/25 disabled:opacity-40">
+        <div className="sticky bottom-0 z-10 -mx-1 flex flex-wrap items-center gap-2.5 border-t border-border/80 bg-bg/90 px-1 py-3 text-sm backdrop-blur-md">
+          <button type="submit" disabled={problems.length > 0} className="btn-primary disabled:opacity-40">
             Open in Study
           </button>
           {!tour && (
@@ -642,12 +642,12 @@ export function SolvePage({ kind = "cash" }: { kind?: "cash" | "tournament" }) {
               disabled={problems.length > 0}
               title="Solve this spot on a representative set of flops, each in this browser, and report them as the library's spots are"
               onClick={() => void navigate(`/reports?mine=${encodeURIComponent(toSearch({ ...hand, board: "", flop: [], turn: [], river: [] }))}&from=solve`)}
-              className="rounded-md border border-border px-3 py-1.5 hover:bg-surface-2 disabled:opacity-40"
+              className="btn-secondary disabled:opacity-40"
             >
               Report over flops
             </button>
           )}
-          <button type="button" onClick={clear} className="rounded-md border border-border px-3 py-1.5 hover:bg-surface-2">
+          <button type="button" onClick={clear} className="btn-secondary">
             Clear the setup
           </button>
           {line.length > 0 ? (

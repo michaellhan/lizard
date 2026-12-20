@@ -541,37 +541,39 @@ function HoldemStudy() {
   );
 
   return (
-    <div className="space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-semibold">Study</h1>
-        <div className="flex flex-wrap items-center gap-2">
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2.5">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <h1 className="text-2xl font-semibold tracking-tight">Study</h1>
           <GamePicker page="study" current="nlhe" />
-          {streetOf(hand) === "preflop" && <PreflopSource value={hand.pf ?? "charts"} onChange={(v) => setHand(withPf(hand, v))} />}
-          {offersFlopSource(hand) && <FlopSource value={hand.lib === "ss" ? "ss" : "library"} onChange={(v) => setHand(withLib(hand, v))} />}
-          {streetOf(hand) === "preflop" && hand.pf === "solver" && (
-            <PfSizesForm
-              key={`${encodePfSizes(hand.pfSizes ?? {})}|${JSON.stringify(hand.setup?.stacks ?? {})}|${hand.players}`}
-              value={hand.pfSizes}
-              players={hand.players}
-              stack={hand.stack}
-              stacks={hand.setup?.stacks}
-              onApply={(s, stacks) => setHand(withPfStacks(withPfSizes(hand, s), stacks))}
-            />
-          )}
-          <ModePicker modes={["fast", "accurate"]} />
-          <div {...newHandBox}>
-            <NewHandForm key={`${hand.players}/${hand.stack}`} players={hand.players} stack={hand.stack} onStart={(p, st) => setHand(sameSources(hand, freshHand(p, st)))} />
+          <div className="flex flex-wrap items-center gap-2">
+            {streetOf(hand) === "preflop" && <PreflopSource value={hand.pf ?? "charts"} onChange={(v) => setHand(withPf(hand, v))} />}
+            {offersFlopSource(hand) && <FlopSource value={hand.lib === "ss" ? "ss" : "library"} onChange={(v) => setHand(withLib(hand, v))} />}
+            {streetOf(hand) === "preflop" && hand.pf === "solver" && (
+              <PfSizesForm
+                key={`${encodePfSizes(hand.pfSizes ?? {})}|${JSON.stringify(hand.setup?.stacks ?? {})}|${hand.players}`}
+                value={hand.pfSizes}
+                players={hand.players}
+                stack={hand.stack}
+                stacks={hand.setup?.stacks}
+                onApply={(s, stacks) => setHand(withPfStacks(withPfSizes(hand, s), stacks))}
+              />
+            )}
+            <ModePicker modes={["fast", "accurate"]} />
           </div>
+        </div>
+        <div {...newHandBox}>
+          <NewHandForm key={`${hand.players}/${hand.stack}`} players={hand.players} stack={hand.stack} onStart={(p, st) => setHand(sameSources(hand, freshHand(p, st)))} />
         </div>
       </div>
 
-      {/* (where the spot stands: the board, the line a street a row; under them the ways along it) */}
-      <nav aria-label="Line" className="space-y-2 panel p-2 text-sm">
-        <div className="flex flex-wrap items-start gap-x-4 gap-y-2">
+      {/* (where the spot stands: the board, the line a street a row; beside them on wide screens the ways along it) */}
+      <nav aria-label="Line" className="panel flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-3.5 py-2.5 text-sm">
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-2">
           <LineBoard board={hand.board} />
           <LineRows steps={steps} setHand={setHand} toAct={phase.kind === "done" ? raw?.actor : undefined} />
         </div>
-        <div className="flex flex-wrap items-center justify-end gap-1.5 border-t border-border pt-1.5">
+        <div className="flex shrink-0 flex-wrap items-center gap-1 border-border/70 max-sm:w-full max-sm:justify-end max-sm:border-t max-sm:pt-2">
           <button
             ref={backButton}
             type="button"
@@ -579,7 +581,7 @@ function HoldemStudy() {
             aria-keyshortcuts={keys ? ariaKeys("back", bound) : undefined}
             onClick={() => prevNode && setHand(prevNode)}
             disabled={!prevNode}
-            className="rounded px-2 py-0.5 text-muted hover:bg-surface-2 disabled:opacity-40"
+            className="rounded-md px-2 py-1 text-xs font-medium text-muted hover:bg-surface-2 hover:text-text disabled:opacity-40"
           >
             ← Back
           </button>
@@ -590,11 +592,11 @@ function HoldemStudy() {
             aria-keyshortcuts={keys ? ariaKeys("forward", bound) : undefined}
             onClick={() => nextNode && setHand(nextNode)}
             disabled={!nextNode}
-            className="rounded px-2 py-0.5 text-muted hover:bg-surface-2 disabled:opacity-40"
+            className="rounded-md px-2 py-1 text-xs font-medium text-muted hover:bg-surface-2 hover:text-text disabled:opacity-40"
           >
             Forward →
           </button>
-          <button type="button" onClick={() => setHand(sameSources(hand, { ...freshHand(hand.players, hand.stack), setup: hand.setup }))} className="rounded px-2 py-0.5 text-muted hover:bg-surface-2">
+          <button type="button" onClick={() => setHand(sameSources(hand, { ...freshHand(hand.players, hand.stack), setup: hand.setup }))} className="rounded-md px-2 py-1 text-xs font-medium text-muted hover:bg-surface-2 hover:text-text">
             Reset
           </button>
           <ChangeCards key={`cards|${requestKey}`} hand={hand} onChange={setHand} />
@@ -641,11 +643,11 @@ function HoldemStudy() {
           )}
         </div>
         {phase.kind === "loading" && (
-          <div className="flex items-center gap-3 panel px-3 py-2 text-sm">
+          <div className="panel flex items-center gap-3 px-4 py-2.5 text-sm">
             <span className="inline-block h-2 w-2 animate-pulse rounded-full bg-accent" />
-            <span>{phase.partial ? "Refining…" : "Finding the answer…"}</span>
+            <span className="font-medium text-text">{phase.partial ? "Refining…" : "Finding the answer…"}</span>
             <span className="flex-1" />
-            <button type="button" className="rounded border border-border px-2 py-0.5 hover:bg-surface-2" onClick={() => abortRef.current?.abort()}>
+            <button type="button" className="btn-secondary px-2.5 py-1 text-xs" onClick={() => abortRef.current?.abort()}>
               Stop
             </button>
           </div>
@@ -958,12 +960,14 @@ function NodeView({
     );
   }
   const odds = potOdds(hand, res);
+  const acts = res.actions ?? [];
+  const totalFreq = acts.reduce((sum, a) => sum + Math.max(0, a.freq ?? 0), 0);
   return (
-    <section aria-label="Actions" className="space-y-2 panel p-3">
+    <section aria-label="Actions" className="panel space-y-3 p-4">
       <div className="flex flex-wrap items-center gap-2 text-sm">
         {/* (where the keyboard lands on a new node: the first Tab from here is the first action, and a stray Enter plays nothing) */}
         <h2 tabIndex={-1} data-focus-first className="flex flex-wrap items-center gap-2">
-          <strong className="text-base">{res.actor}</strong>
+          <strong className="inline-flex items-center rounded-md bg-surface-3 px-2 py-0.5 text-sm font-semibold text-text">{res.actor}</strong>
           <span className="text-muted">
             to act on the {res.street}
             {res.position ? ` (${res.position})` : ""}
@@ -979,26 +983,36 @@ function NodeView({
         <ProvenanceBadge p={shown.provenance} quiet />
       </div>
       {res.filter && !building && <p className="text-xs text-muted">{filterWords(res.filter)}</p>}
+      {!building && totalFreq > 0 && (
+        <div aria-hidden className="flex h-1.5 w-full overflow-hidden rounded-full bg-surface-2">
+          {acts.map((a, i) => {
+            const share = (Math.max(0, a.freq ?? 0) / totalFreq) * 100;
+            return share > 0.2 ? (
+              <span key={a.action} style={{ width: `${share}%`, background: colors[names.indexOf(a.action)] ?? colors[i] }} />
+            ) : null;
+          })}
+        </div>
+      )}
       <div className="flex flex-wrap gap-2">
-        {(res.actions ?? []).map((a, i) => (
+        {acts.map((a, i) => (
           <button
             key={a.action}
             type="button"
             aria-keyshortcuts={keys && i < 9 ? String(i + 1) : undefined}
             onClick={() => setHand(play(hand, res, a))}
-            className="group min-w-28 rounded-md border border-border bg-surface-2 px-3 py-2 text-left hover:border-accent"
+            className="group min-w-32 flex-1 rounded-xl border border-border bg-surface-2 px-3 py-2.5 text-left transition-all hover:border-accent/60 hover:bg-surface-3/80"
           >
             <div className="flex items-center gap-2">
-              <span className="inline-block h-3.5 w-3.5 shrink-0 rounded-sm" style={{ background: colors[names.indexOf(a.action)] ?? colors[i] }} />
-              <span className="font-medium">{a.action}</span>
+              <span className="inline-block h-3 w-3 shrink-0 rounded-[3px]" style={{ background: colors[names.indexOf(a.action)] ?? colors[i] }} />
+              <span className="font-semibold text-text">{a.action}</span>
               {keys && !building && i < 9 && (
-                <kbd aria-hidden className="ml-auto hidden font-mono text-[10px] text-muted md:inline">
+                <kbd aria-hidden className="kbd-cap ml-auto hidden md:inline-flex">
                   {i + 1}
                 </kbd>
               )}
             </div>
             {!building && (
-              <div className="mt-1 font-mono text-xs text-muted">
+              <div className="mt-1.5 font-mono text-xs tabular-nums text-muted">
                 {actionLine(a, (x) => `${evIn(x, evUnit, res.pot_bb)}${evUnit === "pot" ? evUnitLabel(evUnit, res.pot_bb) : ""}`)}
               </div>
             )}
@@ -1047,14 +1061,14 @@ function NewHandForm({ players, stack, onStart }: { players: number; stack: numb
         if (ok) onStart(p, Math.round(n * 10) / 10);
       }}
     >
-      <select aria-label="Players" className="rounded-md border border-border bg-surface-2 px-2 py-1.5" value={p} onChange={(e) => setP(Number(e.target.value))}>
+      <select aria-label="Players" className="h-8 rounded-lg border border-border bg-surface-2 px-2.5 text-xs sm:text-sm" value={p} onChange={(e) => setP(Number(e.target.value))}>
         {PLAYERS.map((k) => (
           <option key={k} value={k}>
             {k === 2 ? "Heads-up" : `${k}-max`}
           </option>
         ))}
       </select>
-      <label className="flex items-center gap-1">
+      <label className="flex items-center gap-1.5">
         <input
           aria-label="Stack in big blinds"
           type="number"
@@ -1067,13 +1081,13 @@ function NewHandForm({ players, stack, onStart }: { players: number; stack: numb
           aria-invalid={!ok}
           aria-describedby={limit}
           title={`Effective stack, ${MIN_STACK}–${MAX_STACK}bb`}
-          className="w-16 rounded-md border border-border bg-surface-2 px-2 py-1.5 font-mono"
+          className="h-8 w-16 rounded-lg border border-border bg-surface-2 px-2.5 font-mono text-xs sm:text-sm"
         />
-        <span id={limit} className={ok ? "text-muted" : "text-danger"}>
+        <span id={limit} className={`text-xs ${ok ? "text-muted" : "text-danger"}`}>
           bb ({MIN_STACK} to {MAX_STACK})
         </span>
       </label>
-      <button type="submit" data-focus-first disabled={!ok} className="rounded-md border border-border px-2 py-1.5 hover:bg-surface-2 disabled:opacity-40">
+      <button type="submit" data-focus-first disabled={!ok} className="btn-secondary h-8 px-3 py-0 text-xs sm:text-sm">
         New hand
       </button>
       {ok && (p !== players || n !== stack) && (

@@ -187,9 +187,9 @@ function HoldemAnalyze({ rowLimit = ROW_LIMIT }: { rowLimit?: number }) {
   );
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <h1 className="text-2xl font-semibold">Analyze</h1>
+        <h1 className="text-2xl font-semibold tracking-tight">Analyze</h1>
         <GamePicker page="analyze" current="nlhe" />
         {hands && hands.length > 0 && (
           <Overview hands={hands.length} total={total} graded={graded} missed={missed} go={go} reviewing={miss !== null} onReview={() => set({ miss: "1", hand: null })} />
@@ -273,7 +273,7 @@ function TabBar({ tab, go }: { tab: Tab; go: (t: Tab) => void }) {
     document.getElementById(`analyze-tab-${TABS[to]![0]}`)?.focus();
   };
   return (
-    <div role="tablist" aria-label="Analyze views" onKeyDown={key} className="scroll-x flex gap-1 border-b border-border">
+    <div role="tablist" aria-label="Analyze views" onKeyDown={key} className="scroll-x flex gap-1 border-b border-border/80">
       {TABS.map(([k, label]) => (
         <button
           key={k}
@@ -284,7 +284,7 @@ function TabBar({ tab, go }: { tab: Tab; go: (t: Tab) => void }) {
           aria-controls={`analyze-${k}`}
           tabIndex={k === tab ? 0 : -1}
           onClick={() => go(k)}
-          className={`-mb-px whitespace-nowrap border-b-2 px-3 py-1.5 text-sm ${k === tab ? "border-accent font-medium text-text" : "border-transparent text-muted hover:text-text"}`}
+          className={`-mb-px whitespace-nowrap border-b-2 px-3 py-2 text-sm transition-colors ${k === tab ? "border-accent font-medium text-text" : "border-transparent text-muted hover:border-border hover:text-text"}`}
         >
           {label}
         </button>
@@ -310,7 +310,7 @@ function Overview({ hands, total, graded, missed, go, reviewing, onReview }: { h
         )}
       </span>
       {!reviewing && (
-        <button type="button" onClick={() => (graded > 0 && missed > 0 ? onReview() : go(next[1]))} className="ml-auto rounded bg-accent px-3 py-1 text-sm font-medium text-bg">
+        <button type="button" onClick={() => (graded > 0 && missed > 0 ? onReview() : go(next[1]))} className="ml-auto btn-primary">
           {next[0]}
         </button>
       )}
@@ -427,9 +427,11 @@ function ImportPanel({ onImported, setResult }: { onImported: () => void; setRes
 
   return (
     <>
-    <section aria-label="Import" className="space-y-2 panel p-3">
-      <h2 className="text-lg font-semibold">Import hands</h2>
-      <p className="text-xs text-muted">{HH_SITES.join(", ")} hand histories; Hold'em only.</p>
+    <section aria-label="Import" className="panel space-y-4 p-5">
+      <div className="space-y-1">
+        <h2 className="text-lg font-semibold tracking-tight">Import hands</h2>
+        <p className="text-xs text-muted">{HH_SITES.join(", ")} hand histories; Hold'em only.</p>
+      </div>
       <div
         onDragOver={(e) => {
           e.preventDefault();
@@ -437,7 +439,7 @@ function ImportPanel({ onImported, setResult }: { onImported: () => void; setRes
         }}
         onDragLeave={() => setOver(false)}
         onDrop={drop}
-        className={`space-y-2 rounded border border-dashed p-3 ${over ? "border-accent bg-surface-2" : "border-border"}`}
+        className={`space-y-3 rounded-xl border border-dashed p-4 transition-colors ${over ? "border-accent bg-accent/5" : "border-border bg-bg/30"}`}
       >
         <textarea
           aria-label="Paste hand histories"
@@ -445,18 +447,18 @@ function ImportPanel({ onImported, setResult }: { onImported: () => void; setRes
           value={text}
           onChange={(e) => setText(e.target.value)}
           rows={5}
-          className="w-full rounded border border-border bg-surface-2 p-2 font-mono text-xs"
+          className="w-full rounded-lg border border-border bg-surface-2 p-3 font-mono text-xs transition-colors focus:border-accent/60 focus:outline-none"
         />
         <div className="flex flex-wrap items-center gap-2 text-sm">
           <button
             type="button"
             disabled={!text.trim() || !!busy}
             onClick={() => void run([{ name: "pasted", text }], "Pasted hands").then(() => setText(""))}
-            className="rounded bg-accent px-3 py-1 font-medium text-bg disabled:opacity-40"
+            className="btn-primary disabled:opacity-40"
           >
             Import pasted hands
           </button>
-          <label className="cursor-pointer rounded border border-border px-3 py-1 hover:bg-surface-2 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent">
+          <label className="btn-secondary cursor-pointer focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent">
             Choose files…
             <input
               type="file"
@@ -468,7 +470,7 @@ function ImportPanel({ onImported, setResult }: { onImported: () => void; setRes
               onChange={(e) => void readFiles(e.target.files).then(() => (e.target.value = ""))}
             />
           </label>
-          <label className="cursor-pointer rounded border border-border px-3 py-1 hover:bg-surface-2 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent">
+          <label className="btn-secondary cursor-pointer focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent">
             Choose a folder…
             <input
               ref={folder}
@@ -484,11 +486,11 @@ function ImportPanel({ onImported, setResult }: { onImported: () => void; setRes
             type="button"
             disabled={!!busy}
             onClick={() => void sampleFiles().then((f) => run(f, SAMPLE_NAME))}
-            className="rounded border border-border px-3 py-1 hover:bg-surface-2 disabled:opacity-40"
+            className="btn-secondary disabled:opacity-40"
           >
             Try sample hands
           </button>
-          <button type="button" aria-pressed={shot} onClick={() => showShot(!shot)} className="rounded border border-border px-3 py-1 hover:bg-surface-2">
+          <button type="button" aria-pressed={shot} onClick={() => showShot(!shot)} className="btn-secondary">
             From a screenshot…
           </button>
         </div>
@@ -685,16 +687,16 @@ function HandsTable({
       </div>
       {/* (a row opens its hand: a click anywhere on it, or its Played button from the keyboard, whose press reaches the
           row too) */}
-      <div className="scroll-x rounded-lg border border-border">
+      <div className="scroll-x overflow-hidden rounded-xl border border-border bg-surface">
         <table className="w-full text-sm">
-          <thead className="bg-surface-2 text-left">
+          <thead className="bg-surface-2/80 text-left">
             <tr>
-              <th className="px-2 py-1">Played</th>
-              <th className="px-2 py-1">Your seat</th>
-              <th className="px-2 py-1">Cards</th>
-              <th className="px-2 py-1">Board</th>
-              <th className="px-2 py-1">Pot type</th>
-              <th className="px-2 py-1 text-right">Pot (bb)</th>
+              <th className="px-3 py-2">Played</th>
+              <th className="px-3 py-2">Your seat</th>
+              <th className="px-3 py-2">Cards</th>
+              <th className="px-3 py-2">Board</th>
+              <th className="px-3 py-2">Pot type</th>
+              <th className="px-3 py-2 text-right">Pot (bb)</th>
             </tr>
           </thead>
           <tbody>

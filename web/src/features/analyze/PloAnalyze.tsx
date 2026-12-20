@@ -109,7 +109,7 @@ export function PloAnalyze() {
                   <th className="py-1 pr-2 sm:pr-3 font-normal">Cards</th>
                   <th className="py-1 pr-2 sm:pr-3 font-normal">Board</th>
                   <th className="py-1 text-right font-normal sm:pr-3">Result</th>
-                  <th className="hidden py-1 font-normal sm:table-cell">Graded</th>
+                  <th className="py-1 font-normal">Graded</th>
                 </tr>
               </thead>
               <tbody>
@@ -175,7 +175,7 @@ function HandRow({ h, open, onToggle }: { h: PloHandRecord; open: boolean; onTog
           ))}
         </td>
         <td className="py-1 text-right font-mono whitespace-nowrap sm:pr-3">{play?.net == null ? "–" : `${signed(play.net)}bb`}</td>
-        <td className="hidden py-1 sm:table-cell">{graded ? `${graded} street${graded === 1 ? "" : "s"}` : "–"}</td>
+        <td className="py-1">{graded ? `${graded} street${graded === 1 ? "" : "s"}` : "–"}</td>
       </tr>
       {open && (
         <tr>

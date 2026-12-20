@@ -7,7 +7,11 @@ import { LINE_KEYS, STREETS, type LineStep, type StudyHand } from "./studyState"
 const STREET_NAME = { preflop: "Preflop", flop: "Flop", turn: "Turn", river: "River" } as const;
 
 const chip = (at: LineStep["at"]) =>
-  `rounded px-2 py-0.5 ${at === "ahead" ? "border border-dashed border-border text-muted hover:text-text" : `bg-surface-2 hover:bg-surface-3 ${at === "here" ? "ring-1 ring-accent" : ""}`}`;
+  `rounded-md px-2 py-0.5 text-xs sm:text-sm transition-colors ${
+    at === "ahead"
+      ? "border border-dashed border-border text-muted hover:border-control hover:text-text"
+      : `bg-surface-2 hover:bg-surface-3 ${at === "here" ? "ring-1 ring-accent bg-surface-3 text-text font-medium" : "text-text/90"}`
+  }`;
 
 /** The board of the node shown, five places, those not dealt yet an outline. Nothing before the flop. */
 export function LineBoard({ board }: { board: string }) {
@@ -21,7 +25,7 @@ export function LineBoard({ board }: { board: string }) {
             <PlayingCard card={cards[i]!} />
           </span>
         ) : (
-          <span key={i} aria-hidden className={`inline-block h-11 w-8 rounded border border-dashed border-border ${i === 3 ? "ml-1" : ""}`} />
+          <span key={i} aria-hidden className={`inline-block h-12 w-[2.125rem] rounded-md border border-border/60 bg-bg/40 ${i === 3 ? "ml-1" : ""}`} />
         ),
       )}
     </div>
@@ -36,7 +40,7 @@ export function LineRows({ steps, setHand, toAct }: { steps: LineStep[]; setHand
   const said = toAct && !steps.some((s, i) => i > here && s.street === hereStreet && !s.cards) ? toAct : null;
   const rows = STREETS.map((street) => ({ street, steps: steps.filter((s) => s.street === street) })).filter((r) => r.street === "preflop" || r.steps.length);
   return (
-    <ol {...{ [LINE_KEYS]: "" }} className="min-w-0 flex-[1_1_22rem] space-y-1">
+    <ol {...{ [LINE_KEYS]: "" }} className="min-w-0 flex-[1_1_20rem] space-y-1.5">
       {rows.map(({ street, steps: row }) => {
         const deal = row.find((s) => s.cards);
         const acts = row.filter((s) => !s.cards);
@@ -44,7 +48,7 @@ export function LineRows({ steps, setHand, toAct }: { steps: LineStep[]; setHand
           <li key={street} aria-label={STREET_NAME[street]} className="flex flex-wrap items-center gap-1.5">
             {deal ? (
               <button type="button" aria-current={deal.at === "here" ? "step" : undefined} onClick={() => setHand(deal.hand)} className={`inline-flex w-32 shrink-0 items-center gap-1.5 ${chip(deal.at)}`}>
-                <span className="text-xs text-muted">{STREET_NAME[street]}</span>{" "}
+                <span className="text-xs font-medium text-muted">{STREET_NAME[street]}</span>{" "}
                 <span className="inline-flex gap-0.5">
                   {(parseCards(deal.cards!) ?? []).map((c) => (
                     <PlayingCard key={c} card={c} size="xs" />
@@ -52,7 +56,7 @@ export function LineRows({ steps, setHand, toAct }: { steps: LineStep[]; setHand
                 </span>
               </button>
             ) : (
-              <span className="w-32 shrink-0 px-2 text-xs text-muted">{STREET_NAME[street]}</span>
+              <span className="w-16 shrink-0 text-xs font-medium text-muted">{STREET_NAME[street]}</span>
             )}
             {acts.map((s, i) => (
               <button key={i} type="button" aria-current={s.at === "here" ? "step" : undefined} title={s.detail} onClick={() => setHand(s.hand)} className={`font-mono ${chip(s.at)}`}>

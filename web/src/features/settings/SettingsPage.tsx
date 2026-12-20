@@ -12,17 +12,19 @@ const ShortcutsPanel = lazy(() => import("@/features/shortcuts/ShortcutsPanel"))
 export function SettingsPage() {
   const s = useSettings();
   return (
-    <div className="max-w-2xl space-y-6">
-      <h1 className="text-2xl font-semibold">Settings</h1>
-      <p className="text-sm text-muted">Saved in this browser only.</p>
+    <div className="max-w-2xl space-y-5">
+      <div>
+        <h1 className="text-2xl font-semibold tracking-tight">Settings</h1>
+        <p className="mt-0.5 text-sm text-muted">Saved in this browser only.</p>
+      </div>
 
-      <fieldset className="space-y-2 panel p-4">
-        <legend className="font-medium">Solve accuracy</legend>
+      <fieldset className="space-y-3 panel p-5">
+        <legend className="font-semibold">Solve accuracy</legend>
         <ModePicker />
         <p className="text-xs text-muted">Study solves at Fast even when this is set to Quick. Library flops are instant.</p>
         <label className="flex items-center gap-2 text-sm">
-          Tree size
-          <select aria-label="Tree size" className="rounded border border-border bg-surface-2 px-2 py-1" value={s.treeCap} onChange={(e) => s.set({ treeCap: e.target.value as TreeCap })}>
+          <span className="text-muted">Tree size</span>
+          <select aria-label="Tree size" className="h-8 rounded-lg border border-border bg-surface-2 px-2.5 text-sm" value={s.treeCap} onChange={(e) => s.set({ treeCap: e.target.value as TreeCap })}>
             {(Object.keys(TREE_CAPS) as TreeCap[]).map((c) => (
               <option key={c} value={c}>
                 {TREE_CAPS[c].label}: {capWords(c)}
@@ -33,8 +35,8 @@ export function SettingsPage() {
         <p className="text-xs text-muted">A bigger tree is cut to fit.</p>
       </fieldset>
 
-      <fieldset className="space-y-2 panel p-4">
-        <legend className="font-medium">Practice</legend>
+      <fieldset className="space-y-2.5 panel p-5">
+        <legend className="font-semibold">Practice</legend>
         <label className="flex items-center gap-2 text-sm">
           <input type="checkbox" checked={s.recheckFast} onChange={(e) => s.set({ recheckFast: e.target.checked })} />
           Re-check Quick grades at Fast when the solver is idle
@@ -44,11 +46,11 @@ export function SettingsPage() {
         </p>
       </fieldset>
 
-      <fieldset className="space-y-2 panel p-4">
-        <legend className="font-medium">Display</legend>
+      <fieldset className="space-y-3 panel p-5">
+        <legend className="font-semibold">Display</legend>
         <label className="flex items-center gap-2 text-sm">
-          EV in
-          <select className="rounded border border-border bg-surface-2 px-2 py-1" value={s.evUnit} onChange={(e) => s.set({ evUnit: e.target.value as "bb" | "pot" })}>
+          <span className="text-muted">EV in</span>
+          <select className="h-8 rounded-lg border border-border bg-surface-2 px-2.5 text-sm" value={s.evUnit} onChange={(e) => s.set({ evUnit: e.target.value as "bb" | "pot" })}>
             <option value="bb">big blinds</option>
             <option value="pot">% of pot</option>
           </select>
@@ -61,8 +63,8 @@ export function SettingsPage() {
         <p className="text-xs text-muted">Dots and stripes that tell close colours apart without colour.</p>
       </fieldset>
 
-      <fieldset className="space-y-2 panel p-4">
-        <legend className="font-medium">Rake</legend>
+      <fieldset className="space-y-2.5 panel p-5">
+        <legend className="font-semibold">Rake</legend>
         <label className="flex items-center gap-2 text-sm">
           <input type="checkbox" checked={s.pfRake} onChange={(e) => s.set({ pfRake: e.target.checked })} />
           Study preflop with rake (5%, cap 3bb)
@@ -82,7 +84,7 @@ export function SettingsPage() {
 
       <BackupPanel />
 
-      <button type="button" onClick={s.reset} className="rounded-md border border-border px-3 py-1.5 text-sm hover:bg-surface-2">
+      <button type="button" onClick={s.reset} className="btn-secondary">
         Reset to defaults
       </button>
     </div>

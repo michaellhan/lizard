@@ -152,7 +152,7 @@ export function SavedPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 ref={heading} tabIndex={-1} className="text-2xl font-semibold">
+        <h1 ref={heading} tabIndex={-1} className="text-2xl font-semibold tracking-tight">
           Saved
         </h1>
       </div>
@@ -160,23 +160,23 @@ export function SavedPage() {
         {said}
       </p>
       {nothing ? (
-        <p className="text-sm text-muted">
-          Nothing saved yet. Save spots in <Link to="/study" className="underline">Study</Link>, ranges in <Link to="/ranges" className="underline">Ranges</Link>, drills and scenarios in{" "}
-          <Link to="/practice" className="underline">Practice</Link>, reports in <Link to="/analyze" className="underline">Analyze</Link>.
+        <p className="panel p-5 text-sm text-muted">
+          Nothing saved yet. Save spots in <Link to="/study" className="text-accent hover:underline">Study</Link>, ranges in <Link to="/ranges" className="text-accent hover:underline">Ranges</Link>, drills and scenarios in{" "}
+          <Link to="/practice" className="text-accent hover:underline">Practice</Link>, reports in <Link to="/analyze" className="text-accent hover:underline">Analyze</Link>.
         </p>
       ) : (
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2.5">
           <input
             type="search"
             aria-label="Search everything saved"
             placeholder="Search names, tags, notes, lines"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            className="w-64 max-w-full rounded border border-border bg-surface-2 px-2 py-1 text-sm"
+            className="h-9 w-72 max-w-full rounded-lg border border-border bg-surface-2 px-3 text-sm"
           />
-          <label className="flex items-center gap-1 text-sm text-muted">
+          <label className="flex items-center gap-1.5 text-sm text-muted">
             Sort
-            <select value={sort} onChange={(e) => pickSort(e.target.value as SavedSort)} className="rounded border border-border bg-surface-2 px-2 py-1 text-text">
+            <select value={sort} onChange={(e) => pickSort(e.target.value as SavedSort)} className="h-9 rounded-lg border border-border bg-surface-2 px-2.5 text-text">
               {SAVED_SORTS.map((o) => (
                 <option key={o.id} value={o.id}>
                   {o.label}

@@ -13,6 +13,7 @@ import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRe
 import { createPortal } from "react-dom";
 import { Link, useSearchParams } from "react-router";
 import { GamePicker } from "@/components/GamePicker";
+import { actionColors } from "@/components/actions";
 import { gameOf } from "@/engine/registry";
 import { bringIntoView } from "@/components/scroll";
 import { rowKeys } from "@/components/rowKeys";
@@ -124,11 +125,11 @@ function HoldemPractice({ pace = PACE, pause, guard }: { pace?: number; pause?: 
     return () => window.removeEventListener("keydown", esc);
   }, []);
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       <div className="flex flex-wrap items-center gap-3">
-        <h1 className="text-2xl font-semibold">Practice</h1>
+        <h1 className="text-2xl font-semibold tracking-tight">Practice</h1>
         <GamePicker page="practice" current="nlhe" />
-        <div role="tablist" aria-label="Practice" onKeyDown={rowKeys("tab", (i) => open(TABS[i]!.id))} className="flex gap-1 rounded-md border border-border p-0.5 text-sm">
+        <div role="tablist" aria-label="Practice" onKeyDown={rowKeys("tab", (i) => open(TABS[i]!.id))} className="inline-flex gap-0.5 rounded-lg border border-border bg-surface-2 p-0.5 text-sm">
           {TABS.map((t) => (
             <button
               key={t.id}
@@ -142,7 +143,7 @@ function HoldemPractice({ pace = PACE, pause, guard }: { pace?: number; pause?: 
               tabIndex={tab === t.id ? 0 : -1}
               aria-controls={`practice-panel-${t.id}`}
               onClick={() => open(t.id)}
-              className={`rounded px-2.5 py-1 ${tab === t.id ? "bg-surface-3 font-medium" : "text-muted hover:bg-surface-2"}`}
+              className={`rounded-md px-3 py-1 transition-colors ${tab === t.id ? "bg-surface-3 font-medium text-text shadow-xs" : "text-muted hover:text-text"}`}
             >
               {t.label}
             </button>
@@ -150,11 +151,11 @@ function HoldemPractice({ pace = PACE, pause, guard }: { pace?: number; pause?: 
         </div>
         <SoundSwitch />
         {import.meta.env.VITE_ARENA === "on" && (
-          <Link to="/arena" className="text-sm underline">
+          <Link to="/arena" className="text-sm text-accent hover:underline">
             Play a friend
           </Link>
         )}
-        <button type="button" aria-expanded={help} onClick={() => setHelp(!help)} className="hidden rounded-md border border-border px-2 py-1 text-xs text-muted hover:bg-surface-2 sm:inline-block">
+        <button type="button" aria-expanded={help} onClick={() => setHelp(!help)} className="hidden h-8 items-center rounded-lg border border-border bg-surface-2 px-2.5 text-xs text-muted transition-colors hover:border-control hover:bg-surface-3 hover:text-text sm:inline-flex">
           Keyboard<KeyName id="help" />
         </button>
       </div>
@@ -187,7 +188,7 @@ function SoundSwitch() {
       type="button"
       aria-pressed={on}
       onClick={() => set({ sounds: !on })}
-      className="ml-auto rounded-md border border-border px-2 py-1 text-xs text-muted hover:bg-surface-2"
+      className="ml-auto inline-flex h-8 items-center rounded-lg border border-border bg-surface-2 px-2.5 text-xs text-muted transition-colors hover:border-control hover:bg-surface-3 hover:text-text"
       title={on ? "Sounds on: click to mute" : "Sounds off: click to turn on"}
     >
       {on ? "Sound on" : "Sound off"}
@@ -371,10 +372,10 @@ function FullHands({ pace, pause, guard, active }: { pace: number; pause?: numbe
             Start {asking.name}? The hand in progress is lost.
           </p>
           <div className="flex flex-wrap gap-2">
-            <button ref={keepRef} type="button" onClick={() => answerLink(false)} className="rounded-md bg-accent px-3 py-1.5 font-medium text-bg hover:bg-accent-strong">
+            <button ref={keepRef} type="button" onClick={() => answerLink(false)} className="btn-primary">
               Keep this session
             </button>
-            <button type="button" onClick={() => answerLink(true)} className="rounded-md border border-border px-3 py-1.5 hover:bg-surface-2">
+            <button type="button" onClick={() => answerLink(true)} className="btn-secondary">
               Start the new one
             </button>
           </div>
@@ -386,8 +387,8 @@ function FullHands({ pace, pause, guard, active }: { pace: number; pause?: numbe
         <TablesBar room={room} session={session} count={tables.length} stopCost={snap.stopCost} flops={snap.flops} pressRef={pressRef} />
         <AskAhead stopCost={snap.stopCost} restarts={snap.restarts} />
       {!many && (
-        <details ref={gameRef} className="min-w-0 flex-1 basis-72 panel px-3 py-1.5 text-sm open:basis-full">
-          <summary className="cursor-pointer">
+        <details ref={gameRef} className="min-w-0 flex-1 basis-72 panel px-3.5 py-2 text-sm open:basis-full">
+          <summary className="cursor-pointer font-medium text-text/95">
             Game · {session.players}-max · {session.stack}bb
             {session.opts.pushFold ? " · push/fold" : ""}
             {session.opts.tournament ? ` · ${gameLabel(session.opts.tournament)}` : ""}
@@ -396,15 +397,15 @@ function FullHands({ pace, pause, guard, active }: { pace: number; pause?: numbe
             {othersPlay(session.opts) === "live" ? " · live opponents (assumed)" : othersPlay(session.opts) === "loose" ? " · more action (assumed)" : ""}
             {waysWords(session.opts).map((w) => ` · ${w}`).join("")}
           </summary>
-          <div ref={place} className="mt-2 flex flex-wrap items-center gap-2" />
-          <p className="mt-2 text-xs text-muted">{opponentsNote(session.opts)}</p>
+          <div ref={place} className="mt-3 flex flex-wrap items-center gap-2 border-t border-border/70 pt-3" />
+          <p className="mt-2.5 text-xs text-muted">{opponentsNote(session.opts)}</p>
         </details>
       )}
 
       {many && (
-        <details ref={gameRef} className="min-w-0 flex-1 basis-72 panel px-3 py-1.5 text-sm open:basis-full">
-          <summary className="cursor-pointer">Game</summary>
-          <div className="mt-2 space-y-2">
+        <details ref={gameRef} className="min-w-0 flex-1 basis-72 panel px-3.5 py-2 text-sm open:basis-full">
+          <summary className="cursor-pointer font-medium text-text/95">Game</summary>
+          <div className="mt-3 space-y-2 border-t border-border/70 pt-3">
             <p className="text-xs text-muted">{opponentsNote(session.opts)} Some fields apply at one table only.</p>
             <div ref={place} />
           </div>
@@ -530,23 +531,28 @@ function OneTable({ room, snap, active, side }: { room: Room; snap: RoomSnapshot
 
   // (wide: the table, your move and how it graded on the left, the score and your range on the right; narrow: one under
   // the other)
+  const heroKeyed = phase.kind === "hero" && answer && !mixing ? keyed(optionsAt(hand, answer, sim), bound) : [];
+  const heroColors = heroKeyed.length > 0 ? actionColors(heroKeyed.map(([a]) => a.action)) : [];
   return (
-    <div className="space-y-3 lg:grid lg:grid-cols-[minmax(0,1fr)_380px] lg:items-start lg:gap-4 lg:space-y-0">
-      <div className="min-w-0 space-y-3">
-        <section aria-label="Table" className={`space-y-3 panel p-3 ${passing ? "opacity-60" : ""}`}>
+    <div className="space-y-4 lg:grid lg:grid-cols-[minmax(0,1fr)_380px] lg:items-start lg:gap-5 lg:space-y-0">
+      <div className="min-w-0 space-y-4">
+        <section
+          aria-label="Table"
+          className={`space-y-4 panel bg-[radial-gradient(ellipse_at_top,color-mix(in_srgb,var(--color-accent)_6%,transparent)_0%,transparent_65%)] p-4 ${passing ? "opacity-60" : ""}`}
+        >
           <div className="flex flex-wrap items-center gap-3">
-            <div role="group" aria-label="Board" className="flex gap-1">
+            <div role="group" aria-label="Board" className="flex gap-1.5">
               {hand.board.map((c, i) =>
                 i < boardShown(hand) ? (
                   <PlayingCard key={i} card={c} />
                 ) : (
-                  <span key={i} aria-hidden className="inline-block h-11 w-8 rounded border border-dashed border-border" />
+                  <span key={i} aria-hidden className="inline-block h-12 w-[2.125rem] rounded-md border border-border/60 bg-bg/45" />
                 ),
               )}
             </div>
-            <div className="text-sm">
-              <span className="text-muted">Pot </span>
-              <span className="font-mono">{fmt(sim.pot)}bb</span>
+            <div className="inline-flex items-center gap-1.5 rounded-full border border-border/80 bg-surface-2 px-3 py-1 text-sm">
+              <span className="text-xs text-muted">Pot</span>
+              <span className="font-mono font-semibold tabular-nums">{fmt(sim.pot)}bb</span>
             </div>
             <span className="flex-1" />
             <span className="text-xs text-muted">
@@ -561,7 +567,7 @@ function OneTable({ room, snap, active, side }: { room: Room; snap: RoomSnapshot
               {hand.sizes ? ` · your sizes: ${describeSetup({ sizes: hand.sizes }).join(", ")}` : ""}
             </span>
           </div>
-          <ul className="grid grid-cols-[repeat(auto-fill,minmax(6rem,1fr))] gap-2">
+          <ul className="grid grid-cols-[repeat(auto-fill,minmax(6.25rem,1fr))] gap-2.5">
             {seatsOf(hand.players).map((p) => (
               <SeatView key={p} hand={hand} sim={sim} p={p} />
             ))}
@@ -571,7 +577,7 @@ function OneTable({ room, snap, active, side }: { room: Room; snap: RoomSnapshot
           {hand.tournament && playsOn(session.opts) && <PlayedOut hand={hand} sim={sim} onRestart={() => room.nextHand(true)} />}
         </section>
 
-        <section aria-label="Your move" className="space-y-2 panel p-3">
+        <section aria-label="Your move" className="space-y-3 panel p-4">
           {alert && (
             <div role="alert" className="rounded border border-danger/40 bg-danger/10 px-2 py-1 text-sm text-danger">
               {alert}{" "}
@@ -634,15 +640,16 @@ function OneTable({ room, snap, active, side }: { room: Room; snap: RoomSnapshot
           {phase.kind === "hero" && answer && !mixing && session.opts.rng && <YourNumber n={rollAt(hand)} to={session.opts.rng} />}
           {phase.kind === "hero" && answer && !mixing && (
             <div role="group" aria-label="Your options" className="flex flex-wrap gap-2">
-              {keyed(optionsAt(hand, answer, sim), bound).map(([a, k, hint]) => (
+              {heroKeyed.map(([a, k, hint], idx) => (
                 <button
                   key={a.action}
                   type="button"
                   onClick={() => room.choose(k)}
-                  className="rounded-md border border-border bg-surface-2 px-3 py-1.5 text-sm hover:bg-surface-3"
+                  className="inline-flex items-center gap-2 rounded-lg border border-border bg-surface-2 px-3.5 py-2 text-sm font-medium transition-colors hover:border-control hover:bg-surface-3"
                 >
+                  <span aria-hidden className="h-2 w-2 shrink-0 rounded-full" style={{ background: heroColors[idx] }} />
                   <KeyCap>{hint}</KeyCap>
-                  {optionLabel(a.action, a.amount_bb)}
+                  <span>{optionLabel(a.action, a.amount_bb)}</span>
                 </button>
               ))}
             </div>
@@ -706,13 +713,13 @@ function OneTable({ room, snap, active, side }: { room: Room; snap: RoomSnapshot
                       ? "Others play on; your result stays"
                       : "Show all cards"
                   }
-                  className="rounded-md border border-border px-3 py-1.5 text-sm hover:bg-surface-2"
+                  className="btn-secondary"
                 >
                   {runKind(hand, sim) === "played" ? "Run it out" : "Show hands"}
                   <KeyName id="runout" />
                 </button>
               )}
-              <button ref={nextRef} type="button" onClick={() => room.nextHand()} className="rounded-md bg-accent px-3 py-1.5 text-sm font-medium text-bg hover:bg-accent-strong">
+              <button ref={nextRef} type="button" onClick={() => room.nextHand()} className="btn-primary">
                 Next hand
                 <KeyName id="next" />
               </button>

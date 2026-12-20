@@ -8,7 +8,7 @@
 // brings them back), so no setting can say otherwise.
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode, type Ref, type RefObject } from "react";
 import { rowKeys } from "@/components/rowKeys";
-import { bb, pct } from "@/components/actions";
+import { actionColors, bb, pct } from "@/components/actions";
 import { GRADE_WAYS, sourcesText, WAY_WORDS, wayFigures } from "@/features/history/history";
 import { seatLabel, seatsOf } from "@/poker/seats";
 import { keyFor } from "@/features/shortcuts/shortcuts";
@@ -29,7 +29,7 @@ import { keyOf, type PracticeSession } from "./session";
 import { resultLine, Spinner, stateOf, TableTile, verdictLine, type TableState } from "./TableTile";
 import { rollAt } from "./ways";
 
-const CONTROL = "rounded border border-border bg-surface-2 px-1.5 py-1";
+const CONTROL = "h-8 rounded-lg border border-border bg-surface-2 px-2.5 text-sm";
 
 /** What a spot deals, above the tiles. (Heads-up, a pot drill or Instant flops has no betting rules in it; any hand may.) */
 const spotNote = (spot: Spot, preflopOnly: boolean) =>
@@ -112,7 +112,7 @@ export function TablesBar({
                 room.setTables(i + 1);
               })(e)
             }
-            className="inline-flex rounded-md border border-border bg-surface-2 p-0.5"
+            className="inline-flex gap-0.5 rounded-lg border border-border bg-surface-2 p-0.5"
           >
             {Array.from({ length: MAX_TABLES }, (_, i) => i + 1).map((n) => (
               <button
@@ -126,7 +126,7 @@ export function TablesBar({
                   pressRef.current = n > 1 && n !== count;
                   room.setTables(n);
                 }}
-                className={`rounded px-2.5 py-1 ${n === count ? "bg-surface-3 text-text" : "text-muted hover:text-text"}`}
+                className={`rounded-md px-2.5 py-1 transition-colors ${n === count ? "bg-surface-3 font-medium text-text shadow-xs" : "text-muted hover:text-text"}`}
               >
                 {n}
               </button>
@@ -226,13 +226,14 @@ function Dock({ room, snap, state, head }: { room: Room; snap: RoomSnapshot; sta
   const said = ready
     ? `Table ${focus + 1}: your turn, ${sim.current}, pot ${fmt(sim.pot)}bb${rng ? `, your number ${rollAt(h)}` : ""}`
     : [state.tone === "fail" ? `Table ${focus + 1}: ${state.text.replace(/\.$/, "")}` : "", next === undefined ? "" : `Table ${next + 1}: your turn`].filter(Boolean).join(". ");
+  const orderedColors = ready ? actionColors(order.map((k) => options[k]!.action)) : [];
   return (
     <>
       {/* (only what you'd act on, as the whole dock read out at each change would run over the next one) */}
       <p role="status" aria-atomic="true" className="sr-only">
         {said}
       </p>
-      <section aria-label="Your move" className="sticky bottom-0 z-20 min-h-28 space-y-2 panel p-3 text-sm">
+      <section aria-label="Your move" className="sticky bottom-0 z-20 min-h-28 space-y-2.5 panel bg-surface/95 p-3.5 text-sm backdrop-blur-md">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           {/* (focus only rests here, nothing happens on it: a ring would read as a field to type in) */}
           <h2 ref={head} tabIndex={-1} className="font-medium outline-none!">
@@ -260,10 +261,11 @@ function Dock({ room, snap, state, head }: { room: Room; snap: RoomSnapshot; sta
                   type="button"
                   aria-disabled={guarded || undefined}
                   onClick={() => room.choose(focus, key, k)}
-                  className="min-w-20 rounded-md border border-border bg-surface-2 px-3 py-1.5 hover:bg-surface-3"
+                  className="inline-flex min-w-20 items-center gap-2 rounded-lg border border-border bg-surface-2 px-3.5 py-2 font-medium transition-colors hover:border-control hover:bg-surface-3"
                 >
+                  <span aria-hidden className="h-2 w-2 shrink-0 rounded-full" style={{ background: orderedColors[i] }} />
                   <KeyCap>{hints[i]!}</KeyCap>
-                  {optionLabel(a.action, a.amount_bb)}
+                  <span>{optionLabel(a.action, a.amount_bb)}</span>
                 </button>
               ))}
             </div>
@@ -278,7 +280,7 @@ function Dock({ room, snap, state, head }: { room: Room; snap: RoomSnapshot; sta
         )}
         {(t.failed || t.spent) && (
           <div className="flex flex-wrap items-center gap-3">
-            <button type="button" className="rounded-md border border-border px-3 py-1.5 hover:bg-surface-2" onClick={() => room.retry(focus)}>
+            <button type="button" className="btn-secondary" onClick={() => room.retry(focus)}>
               {t.spent ? "Try again" : "Ask again"}
             </button>
             {t.failed && ph.kind === "hero" && <FallbackMoves hand={h} onMove={(a) => room.ungraded(a, focus)} />}
@@ -290,7 +292,7 @@ function Dock({ room, snap, state, head }: { room: Room; snap: RoomSnapshot; sta
           </div>
         )}
         {t.stalled && (
-          <button type="button" className="rounded-md border border-border px-3 py-1.5 hover:bg-surface-2" onClick={() => room.dealFinished()}>
+          <button type="button" className="btn-secondary" onClick={() => room.dealFinished()}>
             Look on
           </button>
         )}
