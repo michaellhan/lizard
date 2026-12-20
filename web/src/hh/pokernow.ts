@@ -4,9 +4,11 @@
 // seen in real exports, checked on every hand of one (chips put in less any bet returned add up to what's collected).
 // A hand holding any other code is refused with the code named, never guessed at.
 //
-//   0 check · 2 big blind · 3 small blind · 7 call, or a bet into no bet · 8 raise (a bet into no bet) · 9 cards
-//   dealt to the board (`turn` 1 flop, 2 turn, 3 river; `run` 2 a run-it-twice's second board) · 10 a pot won ·
-//   11 fold · 12 cards shown · 15 the hand's end · 16 a bet nobody matched, given back.
+//   0 check · 1 a bomb pot's first ante (the others' are 7s marked `bombPot`) · 2 big blind · 3 small blind · 5 a missed
+//   small blind, dead · 6 straddle · 7 call, or a bet into no bet · 8 raise (a bet into no bet) · 9 cards
+//   dealt to the board (`turn` 1 flop, 2 turn, 3 river; `run` 2 a run-it-twice's or a double board's second board) ·
+//   10 a pot won · 11 fold · 12 cards shown · 14 the vote on running it twice (the second board's own cards say it was) ·
+//   15 the hand's end · 16 a bet nobody matched, given back · 18 the 7-2 bounty, who paid and who got it.
 // An amount is the seat's total on the street (as parse.ts's actions are), in hundredths when `cents` is set.
 
 export interface PokerNowHand {
@@ -22,7 +24,10 @@ const MAX_EVENTS = 1000;
 /** players listed in one hand before it's refused (a PokerNow table seats 10) */
 const MAX_PLAYERS = 12;
 
-const KNOWN = new Set([0, 2, 3, 7, 8, 9, 10, 11, 12, 15, 16]);
+const KNOWN = new Set([0, 1, 2, 3, 5, 6, 7, 8, 9, 10, 11, 12, 14, 15, 16, 18]);
+
+/** the games read: their name in the history's header (parse.ts tells them by it) and their hole cards */
+const GAMES: Record<string, { name: string; hole: number }> = { th: { name: "Hold'em No Limit", hole: 2 }, omaha: { name: "Omaha Pot Limit", hole: 4 } };
 
 type Obj = Record<string, unknown>;
 const isObj = (x: unknown): x is Obj => typeof x === "object" && x !== null && !Array.isArray(x);
@@ -47,7 +52,7 @@ const fnv = (s: string) => {
 // A player's name as the history writes it. parse.ts finds who acted by a line's start, and takes some line starts as
 // its own ("Dealt to", "Seat 3:", a site's header), so a name keeps letters, digits, spaces, dots, dashes and
 // underscores, never starts like one of those lines, and isn't "Cashout" (results.ts reads that as GG's EV Cashout).
-const RESERVED = /^(dealt to|seat\b|board\b|uncalled|total\b|table\b|tournament\b|winamax poker|pokernow hand)/i;
+const RESERVED = /^(dealt to|seat\b|board\b|second board\b|bomb pot|uncalled|total\b|table\b|tournament\b|winamax poker|pokernow hand)/i;
 function nameOf(raw: unknown, seat: number): string {
   let n = String(raw ?? "")
     .replace(/[^\p{L}\p{N} ._-]/gu, "_")
@@ -71,9 +76,8 @@ const when = (ms: number) => {
 export function pokerNowHand(h: Obj, hero: string, slug: string | null): PokerNowHand {
   const number = String(h.number ?? "").slice(0, 16);
   const fail = (error: string): PokerNowHand => ({ error, number });
-  if (h.gameType !== "th") return fail("Only Hold'em hands can be imported.");
-  if (h.bombPot) return fail("A bomb pot has no preflop betting: the page can't play it.");
-  if (h.doubleBoard) return fail("A double-board hand can't be imported.");
+  const game = typeof h.gameType === "string" && Object.hasOwn(GAMES, h.gameType) ? GAMES[h.gameType]! : null;
+  if (!game) return fail("Only Hold'em and four-card Omaha hands can be imported.");
   const div = h.cents ? 100 : 1;
   const amt = (v: number) => String(Math.round((v / div) * 100) / 100);
   const sb = int(h.smallBlind);
@@ -83,8 +87,13 @@ export function pokerNowHand(h: Obj, hero: string, slug: string | null): PokerNo
   const events = Array.isArray(h.events) ? h.events.filter(isObj).map((e) => (isObj(e.payload) ? e.payload : {})) : [];
   if (players.length > MAX_PLAYERS) return fail(`${players.length} players listed: too many for a table.`);
   if (events.length > MAX_EVENTS) return fail(`${events.length} events in this hand: too many to be one hand.`);
+  const me = players.find((p) => p.id === hero);
+  if (!me || !Array.isArray(me.hand) || !me.hand.length) return fail("Your hole cards aren't in this hand: you weren't dealt in.");
+  // (Hold'em's stats and grades all start from preflop play on one board; PLO hands are kept apart from them)
+  if (h.gameType === "th" && h.bombPot) return fail("A Hold'em bomb pot has no preflop betting: the page can't play it.");
+  if (h.gameType === "th" && h.doubleBoard) return fail("A double-board Hold'em hand can't be imported.");
   const unknown = [...new Set(events.map((e) => e.type).filter((t) => !KNOWN.has(t as number)))];
-  if (unknown.length) return fail(`PokerNow event type ${unknown.map(String).join(", ")} isn't read here yet (antes, straddles and the like), so the hand is left out.`);
+  if (unknown.length) return fail(`PokerNow event type ${unknown.map(String).join(", ")} isn't read here yet, so the hand is left out.`);
   if (!events.some((e) => e.type === 15)) return fail("This hand hadn't finished when the hands were downloaded.");
 
   // seats: each player's name, made unique (PokerNow ids are; names needn't be)
@@ -115,9 +124,10 @@ export function pokerNowHand(h: Obj, hero: string, slug: string | null): PokerNo
 
   const head = [
     // (the header line holds no player's or tournament's text: parse.ts reads a game's name in it, "PLO", "Stud")
-    `PokerNow Hand #${number.replace(/\D/g, "") || "0"}-${fnv(`${slug ?? ""}|${String(h.id ?? "")}`)}: Hold'em No Limit (${amt(sb)}/${amt(bb)}) - ${when(int(h.startedAt) ?? 0)}`,
+    `PokerNow Hand #${number.replace(/\D/g, "") || "0"}-${fnv(`${slug ?? ""}|${String(h.id ?? "")}`)}: ${game.name} (${amt(sb)}/${amt(bb)}) - ${when(int(h.startedAt) ?? 0)}`,
     ...(slug ? [`Tournament "${slug.replace(/[^\w-]/g, "_").slice(0, 64)}"`] : []),
     `Table 'PokerNow' ${Math.max(seats.length, 2)}-max Seat #${int(h.dealerSeat) ?? 0} is the button`,
+    ...(h.bombPot ? ["Bomb pot"] : []),
     ...seats.map((s) => `Seat ${s.seat}: ${s.name} (${amt(s.stack)} in chips)`),
   ];
   const posts: string[] = [];
@@ -126,6 +136,7 @@ export function pokerNowHand(h: Obj, hero: string, slug: string | null): PokerNo
   const board: string[] = [];
   let put = new Map<string, number>();
   let top = 0;
+  const board2: string[] = [];
   let second = false;
   let pot = 0;
   for (const e of events) {
@@ -140,6 +151,17 @@ export function pokerNowHand(h: Obj, hero: string, slug: string | null): PokerNo
         put.set(n, v);
         top = Math.max(top, v);
         break;
+      case 6:
+        if (!n) break;
+        posts.push(`${n}: posts straddle ${amt(v)}${allIn}`);
+        put.set(n, v);
+        top = Math.max(top, v);
+        break;
+      case 1:
+      case 5:
+        // (dead money, as an ante is: it counts toward no bet)
+        if (n) posts.push(`${n}: posts ante ${amt(v)}${allIn}`);
+        break;
       case 0:
         if (n) play.push(`${n}: checks`);
         break;
@@ -149,6 +171,10 @@ export function pokerNowHand(h: Obj, hero: string, slug: string | null): PokerNo
       case 7:
       case 8: {
         if (!n) break;
+        if (e.bombPot) {
+          posts.push(`${n}: posts ante ${amt(v)}${allIn}`);
+          break;
+        }
         const before = put.get(n) ?? 0;
         if (top === 0) play.push(`${n}: bets ${amt(v)}${allIn}`);
         else if (e.type === 7 || v <= top) play.push(`${n}: calls ${amt(Math.max(0, v - before))}${allIn}`);
@@ -158,8 +184,13 @@ export function pokerNowHand(h: Obj, hero: string, slug: string | null): PokerNo
         break;
       }
       case 9: {
-        if (e.run === 2) second = true;
         const cs = cards(e.cards);
+        // (a double board's second comes street by street beside the first; a run-it-twice's is dealt after it, and left out)
+        if (h.doubleBoard && e.run === 2) {
+          if (cs) board2.push(...cs);
+          break;
+        }
+        if (e.run === 2) second = true;
         if (second || !cs) break;
         // (one event can bring more than one street's cards: each street gets its header)
         for (const c of cs) {
@@ -187,6 +218,14 @@ export function pokerNowHand(h: Obj, hero: string, slug: string | null): PokerNo
       case 16:
         if (n) end.push(`Uncalled bet (${amt(v)}) returned to ${n}`);
         break;
+      case 18:
+        for (const [list, word] of [[e.paidBounties, "pays"], [e.receivedBounties, "gets"]] as const)
+          for (const x of Array.isArray(list) ? list.slice(0, MAX_PLAYERS) : []) {
+            const p = Array.isArray(x) ? name.get(x[0] as number) : undefined;
+            const b = Array.isArray(x) ? int(x[1]) : null;
+            if (p && b) end.push(`${p}: ${word} ${amt(b)} in 7-2 bounties`);
+          }
+        break;
     }
   }
   const heroName = heroSeat != null ? name.get(heroSeat) : undefined;
@@ -194,13 +233,14 @@ export function pokerNowHand(h: Obj, hero: string, slug: string | null): PokerNo
     ...head,
     ...posts,
     "*** HOLE CARDS ***",
-    ...(heroName && hole?.length === 2 ? [`Dealt to ${heroName} [${hole.join(" ")}]`] : []),
+    ...(heroName && hole?.length === game.hole ? [`Dealt to ${heroName} [${hole.join(" ")}]`] : []),
     ...play,
     "*** SHOW DOWN ***",
     ...end,
     "*** SUMMARY ***",
     `Total pot ${amt(pot)}`,
     ...(board.length ? [`Board [${board.join(" ")}]`] : []),
+    ...(board2.length ? [`Second board [${board2.join(" ")}]`] : []),
   ];
   return { text: lines.join("\n"), number };
 }

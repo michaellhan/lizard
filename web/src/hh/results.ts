@@ -49,6 +49,17 @@ export function collected(text: string, name: string): number | null {
   return got;
 }
 
+/** What a seat won (above 0) or paid in PokerNow's 7-2 bounty, as pokernow.ts writes it, in the history's money. */
+function bounty(text: string, name: string): number {
+  let got = 0;
+  for (const l of norm(text, []).lines) {
+    if (!l.startsWith(`${name}: `)) continue;
+    const m = l.slice(name.length + 2).match(/^(gets|pays) (\d[\d.]*) in 7-2 bounties$/);
+    if (m) got += (m[1] === "gets" ? 1 : -1) * Number(m[2]);
+  }
+  return got;
+}
+
 export type ResultWhy = "unread" | "cashout";
 export const RESULT_WHY: Record<ResultWhy, string> = {
   unread: "no winnings line read",
@@ -100,5 +111,5 @@ export function resultOf(h: ParsedHand, text: string, pos: string = h.hero): Han
   // (a seat that folded collected nothing, whether or not the history goes on: Practice's stops at your fold)
   const got = name == null ? null : (collected(text, name) ?? (h.actions.some((a) => a.pos === pos && a.act === "fold") ? 0 : null));
   if (got == null) return { net: null, why: "unread" };
-  return { net: Math.round((got / h.bb - (paidOf(h, text)[pos] ?? 0)) * 1e4) / 1e4 };
+  return { net: Math.round(((got + (name == null ? 0 : bounty(text, name))) / h.bb - (paidOf(h, text)[pos] ?? 0)) * 1e4) / 1e4 };
 }

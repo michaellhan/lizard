@@ -12,11 +12,15 @@ export const SEATS: Readonly<Record<number, readonly string[]>> = {
   9: ["UTG", "UTG1", "UTG2", "LJ", "HJ", "CO", "BTN", "SB", "BB"],
 };
 
+/** A tenth seat, for a kept PLO bomb pot only (hh/parse.ts): everyone has chips in, so none of ten can be left out. The app's
+ * own tables stay at 2 to 9 (SEATS, MAX_PLAYERS). */
+const SEATS10: readonly string[] = ["UTG", "UTG1", "UTG2", "UTG3", "LJ", "HJ", "CO", "BTN", "SB", "BB"];
+
 export const MIN_PLAYERS = 2;
 export const MAX_PLAYERS = 9;
 
 export function seatsOf(players: number): readonly string[] {
-  const s = SEATS[players];
+  const s = players === 10 ? SEATS10 : SEATS[players];
   if (!s) throw new Error(`no table of ${players}`);
   return s;
 }

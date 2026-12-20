@@ -5,7 +5,7 @@
 // which one parser reads. Pure: the golden tests (hh/parse.test.ts) hold it to the classic parser's output, but for one
 // declared difference: a blind or straddle posted all-in for less (Practice's own histories write a short seat's post so,
 // "posts straddle 1.85 and is all-in") is read as the table plays it, the straddle kept and no warning about the size.
-import { SEATS } from "@/poker/seats";
+import { seatsOf } from "@/poker/seats";
 
 export type HhStreet = "preflop" | "flop" | "turn" | "river";
 export type HhAct = "fold" | "check" | "call" | "bet" | "raise";
@@ -58,6 +58,10 @@ export interface ParsedHand {
   game?: "plo4";
   /** the board, up to five cards; empty when the history's cards don't add up */
   board: string[];
+  /** a double-board hand's second board */
+  board2?: string[];
+  /** a bomb pot: everyone anted, no blinds, no preflop betting */
+  bomb?: true;
   seats: HhSeat[];
   actions: HhAction[];
   warnings: string[];
@@ -341,9 +345,11 @@ export function parseHandHistory(text: string, opts: { omaha?: boolean } = {}): 
   // a mixed game names this hand's game in brackets: "Mixed NLH/PLO (Hold'em No Limit, $0.10/$0.25)"
   const game = head.match(/\bMixed\b[^(]*\(([^)]*)\)/i)?.[1] ?? head;
   const omaha = !!opts.omaha;
+  // (the game's words alone: hand #8, or $4/$8, isn't Omaha eight)
+  const words = game.replace(/#\S+/g, " ").replace(/\d{4}[/-]\d\d?[/-]\d\d?/g, " ").replace(/[$€£]?\d[\d.,]*\s?[€£]?\s?\/\s?[$€£]?\d[\d.,]*/g, " ");
   if (omaha) {
     if (!/Omaha|PLO/i.test(game)) throw new HandHistoryError("Not an Omaha hand: this reads four-card pot-limit Omaha.");
-    if (/Hi\s*[/-]?\s*Lo|\bH\/?L\b|\b8\b|5[- ]?Card|PLO-?[56]|\b[56][- ]?Card|Courchevel|Big ?O|6\+/i.test(game))
+    if (/Hi\s*[/-]?\s*Lo|\bH\/?L\b|\b8\b|5[- ]?Card|PLO-?[56]|\b[56][- ]?Card|Courchevel|Big ?O|6\+/i.test(words))
       throw new HandHistoryError("Only four-card Omaha high is read: not hi-lo, five or six cards, or Courchevel.");
     if (!/Pot ?Limit|PLO/i.test(game)) warnings.push("Not a pot-limit hand: it's read as pot limit.");
   } else {
@@ -377,6 +383,9 @@ export function parseHandHistory(text: string, opts: { omaha?: boolean } = {}): 
   let hero: string | null = null;
   let hole: string[] | null = null;
   let board: (string | null)[] = [];
+  let board2: (string | null)[] = [];
+  // (pokernow.ts writes these two lines; no site's own history has them)
+  const bomb = site === "PokerNow" && lines.some((l) => l === "Bomb pot");
   const posts: Post[] = [];
   const acts: Act[] = [];
   const dealt = new Set<string>();
@@ -405,6 +414,10 @@ export function parseHandHistory(text: string, opts: { omaha?: boolean } = {}): 
     }
     if (!board.length && (m = l.match(/^Board:?\s*(\[.*\])/i))) {
       board = cardsIn(m[1]!);
+      continue;
+    }
+    if (site === "PokerNow" && (m = l.match(/^Second board (\[.*\])$/))) {
+      board2 = cardsIn(m[1]!);
       continue;
     }
     const name = who(l);
@@ -440,12 +453,25 @@ export function parseHandHistory(text: string, opts: { omaha?: boolean } = {}): 
   if (!seats.some((s) => s.name === heroName))
     throw new HandHistoryError(`"${heroName}" has hole cards but no "Seat N: ${heroName} (…)" line: paste the whole hand history.`);
   if (!board.every(Boolean) || new Set([...hole, ...board]).size < holeCount + board.length) board = [];
+  if (!board2.every(Boolean) || new Set([...hole, ...board, ...board2]).size < holeCount + board.length + board2.length) board2 = [];
 
   // who was dealt in: anyone who posted, acted or (GG) has a "Dealt to" line; sitting-out seats did none of these
   const inHand = new Set([...posts.map((p) => p.name), ...acts.map((a) => a.name), ...dealt, heroName]);
-  const order = seats.filter((s) => inHand.has(s.name)).sort((a, b) => a.seat - b.seat);
+  let order = seats.filter((s) => inHand.has(s.name)).sort((a, b) => a.seat - b.seat);
+  // ten dealt in: the page seats 9, so the first to fold before the flop with nothing in is left out. Where that's the first
+  // to act, the hand left is the same one at nine; later, whoever entered before that fold had one more player behind.
+  if (order.length === 10 && !bomb) {
+    const pre = acts.filter((a) => a.street === "preflop");
+    const k = pre.findIndex((a, i) => a.act === "fold" && a.name !== heroName && !posts.some((p) => p.name === a.name) && !pre.slice(0, i).some((b) => b.name === a.name));
+    if (k >= 0) {
+      const gone = pre[k]!.name;
+      order = order.filter((s) => s.name !== gone);
+      const faced = pre.slice(0, k).some((a) => a.act !== "fold") || pre.slice(0, k).some((a) => a.name === heroName);
+      warnings.push(`Ten were dealt in and the page seats 9: the first other player to fold, with nothing in, is left out${faced ? ". Anyone who acted before that fold had one more player behind than shown" : ", which changes nothing after it"}.`);
+    }
+  }
   const n = order.length;
-  if (n < 2 || n > 9) throw new HandHistoryError(`${n} players in this hand: the page plays 2 to 9.`);
+  if (n < 2 || n > (bomb ? 10 : 9)) throw new HandHistoryError(`${n} players in this hand: the page plays 2 to 9.`);
   const bb = (() => {
     // the stakes before the seats ("($0.50/$1)", "$0.50/$1 Blinds", Winamax's "(ante/sb/bb)"), else the big blind posted
     const pre = beforeSeats(lines, " ")
@@ -486,7 +512,7 @@ export function parseHandHistory(text: string, opts: { omaha?: boolean } = {}): 
     if (bbi < 0) bbi = sb >= 0 ? (sb + 1) % n : toBB % n;
     bi = (bbi - toBB + n) % n;
   }
-  const names9 = SEATS[n]!;
+  const names9 = seatsOf(n);
   // (keyed by players' names, which can be anything: "constructor", "__proto__")
   const byName = <T,>(): Record<string, T> => Object.create(null) as Record<string, T>;
   const pos = byName<string>();
@@ -565,6 +591,8 @@ export function parseHandHistory(text: string, opts: { omaha?: boolean } = {}): 
     hole,
     ...(omaha ? { game: "plo4" as const } : {}),
     board: (board as string[]).slice(0, 5),
+    ...(board2.length ? { board2: (board2 as string[]).slice(0, 5) } : {}),
+    ...(bomb ? { bomb: true as const } : {}),
     seats: order.map((s) => ({ seat: s.seat, name: s.name, pos: pos[s.name]!, stack: r2(s.chips / bb) })),
     actions,
     warnings,

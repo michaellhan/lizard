@@ -27,10 +27,10 @@ export function replay(h: ParsedHand): ReplayedHand {
   // (a seat all-in on a short ante, or on its blind or straddle after one: its stack is to the cent and the ante, an
   // average, to 1e-4, so the rounding can leave it 0.004 behind, a decision the history never has; it has nothing behind)
   const straddler = h.straddle && h.players >= 3 ? seatsOf(h.players)[0]! : null;
-  const blindOf = (p: string) => (p === "SB" ? 0.5 : p === "BB" ? 1 : p === straddler ? 2 : 0);
+  const blindOf = (p: string) => (h.bomb ? 0 : p === "SB" ? 0.5 : p === "BB" ? 1 : p === straddler ? 2 : 0);
   for (const p of Object.keys(stacks))
     for (const owed of [h.ante, h.ante + blindOf(p)]) if (stacks[p]! > owed && stacks[p]! - owed <= 0.005 + EPS) stacks[p] = owed;
-  const setup: TableSetup = { players: h.players, stacks, ante: h.ante, ...(h.straddle ? { straddle: true } : {}), ...(h.game === "plo4" ? { limit: "pot" as const } : {}) };
+  const setup: TableSetup = { players: h.players, stacks, ante: h.ante, ...(h.straddle ? { straddle: true } : {}), ...(h.game === "plo4" ? { limit: "pot" as const } : {}), ...(h.bomb ? { bomb: true } : {}) };
   let lines = noLines();
   let stopped: ReplayedHand["stopped"] = null;
   for (const a of h.actions) {

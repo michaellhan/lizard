@@ -3,6 +3,7 @@
 // result adding up to zero; and the hands it refuses, each saying why.
 import { describe, expect, it } from "vitest";
 import { prepare } from "@/features/analyze/analyze";
+import { playOf, streetRows } from "@/features/analyze/omaha";
 import { importHand } from "./replay";
 import { parseHandHistory } from "./parse";
 import { pokerNowHands } from "./pokernow";
@@ -159,7 +160,7 @@ describe("pokerNowHands", () => {
     const done: Ev[] = [...blinds, { type: 11, seat: 3 }, { type: 15 }];
     const got = pokerNowHands(
       download([
-        hand(done, { gameType: "omaha" }),
+        hand(done, { gameType: "omaha5" }),
         hand([...done.slice(0, 2), { type: 4, seat: 3, value: 25 }, { type: 15 }]),
         hand(done.slice(0, 3)),
         hand(done, { bombPot: true }),
@@ -167,15 +168,118 @@ describe("pokerNowHands", () => {
       ]),
     )!;
     expect(got.map((g) => g.error)).toEqual([
-      "Only Hold'em hands can be imported.",
-      "PokerNow event type 4 isn't read here yet (antes, straddles and the like), so the hand is left out.",
+      "Only Hold'em and four-card Omaha hands can be imported.",
+      "PokerNow event type 4 isn't read here yet, so the hand is left out.",
       "This hand hadn't finished when the hands were downloaded.",
-      "A bomb pot has no preflop betting: the page can't play it.",
+      "A Hold'em bomb pot has no preflop betting: the page can't play it.",
       "A hand in the download can't be read.",
     ]);
     expect(pokerNowHands(download([], { playerId: undefined }))![0]!.error).toMatch(/no "playerId"/);
     expect(pokerNowHands('{"name": "package.json"}')![0]!.error).toMatch(/Not a PokerNow hands download/);
     expect(pokerNowHands("PokerStars Hand #1: Hold'em No Limit ($0.5/$1)")).toBeNull();
+  });
+
+  it("reads a straddle, a missed small blind, the vote to run it twice and the 7-2 bounty", () => {
+    const h = hand(
+      [
+        ...blinds,
+        { type: 6, seat: 3, value: 400 },
+        { type: 5, seat: 4, value: 100 },
+        { type: 8, seat: 4, value: 1200 },
+        { type: 11, seat: 1 },
+        { type: 7, seat: 2, value: 1200 },
+        { type: 11, seat: 3 },
+        flop,
+        { type: 0, seat: 2 },
+        { type: 8, seat: 4, value: 18800, allIn: true },
+        { type: 7, seat: 2, value: 18800, allIn: true },
+        { type: 14, approved: true, autoApproved: false, approvedSeats: [2, 4], deniedSeats: [] },
+        { type: 9, turn: 2, run: 1, cards: ["2c"] },
+        { type: 9, turn: 3, run: 1, cards: ["3h"] },
+        { type: 9, turn: 2, run: 2, cards: ["4c"] },
+        { type: 9, turn: 3, run: 2, cards: ["5h"] },
+        { type: 15 },
+        { type: 10, seat: 2, value: 20300, runNumber: "1" },
+        { type: 10, seat: 4, value: 20300, runNumber: "2" },
+        { type: 18, paidBounties: [[1, 300], [2, 300], [3, 300]], receivedBounties: [[4, 900]] },
+      ],
+      { straddleSeat: 3 },
+    );
+    const [got] = pokerNowHands(download([h]))!;
+    const r = importHand(got!.text!);
+    expect(r.stopped).toBeNull();
+    expect(r.hand).toMatchObject({ straddle: true, ante: 0.125, hero: "BB", board: ["Ks", "Qd", "9s", "2c", "3h"] });
+    // half of a pot of 406 for 200 put in is 3 up, and the 7-2 bounty costs those 3
+    expect(resultOf(r.hand, got!.text!).net).toBe(0);
+    expect(r.hand.seats.reduce((n, s) => n + resultOf(r.hand, got!.text!, s.pos).net!, 0)).toBeCloseTo(0, 9);
+  });
+
+  it("seats ten by leaving out the first other player to fold with nothing in, and says so", () => {
+    const ten = (first: Ev) => [
+      { type: 3, seat: 1, value: 100 },
+      { type: 2, seat: 2, value: 200 },
+      first,
+      ...[4, 5, 6, 7, 8, 9, 10, 1].map((seat) => ({ type: 11, seat })),
+      ...(first.type === 8 ? [{ type: 7, seat: 2, value: 600 }, flop, { type: 0, seat: 2 }, { type: 0, seat: 3 }] : [{ type: 16, seat: 2, value: 100 }]),
+      { type: 10, seat: 2, value: 200 },
+      { type: 15 },
+    ];
+    const read = (first: Ev) => importHand(pokerNowHands(download([hand(ten(first), { players: players(10), dealerSeat: 10 })]))![0]!.text!);
+    const folded = read({ type: 11, seat: 3 });
+    expect(folded.hand).toMatchObject({ players: 9, hero: "BB" });
+    expect(folded.hand.seats.some((s) => s.seat === 3)).toBe(false);
+    expect(folded.warnings.join()).toMatch(/Ten were dealt in.*changes nothing after it/);
+    const opened = read({ type: 8, seat: 3, value: 600 });
+    expect(opened.stopped).toBeNull();
+    expect(opened.hand.actions[0]).toMatchObject({ pos: "UTG", act: "raise", to: 3 });
+    expect(opened.hand.seats.some((s) => s.seat === 4)).toBe(false);
+    expect(opened.warnings.join()).toMatch(/had one more player behind/);
+  });
+
+  it("reads a ten-handed double-board PLO bomb pot, kept with the PLO hands", async () => {
+    const ps = players(10).map((p) => (p.id === ME ? { ...p, hand: ["Ah", "Kd", "Qs", "Jc"] } : p));
+    const rest = [3, 4, 5, 6, 7, 8, 9, 10];
+    const h = hand(
+      [
+        { type: 1, seat: 1, value: 1000, bombPot: true },
+        ...[2, ...rest].map((seat) => ({ type: 7, seat, value: 1000, bombPot: true })),
+        { type: 9, turn: 1, run: 1, cards: ["2c", "7d", "Jh"] },
+        { type: 9, turn: 1, run: 2, cards: ["3c", "8d", "Th"] },
+        { type: 0, seat: 1 },
+        { type: 7, seat: 2, value: 5000 },
+        ...rest.map((seat) => ({ type: 11, seat })),
+        { type: 7, seat: 1, value: 5000 },
+        { type: 9, turn: 2, run: 1, cards: ["4s"] },
+        { type: 9, turn: 2, run: 2, cards: ["5s"] },
+        { type: 0, seat: 1 },
+        { type: 8, seat: 2, value: 8000 },
+        { type: 11, seat: 1 },
+        { type: 16, seat: 2, value: 8000 },
+        { type: 15 },
+        { type: 10, seat: 2, value: 20000 },
+      ],
+      // (number 8: not Omaha eight)
+      { gameType: "omaha", number: "8", bombPot: true, doubleBoard: true, players: ps, dealerSeat: 10 },
+    );
+    const prep = await prepare([{ name: "a.json", text: download([h]) }], { id: "i", name: "n", at: 0 }, undefined, 100, async () => {});
+    expect(prep.hands).toHaveLength(0);
+    expect(prep.omaha).toHaveLength(1);
+    const rec = prep.omaha![0]!;
+    expect(rec).toMatchObject({ site: "PokerNow", players: 10, hero: "BB", hole: "AhKdQsJc", board: "2c7dJh4s" });
+    const play = playOf(rec)!;
+    expect(play).toMatchObject({ bomb: 5, net: 70 });
+    expect(play.streets.map((s) => [s.street, s.boards, s.pot])).toEqual([
+      ["flop", ["2c7dJh", "3c8dTh"], 50],
+      ["turn", ["2c7dJh4s", "3c8dTh5s"], 100],
+    ]);
+    expect(play.streets[1]!.acts).toBe("SB checks, you bet 40, SB folds");
+    expect(streetRows(rec).map((r) => r.why)).toEqual(["10 players saw the flop: the PLO solver plays heads-up.", "The turn was dealt on two boards: the PLO solver plays one."]);
+  });
+
+  it("counts a hand you weren't dealt into as one without your cards, whatever else is in it", async () => {
+    const out = hand([...blinds, { type: 4, seat: 3 }, { type: 15 }], { players: players().filter((p) => p.id !== ME) });
+    const prep = await prepare([{ name: "a.json", text: download([out]) }], { id: "i", name: "n", at: 0 }, undefined, 100, async () => {});
+    expect(prep.skipped).toMatchObject({ noHero: 1, failed: 0 });
   });
 
   it("goes through Analyze's import: hands kept, a walk skipped, a refused hand listed with its number", async () => {
