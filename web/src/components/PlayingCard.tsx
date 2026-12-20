@@ -15,16 +15,16 @@ export function PlayingCard({ card, size = "md", raised = false }: { card: strin
     size === "xs"
       ? "h-4 min-w-[1.5rem] px-1 text-[10px] rounded-[3px]"
       : size === "sm"
-        ? "h-7 w-6 text-xs rounded-[5px]"
+        ? "h-8 w-6 text-xs rounded-[5px]"
         : size === "lg"
-          ? "h-12 w-10 text-[15px] rounded-lg"
-          : "h-10 w-[2.125rem] text-sm rounded-md";
+          ? "h-14 w-10 text-base rounded-lg"
+          : "h-11 w-8 text-sm rounded-md";
   if (!card)
     return (
       <span
         role="img"
         aria-label="face-down card"
-        className={`inline-block ${box} border border-border/90 bg-surface-2 shadow-xs shadow-black/40 bg-[repeating-linear-gradient(135deg,color-mix(in_srgb,var(--color-surface-3)_85%,transparent)_0_2px,transparent_2px_6px)]`}
+        className={`inline-block shrink-0 ${box} border border-border/90 bg-surface-2 shadow-xs shadow-black/40 bg-[repeating-linear-gradient(135deg,color-mix(in_srgb,var(--color-surface-3)_85%,transparent)_0_2px,transparent_2px_6px)]`}
       />
     );
   const s = SUIT[card[1]!]!;
@@ -33,7 +33,7 @@ export function PlayingCard({ card, size = "md", raised = false }: { card: strin
     <span
       role="img"
       aria-label={`${RANK_NAME[r] ?? r} of ${s.name}`}
-      className={`inline-flex ${box} ${size === "xs" ? "gap-0.5" : "flex-col"} select-none items-center justify-center border bg-card-face font-bold leading-[1.05] tracking-tight ${s.tone} ${
+      className={`inline-flex shrink-0 ${box} ${size === "xs" ? "gap-0.5" : "flex-col gap-0.5"} select-none items-center justify-center border bg-card-face font-bold leading-none tracking-tight ${s.tone} ${
         raised
           ? "border-control shadow-[0_5px_14px_-4px_rgb(0_0_0/0.72),inset_0_1px_0_rgb(255_255_255/0.8)]"
           : "border-black/15 shadow-[0_2px_6px_-2px_rgb(0_0_0/0.6),inset_0_1px_0_rgb(255_255_255/0.7)]"

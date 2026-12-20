@@ -546,7 +546,7 @@ function OneTable({ room, snap, active, side }: { room: Room; snap: RoomSnapshot
                 i < boardShown(hand) ? (
                   <PlayingCard key={i} card={c} />
                 ) : (
-                  <span key={i} aria-hidden className="inline-block h-10 w-[2.125rem] rounded-md border border-border/60 bg-bg/45" />
+                  <span key={i} aria-hidden className="inline-block h-11 w-8 shrink-0 rounded-md border border-border/60 bg-bg/45" />
                 ),
               )}
             </div>
