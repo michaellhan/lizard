@@ -500,7 +500,7 @@ export function SeatView({ hand, sim, p }: { hand: PracticeHand; sim: Sim; p: st
     <li
       aria-label={`${seatLabel(p, hand.players)}${you ? " (you)" : ""}`}
       aria-current={toAct ? "true" : undefined}
-      className={`space-y-1.5 rounded-xl border p-2.5 text-xs transition-colors ${
+      className={`flex flex-col justify-between gap-1.5 rounded-xl border px-2.5 py-2 text-xs transition-colors ${
         toAct
           ? "border-accent bg-surface-2/85 ring-1 ring-accent/35"
           : you

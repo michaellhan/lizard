@@ -546,7 +546,7 @@ function OneTable({ room, snap, active, side }: { room: Room; snap: RoomSnapshot
                 i < boardShown(hand) ? (
                   <PlayingCard key={i} card={c} />
                 ) : (
-                  <span key={i} aria-hidden className="inline-block h-12 w-[2.125rem] rounded-md border border-border/60 bg-bg/45" />
+                  <span key={i} aria-hidden className="inline-block h-10 w-[2.125rem] rounded-md border border-border/60 bg-bg/45" />
                 ),
               )}
             </div>
@@ -567,7 +567,21 @@ function OneTable({ room, snap, active, side }: { room: Room; snap: RoomSnapshot
               {hand.sizes ? ` · your sizes: ${describeSetup({ sizes: hand.sizes }).join(", ")}` : ""}
             </span>
           </div>
-          <ul className="grid grid-cols-[repeat(auto-fill,minmax(6.25rem,1fr))] gap-2.5">
+          <ul
+            className={`grid gap-2.5 ${
+              hand.players <= 2
+                ? "grid-cols-2"
+                : hand.players === 3
+                  ? "grid-cols-3"
+                  : hand.players <= 4
+                    ? "grid-cols-2 sm:grid-cols-4"
+                    : hand.players <= 6
+                      ? "grid-cols-3 sm:grid-cols-6"
+                      : hand.players <= 8
+                        ? "grid-cols-2 sm:grid-cols-4"
+                        : "grid-cols-3 sm:grid-cols-5"
+            }`}
+          >
             {seatsOf(hand.players).map((p) => (
               <SeatView key={p} hand={hand} sim={sim} p={p} />
             ))}
