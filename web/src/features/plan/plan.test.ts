@@ -431,7 +431,7 @@ describe("with nothing to go on", () => {
   it("sends kept hands to be graded", () => {
     const plan = buildPlan(input({ decisions: [d({ verdict: "Not graded", why: "x" })] }));
     expect(plan.first?.text).toMatch(/1 hand kept, none graded/);
-    expect(plan.first?.links[0]?.to).toBe("/analyze");
+    expect(plan.first?.links[0]?.to).toBe("/analyze?tab=grades");
   });
 
   it("says when there's nothing to do over graded decisions", () => {

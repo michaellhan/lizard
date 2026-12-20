@@ -30,6 +30,8 @@ test("Reduced motion stops transitions and keeps the scroll cue, which only foll
   await page.goto("/lizard/analyze/");
   await page.getByLabel("Paste hand histories").fill([hh("stars_6max_srp.txt"), hh("stars_3bet_pot.txt")].join("\n\n\n"));
   await page.getByRole("button", { name: "Import pasted hands" }).click();
+  // (hands of several days are several sessions: all of them at once)
+  await page.getByRole("link", { name: "All hands together" }).click();
   await page.getByRole("tab", { name: "Results" }).click();
   await expect(page.getByRole("region", { name: "Your results" })).toBeVisible();
   expect(await page.getByRole("tab", { name: "Results" }).evaluate((n) => getComputedStyle(n).transitionDuration)).toMatch(/^0s/);

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { DecisionRecord, HandRecord } from "./db";
 import { addHands, decisionsOf, deleteImport, getHand, importsOf, listHands, putDecisions, putHandNotes } from "./hands";
+import { addPloHands, deletePloImport, listPloHands, type PloHandRecord } from "./ploHands";
 
 const hand = (id: string, importId: string, playedAt: number): HandRecord => ({
   id, site: "PokerStars", number: id, played: "", playedAt, hero: "BTN", players: 6, hole: "AhQd", board: "", bb: "$1", potType: "SRP",
@@ -34,5 +35,15 @@ describe("hands", () => {
     const cleared = (await putHandNotes("3", [], " ", 60))!;
     expect(["tags" in cleared, "note" in cleared, cleared.updatedAt]).toEqual([false, false, 60]);
     expect(await putHandNotes("gone", ["x"], "")).toBeUndefined();
+  });
+
+  it("counts an import's PLO hands with its Hold'em ones, lists one of PLO alone, and deletes one import's", async () => {
+    const plo = (id: string, importName: string, importedAt: number) => ({ id, number: id, site: "PokerNow", playedAt: 1, text: "plo!", importName, importedAt }) as PloHandRecord;
+    await addPloHands([plo("p1", "import a", 1), plo("p2", "import a", 1), plo("p3", "night.json", 9)]);
+    const list = importsOf([hand("1", "a", 10)], await listPloHands());
+    expect(list.map((i) => [i.name, i.hands, i.plo, i.chars])).toEqual([["night.json", 0, 1, 4], ["import a", 1, 2, 14]]);
+    expect(await deletePloImport(list[1]!)).toBe(2);
+    expect((await listPloHands()).map((h) => h.id)).toEqual(["p3"]);
+    expect(await deletePloImport(list[1]!)).toBe(0);
   });
 });

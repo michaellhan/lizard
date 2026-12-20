@@ -1,4 +1,4 @@
-// PLO hands imported into Analyze, kept apart from Hold'em's (none of Hold'em's stats, grades or sessions read them), in
+// PLO hands imported into Analyze, kept apart from Hold'em's (none of Hold'em's stats or grades read them; a session lists both: features/analyze/sessions.ts), in
 // the settings store (`kv`) under one key: no new database store, so no migration. A street graded on a solve in Study
 // keeps its grade here, with what graded it. Not in a backup, like the rest of `kv`; the page says so.
 import { kvGet, kvSet } from "./db";
@@ -66,4 +66,12 @@ export async function putPloGrade(id: string, street: "flop" | "turn" | "river",
 
 export async function deletePloHands(): Promise<void> {
   await kvSet(KEY, []);
+}
+
+/** Remove the PLO hands one import brought (its name and time, which its Hold'em hands carry too): how many went. */
+export async function deletePloImport(imp: { name: string; at: number }): Promise<number> {
+  const kept = await listPloHands();
+  const left = kept.filter((h) => h.importedAt !== imp.at || h.importName !== imp.name);
+  if (left.length < kept.length) await kvSet(KEY, left);
+  return kept.length - left.length;
 }

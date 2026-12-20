@@ -3,6 +3,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { HandRecord, SessionRecord } from "@/data/db";
 import { CLASSIC_SITE, PRACTICE_SITE } from "@/data/hands";
+import type { PloHandRecord } from "@/data/ploHands";
 import { filterHands, GAME_EQUILIBRIUM, GAME_WORDS, HAND_FILTERS } from "./analyze";
 import { leakDrillAbout, leakDrillLink } from "./leakDrill";
 import { BREAK, exploitImports, handKind, inSess, isEquilibriumHand, parseSess, sessionImport, sessionsOf, sessKey, sessWords } from "./sessions";
@@ -38,6 +39,17 @@ describe("sessionsOf", () => {
   it("keeps cash and a tournament apart when they overlap on a site", () => {
     const s = sessionsOf([at(0), at(1, { tournament: "T" }), at(2), at(3, { tournament: "T" })]);
     expect(s.map((x) => [x.kind, x.hands.length])).toEqual([["cash", 2], ["tour", 2]]);
+  });
+
+  it("puts PLO hands in the sitting they were dealt in, whose range then covers both, and makes one of PLO alone", () => {
+    const plo = (mins: number) => ({ id: `p${++id}`, number: String(5000 + id), site: "PokerStars", playedAt: T0 + mins * MIN }) as PloHandRecord;
+    // (40 minutes between the Hold'em hands: the PLO ones between them hold the sitting together)
+    const [a, b, p, last, far] = [at(0), at(40), plo(20), plo(55), plo(500)];
+    const s = sessionsOf([a, b], [far, last, p]);
+    expect(s.map((x) => [x.hands.map((h) => h.id), x.plo.map((h) => h.id)])).toEqual([[[a.id, b.id], [p.id, last.id]], [[], [far.id]]]);
+    expect([s[0]!.first - T0, s[0]!.last - T0]).toEqual([0, 55 * MIN]);
+    expect([a, b, p, last, far].map(inSess(s[0]!.key))).toEqual([true, true, true, true, false]);
+    expect(sizes([a, b])).toEqual([1, 1]);
   });
 
   it("keeps two sites apart within a minute", () => {

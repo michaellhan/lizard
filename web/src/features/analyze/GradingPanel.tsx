@@ -5,7 +5,7 @@
 // the frequencies against the answer's, the decisions that lost the most, and CSV and JSON export. Every number says
 // what it stands on: the charts (by frequency, not a solve), the stored preflop solve (by EV, of a class-level model),
 // the library, a read or a solve.
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from "react";
 import { Link, useSearchParams } from "react-router";
 import { VerdictTag } from "@/components/VerdictTag";
 import type { DecisionRecord, HandRecord } from "@/data/db";
@@ -59,7 +59,36 @@ function pfSolvesWords(games: Iterable<PfDemandStatus>, unreached: number): stri
   return parts.length ? ` Preflop: ${parts.join(", ")}.` : null;
 }
 
-export function GradePanel({ hands, decisions, onGraded }: { hands: HandRecord[]; decisions: DecisionRecord[]; onGraded: (ds: DecisionRecord[] | null) => void }) {
+/** Where a run is: its hand of how many, then, with every hand asked, the preflop game it's solving for the decisions that
+ * wait for one (which can take minutes a game). */
+export interface GradeProgress {
+  k: number;
+  n: number;
+  game?: { k: number; n: number };
+}
+
+/** `handle`: what starts a run from outside the panel (a session's "Grade this session"). */
+export interface GradeHandle {
+  start: () => void;
+}
+
+export function GradePanel({
+  hands,
+  decisions,
+  onGraded,
+  onRunning,
+  forget = true,
+  handle,
+}: {
+  hands: HandRecord[];
+  decisions: DecisionRecord[];
+  onGraded: (ds: DecisionRecord[] | null) => void;
+  /** where a run is, for a line elsewhere on the page; null once it ends (a stable function) */
+  onRunning?: (p: GradeProgress | null) => void;
+  /** offer to forget every grade kept (not from one session's review: it would take the others' too) */
+  forget?: boolean;
+  handle?: Ref<GradeHandle>;
+}) {
   const getSolver = useSolver();
   const status = useRuntime((s) => s.status);
   // (the setting, not the status: nothing has started the solver until a run does)
@@ -196,6 +225,17 @@ export function GradePanel({ hands, decisions, onGraded }: { hands: HandRecord[]
     const p = deepenPlan(hands, decisions, every);
     void run("all", p.hands, new Set(), p.left, p.reads);
   };
+  useImperativeHandle(handle, () => ({
+    start: () => {
+      if (!running && hands.length) start();
+    },
+  }));
+  const at = prog && `${prog.k} ${prog.n}${pfGame ? ` ${pfGame.k} ${pfGame.n}` : ""}`;
+  useEffect(() => {
+    const [k, n, gk, gn] = at?.split(" ").map(Number) ?? [];
+    onRunning?.(at ? { k: k!, n: n!, ...(gk ? { game: { k: gk, n: gn! } } : {}) } : null);
+  }, [at, onRunning]);
+  useEffect(() => () => onRunning?.(null), [onRunning]);
   const plan = planned?.scope === scope && planned.of === hands ? planned.left : null;
   const asks = plan ? STREETS.reduce((t, s) => t + plan[s], 0) : 0;
 
@@ -233,7 +273,8 @@ export function GradePanel({ hands, decisions, onGraded }: { hands: HandRecord[]
           </button>
         )}
         <span className="flex-1" />
-        {decisions.length > 0 &&
+        {forget &&
+          decisions.length > 0 &&
           !running &&
           (arm ? (
             <>

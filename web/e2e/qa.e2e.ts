@@ -157,8 +157,8 @@ Total pot $240 Main pot $120. Side pot $120. | Rake $0
   await page.getByRole("button", { name: "Import pasted hands" }).click();
   await expect(page.getByRole("row", { name: /^Hand / }).first()).toBeVisible();
   await expect(page.getByRole("row", { name: /^Hand / }).first()).toContainText("3bet pot120");
-  await page.getByRole("tab", { name: "Sessions" }).click();
-  await expect(page.getByText("won +10.0bb").first()).toBeVisible();
+  // (one session's hands open it)
+  await expect(page.getByRole("region", { name: "Session summary" })).toContainText("Won +10.0bb");
   await clean(page, problems);
 });
 
@@ -219,11 +219,13 @@ test("9. PokerStars and GGPoker histories come in, and a malformed one is turned
   await box.fill(hh("stars_6max_srp.txt"));
   await page.getByRole("button", { name: "Import pasted hands" }).click();
   await expect(result).toContainText(/1|imported/);
-  // (with hands kept, the paste box is on the Import tab)
-  await page.getByRole("tab", { name: "Import" }).click();
+  // (the import opened its session: the paste box is back on the import page, as after the next one)
+  const back = page.getByRole("link", { name: "Import & sessions" });
+  await back.click();
   await box.fill(hh("gg_allin_preflop.txt"));
   await page.getByRole("button", { name: "Import pasted hands" }).click();
   await expect(result).toContainText(/1|imported/);
+  await back.click();
   await box.fill("This isn't a hand history.\nNor is this.");
   await page.getByRole("button", { name: "Import pasted hands" }).click();
   await expect(result).toContainText(/no hands|0|not/i);
@@ -237,6 +239,8 @@ test("10. A session graded, and its biggest mistake opened in Study", async ({ p
   const bad = hh("stars_6max_srp.txt").replace("[Ah Qd]", "[7c 2d]");
   await box.fill([bad, hh("stars_3bet_pot.txt"), hh("gg_limped_multiway.txt")].join("\n\n\n"));
   await page.getByRole("button", { name: "Import pasted hands" }).click();
+  // (hands of several days are several sessions: all of them at once)
+  await page.getByRole("link", { name: "All hands together" }).click();
   await page.getByRole("tab", { name: "Grades & leaks" }).click();
   await page.locator("select").filter({ has: page.locator('option[value="library"]') }).selectOption("library");
   await noPreflopSolves(page);
@@ -997,6 +1001,8 @@ test("10b. The filters narrow every report, in the URL, and a breakdown's row op
   await page.goto("/lizard/analyze/");
   await page.getByLabel("Paste hand histories").fill([hh("stars_6max_srp.txt"), hh("stars_3bet_pot.txt"), hh("gg_limped_multiway.txt")].join("\n\n\n"));
   await page.getByRole("button", { name: "Import pasted hands" }).click();
+  // (hands of several days are several sessions: all of them at once)
+  await page.getByRole("link", { name: "All hands together" }).click();
   await page.getByRole("tab", { name: "Grades & leaks" }).click();
   await page.locator("select").filter({ has: page.locator('option[value="library"]') }).selectOption("library");
   await noPreflopSolves(page);
@@ -1053,6 +1059,8 @@ test("10c. Review's plan starts empty, reads what's graded, and its practice ste
 
   await page.getByLabel("Paste hand histories").fill([hh("stars_6max_srp.txt"), hh("stars_3bet_pot.txt"), hh("gg_limped_multiway.txt")].join("\n\n\n"));
   await page.getByRole("button", { name: "Import pasted hands" }).click();
+  // (hands of several days are several sessions: all of them at once)
+  await page.getByRole("link", { name: "All hands together" }).click();
   await page.getByRole("tab", { name: "Grades & leaks" }).click();
   await page.locator("select").filter({ has: page.locator('option[value="library"]') }).selectOption("library");
   await noPreflopSolves(page);
@@ -1206,10 +1214,7 @@ test("10g. A site's raises past 10% of the solve's size: the games at the hands'
   const later = hand(4, "bb", ["villain_1: raises $1.50 to $2.50", "HeroName: raises $7.50 to $10", "villain_1: folds", "Uncalled bet ($7.50) returned to HeroName", "HeroName collected $5 from pot"]);
   const graded = async (text: string) => {
     await page.goto("/lizard/analyze/");
-    // (with hands kept, the box to paste more is under Import)
-    const box = page.getByLabel("Paste hand histories");
-    if (!(await box.isVisible())) await page.getByText(/^Import( more)?( hands)?$/).first().click();
-    await box.fill(text);
+    await page.getByLabel("Paste hand histories").fill(text);
     await page.getByRole("button", { name: "Import pasted hands" }).click();
     await expect(page.getByRole("status", { name: "Import result" })).toBeVisible();
     await page.getByRole("tab", { name: "Grades & leaks" }).click();

@@ -3,7 +3,7 @@
 // what's skipped and why, a hand imported twice kept once, the hands table's filters in the URL, a hand replayed with
 // its Study links, grading against a stubbed solver (the charts preflop, the library on one flop), and deleting an
 // import, and the classic app's My hands imported read only. (In order: the tests share this file's database.)
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router";
@@ -62,7 +62,8 @@ function Where() {
   const l = useLocation();
   return <p data-testid="where">{`${l.pathname}${l.search}`}</p>;
 }
-const open = (q = "", rowLimit?: number) =>
+// (the bare link, `open("")`, is the import page: every hand at once is the Hands view)
+const open = (q = "tab=hands", rowLimit?: number) =>
   render(
     <MemoryRouter initialEntries={[`/analyze${q ? `?${q}` : ""}`]}>
       <Routes>
@@ -72,17 +73,24 @@ const open = (q = "", rowLimit?: number) =>
     </MemoryRouter>,
   );
 const handRows = () => screen.queryAllByRole("row").filter((r) => /^Hand /.test(r.getAttribute("aria-label") ?? ""));
-// (the page's views are tabs, one's content at a time, once hands are kept; the filter bar's selects fold away until
-// "Filters" is pressed)
+// (the page's views are tabs, one's content at a time, over every hand or one session's; the filter bar's selects fold away
+// until "Filters" is pressed)
 const tab = (name: string) => fireEvent.click(screen.getByRole("tab", { name }));
+const home = () => {
+  const back = screen.queryByRole("link", { name: /Import & sessions$/ });
+  if (back) fireEvent.click(back);
+};
+const allHands = () => {
+  home();
+  fireEvent.click(screen.getByRole("link", { name: "All hands together" }));
+};
+const reviews = () => within(screen.getByRole("list", { name: "Sessions to review" })).getAllByRole("link");
 const showFilters = () => {
   const b = screen.getByRole("button", { name: /^Filters/ });
   if (b.getAttribute("aria-expanded") !== "true") fireEvent.click(b);
 };
 const paste = async (text: string) => {
-  // (the paste box is the Import tab's once hands are kept)
-  const imp = screen.queryByRole("tab", { name: "Import" });
-  if (imp && imp.getAttribute("aria-selected") !== "true") fireEvent.click(imp);
+  home();
   fireEvent.change(screen.getByRole("textbox", { name: "Paste hand histories" }), { target: { value: text } });
   fireEvent.click(screen.getByRole("button", { name: "Import pasted hands" }));
   return screen.findByRole("status", { name: "Import result" });
@@ -93,25 +101,57 @@ describe("AnalyzePage", () => {
   // below turns it on)
   beforeEach(() => localStorage.setItem("lizard.kept.v1.pfSolveBudget", "0"));
   it("imports pasted hands, says what it skipped, and keeps a hand imported twice once", async () => {
-    open();
+    open("");
     // nothing kept: the import box alone
     expect(await screen.findByRole("region", { name: "Import" })).toBeInTheDocument();
     expect(screen.queryByRole("tablist", { name: "Analyze views" })).toBeNull();
     const res = await paste([HH("stars_6max_srp.txt"), HH("stars_3bet_pot.txt"), OMAHA].join("\n\n"));
     expect(res).toHaveTextContent("Pasted hands: 3 hands read, 2 to keep (2 new, 0 already kept from an earlier import).");
-    expect(res).toHaveTextContent("1 PLO hand kept apart from Hold'em's: Analyze PLO.");
+    expect(res).toHaveTextContent("1 PLO hand too (1 new), under PLO in its session.");
     expect(res).not.toHaveTextContent("not Hold'em");
-    await waitFor(() => expect(handRows()).toHaveLength(2));
-    // newest played first
-    expect(handRows().map((r) => r.getAttribute("aria-label"))).toEqual(["Hand 249876543210", "Hand 249012345678"]);
-    tab("Import");
+    // two nights: the import box still first, then each as a session of its own, the PLO hand in with the one it was played in
+    await waitFor(() => expect(reviews()).toHaveLength(2));
+    expect(screen.getByRole("region", { name: "Import" }).compareDocumentPosition(screen.getByRole("list", { name: "Sessions to review" })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(reviews()[0]).toHaveTextContent("Thu, Apr 18, 2024");
+    expect(reviews()[1]).toHaveTextContent("Sat, Mar 2, 2024");
+    expect(reviews()[1]).toHaveTextContent("2 hands: 1 Hold'em, 1 PLO");
+    for (const r of reviews()) expect(r).toHaveTextContent("Just imported");
     expect(within(screen.getByRole("region", { name: "Imports" })).getByText("Pasted hands")).toBeInTheDocument();
-    expect(screen.getByText(/^2 hands kept, \d+ kB of history text/)).toBeInTheDocument();
+    expect(screen.getByText(/^3 hands kept, \d+ kB of history text/)).toBeInTheDocument();
+    allHands();
+    expect(handRows().map((r) => r.getAttribute("aria-label"))).toEqual(["Hand 249876543210", "Hand 249012345678"]);
 
     const again = await paste(HH("stars_6max_srp.txt"));
     expect(again).toHaveTextContent("1 hand read, 1 to keep (0 new, 1 already kept from an earlier import).");
-    tab("Hands");
+    // hands of one session open it, kept before or not: its own hands, and its PLO beside them
+    expect(await screen.findByRole("heading", { level: 1, name: "Sat, Mar 2, 2024, 21:14" })).toBeInTheDocument();
+    await waitFor(() => expect(handRows().map((r) => r.getAttribute("aria-label"))).toEqual(["Hand 249012345678"]));
+    await waitFor(() => expect(screen.getByRole("region", { name: "Session summary" })).toHaveTextContent(/Won \+\d/));
+    tab("PLO");
+    expect(await screen.findByRole("table", { name: "PLO hands" })).toHaveTextContent("AhQdKc2s");
+    fireEvent.click(screen.getByRole("link", { name: /^Newer session/ }));
+    expect(await screen.findByRole("heading", { level: 1, name: "Thu, Apr 18, 2024, 22:05" })).toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: "PLO" })).toBeNull();
+    allHands();
     expect(handRows()).toHaveLength(2);
+  });
+
+  it("takes a history pasted or dropped anywhere on the import page, and leaves a paste into a field to the field", async () => {
+    open("");
+    await screen.findByRole("region", { name: "Import" });
+    await act(async () => {}); // (the page's listeners are on once its effects have run)
+    const clip = (text: string) => ({ clipboardData: { files: [], getData: () => text } });
+    fireEvent.paste(screen.getByRole("textbox", { name: "Paste hand histories" }), clip(HH("stars_6max_srp.txt")));
+    fireEvent.paste(document.body, clip("  "));
+    expect(screen.queryByRole("status", { name: "Import result" })).toBeNull();
+    fireEvent.paste(document.body, clip(HH("stars_6max_srp.txt")));
+    expect(await screen.findByRole("status", { name: "Import result" })).toHaveTextContent("1 hand read, 1 to keep");
+    // (kept already or not, it lands in its session)
+    expect(await screen.findByRole("region", { name: "Session summary" })).toBeInTheDocument();
+    home();
+    const file = new File([HH("stars_3bet_pot.txt")], "night.txt", { type: "text/plain" });
+    fireEvent.drop(document.body, { dataTransfer: { types: ["Files"], files: [file], items: [] } });
+    expect(await screen.findByText(/^night\.txt: 1 hand read/)).toBeInTheDocument();
   });
 
   it("lists hands with filters in the URL, and replays one with a Study link at each of your decisions", async () => {
@@ -161,12 +201,12 @@ describe("AnalyzePage", () => {
       new File([HH("stars_9max_mtt_ante.txt")], "mtt.txt", { type: "text/plain" }),
       new File(["not a hand"], "notes.png", { type: "image/png" }),
     ];
-    tab("Import");
+    home();
     fireEvent.change(screen.getByLabelText("Choose hand-history files"), { target: { files } });
     const res = await screen.findByRole("status", { name: "Import result" });
     expect(res).toHaveTextContent("2 files: 2 hands read, 2 to keep (2 new, 0 already kept from an earlier import).");
     expect(res).toHaveTextContent("gg.txt: 1 read, 1 to keep");
-    tab("Hands");
+    allHands();
     await waitFor(() => expect(handRows()).toHaveLength(4));
     const mtt = screen.getByRole("row", { name: "Hand 250123456789" });
     fireEvent.click(within(mtt).getByRole("button", { name: /^Open the hand/ }));
@@ -183,7 +223,7 @@ describe("AnalyzePage", () => {
     expect(prizes).toHaveLength(4);
     expect(prizes[0]).toHaveAttribute("href", `/tournaments?${q}`);
 
-    tab("Import");
+    home();
     fireEvent.change(screen.getByLabelText("Choose hand-history files"), { target: { files: [new File(["x"], "a.png", { type: "image/png" })] } });
     expect(await screen.findByRole("alert")).toHaveTextContent("None of the 1 files is a hand history (.txt, .xml, .log, .hh, or PokerNow's .json).");
   });
@@ -381,7 +421,8 @@ describe("AnalyzePage", () => {
     expect(within(again).getByRole("group", { name: "Your options" })).toBeInTheDocument();
     fireEvent.click(within(again).getByRole("button", { name: "Close" }));
     expect(screen.queryByRole("region", { name: "Leak drill" })).toBeNull();
-    expect(screen.getByTestId("where").textContent).toBe("/analyze");
+    // (closed, the page stays over the hands it was dealt from: the bare link is the import page)
+    expect(screen.getByTestId("where").textContent).toBe("/analyze?tab=grades");
   });
 
   it("adds up your results over the hands the filters show, with the running total hand by hand", async () => {
@@ -517,19 +558,19 @@ describe("AnalyzePage", () => {
   });
 
   it("lists the first hands of many, and deletes an import with its hands", async () => {
-    open("", 3);
+    open("tab=hands", 3);
     await waitFor(() => expect(handRows()).toHaveLength(3));
     fireEvent.click(screen.getByRole("button", { name: "Show all 4 hands" }));
     expect(handRows()).toHaveLength(4);
-    tab("Import");
+    home();
     const imports = screen.getByRole("region", { name: "Imports" });
     const pasted = within(imports).getByText("Pasted hands").closest("li")!;
     fireEvent.click(within(pasted).getByRole("button", { name: "Delete this import" }));
-    fireEvent.click(within(pasted).getByRole("button", { name: "Delete 2 hands, 1 with your tags or note" }));
+    fireEvent.click(within(pasted).getByRole("button", { name: "Delete 3 hands, 1 with your tags or note" }));
     await waitFor(() => expect(within(screen.getByRole("region", { name: "Imports" })).getByText(/^2 hands kept/)).toBeInTheDocument());
-    tab("Hands");
+    allHands();
     await waitFor(() => expect(handRows()).toHaveLength(2));
-    tab("Import");
+    home();
     expect(within(screen.getByRole("region", { name: "Imports" })).queryByText("Pasted hands")).toBeNull();
   });
 
@@ -541,7 +582,7 @@ describe("AnalyzePage", () => {
   it("imports the classic app's My hands on request, read only, and says when it keeps none", async () => {
     open();
     await waitFor(() => expect(handRows()).toHaveLength(2));
-    tab("Import");
+    home();
     fireEvent.click(screen.getByRole("button", { name: "Import its My hands" }));
     expect(await screen.findByText("The older gto-solver site keeps no hands in this browser.")).toBeInTheDocument();
     expect((await indexedDB.databases()).map((d) => d.name)).not.toContain("gto-store");
@@ -565,7 +606,7 @@ describe("AnalyzePage", () => {
     fireEvent.click(screen.getByRole("button", { name: "Import its My hands" }));
     expect(await screen.findByText("From the older gto-solver site (IndexedDB): 2 hands read; 1 hand imported; left out: no hole cards (1).")).toBeInTheDocument();
     expect(await within(screen.getByRole("region", { name: "Imports" })).findByText("Classic app, My hands")).toBeInTheDocument();
-    tab("Hands");
+    allHands();
     await waitFor(() => expect(handRows()).toHaveLength(3));
     const row = handRows().find((r) => r.textContent?.includes("classic"))!;
     expect(row).toHaveTextContent("SRP");
@@ -577,7 +618,7 @@ describe("AnalyzePage", () => {
     expect(within(hand).getByRole("group", { name: "Your tags and note" })).toHaveTextContent("classicbet small");
 
     // again: nothing new; the classic database as it was
-    tab("Import");
+    home();
     fireEvent.click(screen.getByRole("button", { name: "Import its My hands" }));
     expect(await screen.findByText("From the older gto-solver site (IndexedDB): 2 hands read; 0 hands imported, 1 hand already here; left out: no hole cards (1).")).toBeInTheDocument();
     const d = await new Promise<IDBDatabase>((resolve) => {
@@ -648,7 +689,7 @@ describe("AnalyzePage", () => {
   it("reads a dropped folder through, subfolders and all", async () => {
     open();
     await waitFor(() => expect(handRows()).toHaveLength(3));
-    tab("Import");
+    home();
     const tree = dirEntry("hh", [
       fileEntry("hh/winamax.txt", HH("winamax_mtt_ante.txt")),
       dirEntry("hh/2024", [fileEntry("hh/2024/888.txt", HH("888_6max_srp.txt")), fileEntry("hh/2024/notes.png", "x")]),
@@ -658,7 +699,7 @@ describe("AnalyzePage", () => {
     const res = await screen.findByRole("status", { name: "Import result" });
     expect(res).toHaveTextContent("hh (2 files): 2 hands read, 2 to keep (2 new, 0 already kept from an earlier import).");
     expect(res).toHaveTextContent("hh/2024/888.txt: 1 read, 1 to keep");
-    tab("Hands");
+    allHands();
     await waitFor(() => expect(handRows()).toHaveLength(5));
   });
 
@@ -675,7 +716,7 @@ describe("AnalyzePage", () => {
   it("folds each file's count away past a few files", async () => {
     open();
     await waitFor(() => expect(handRows()).toHaveLength(5));
-    tab("Import");
+    home();
     const tree = dirEntry("many", Array.from({ length: 9 }, (_, i) => fileEntry(`many/s${i + 1}.txt`, HH("888_6max_srp.txt"))));
     const drop = screen.getByRole("textbox", { name: "Paste hand histories" }).parentElement!;
     fireEvent.drop(drop, { dataTransfer: { items: [{ webkitGetAsEntry: () => tree }], files: [] } });

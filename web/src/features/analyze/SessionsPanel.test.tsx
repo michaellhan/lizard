@@ -32,7 +32,8 @@ function Where() {
   const l = useLocation();
   return <p data-testid="where">{`${l.pathname}${l.search}`}</p>;
 }
-const open = (q = "") =>
+// (the bare link is the import page: every hand at once is the Hands view)
+const open = (q = "tab=hands") =>
   render(
     <MemoryRouter initialEntries={[`/analyze${q ? `?${q}` : ""}`]}>
       <Routes>
@@ -100,7 +101,7 @@ describe("Your sessions", () => {
     expect(screen.getByRole("combobox", { name: "Games" })).toHaveValue("tour");
   });
 
-  it("makes a session a filter: the hands, the report, grading and links follow, and All sessions lets go", async () => {
+  it("opens a session as a review of its own: the hands, the report and grading are its alone, and the way back", async () => {
     const [a, b] = [hand(T0), hand(T0 + DAY)];
     await seed([a, b], [dec(a, { verdict: "Mistake", freq: 0.1, mix: [["raise", 0.1, null], ["fold", 0.9, null]] }), dec(b)]);
     open();
@@ -110,37 +111,53 @@ describe("Your sessions", () => {
     const list = await screen.findByRole("list", { name: "Sessions" });
     fireEvent.click(within(list).getByRole("button", { name: /^Session PokerStars cash, 2026-01-01 12:00$/ }));
     await waitFor(() => expect(search().get("sess")).toBe(sessionsOf([a, b])[0]!.key));
-    expect(within(screen.getByRole("list", { name: "Sessions" })).getAllByRole("listitem")).toHaveLength(1);
-    expect(screen.queryByRole("combobox", { name: "Games" })).toBeNull();
+    expect(screen.getByRole("heading", { level: 1, name: "Thu, Jan 1, 2026, 12:00" })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Session summary" })).toHaveTextContent("1 of 1 decisions graded · 1 outside the mix");
+    expect(within(screen.getByRole("region", { name: "Hands" })).getAllByRole("row")).toHaveLength(2);
+    expect(screen.getByRole("row", { name: `Hand ${a.number}` })).toHaveTextContent("Mistake");
+    expect(screen.queryByRole("tab", { name: "Sessions" })).toBeNull();
     await tab("Grades & leaks");
     expect(await screen.findByRole("button", { name: "Grade 1 hand" })).toBeInTheDocument();
+    // (forgetting them forgets every session's: that's offered over all the hands)
+    expect(screen.queryByRole("button", { name: "Forget the grades" })).toBeNull();
     // a hand linked from the report stays in the session
     const report = screen.getByLabelText("Report");
     fireEvent.click(within(report).getAllByRole("link", { name: /^Hand / })[0]!);
     await waitFor(() => expect(search().get("hand")).toBe(a.id));
     expect(search().get("sess")).toBe(sessionsOf([a, b])[0]!.key);
-    await tab("Sessions");
-    fireEvent.click(screen.getByRole("button", { name: "All sessions" }));
-    await waitFor(() => expect(search().has("sess")).toBe(false));
-    expect(within(screen.getByRole("list", { name: "Sessions" })).getAllByRole("listitem")).toHaveLength(2);
+    // its misses, dealt from it alone
+    fireEvent.click(screen.getByRole("button", { name: "Review 1 miss" }));
+    await waitFor(() => expect(search().get("miss")).toBe("1"));
+    // the session after it, then back to the import page
+    fireEvent.click(screen.getByRole("link", { name: "Newer session, Fri, Jan 2, 2026, 12:00" }));
+    await waitFor(() => expect(search().get("sess")).toBe(sessionsOf([a, b])[1]!.key));
+    expect(screen.queryByRole("link", { name: /^Newer session/ })).toBeNull();
+    fireEvent.click(screen.getByRole("link", { name: /Import & sessions$/ }));
+    expect(await screen.findByRole("region", { name: "Import" })).toBeInTheDocument();
+    expect(search().size).toBe(0);
+    expect(within(screen.getByRole("list", { name: "Sessions to review" })).getAllByRole("link").map((l) => l.textContent)).toEqual([expect.stringContaining("No misses"), expect.stringContaining("1 miss")]);
   });
 
-  it("clears a session with the other filters", async () => {
-    const a = hand(T0);
-    await seed([a]);
-    open(`sess=${encodeURIComponent(sessionsOf([a])[0]!.key)}&pos=BTN`);
-    fireEvent.click(await screen.findByRole("button", { name: "Clear filters" }));
-    await waitFor(() => expect(search().has("sess")).toBe(false));
-    expect(search().has("pos")).toBe(false);
-  });
-
-  it("keeps the session picked in view when the other filters leave it no hands", async () => {
+  it("clears the filters inside a session, and stays in it", async () => {
     const a = hand(T0);
     await seed([a]);
     open(`sess=${encodeURIComponent(sessionsOf([a])[0]!.key)}&pos=BB`);
-    await tab("Sessions");
-    const [row] = within(await screen.findByRole("list", { name: "Sessions" })).getAllByRole("listitem");
-    expect(row).toHaveTextContent("0 of 1 hand");
+    expect(await screen.findByRole("status", { name: "Sample after filtering" })).toHaveTextContent("Showing 0 hands of 1");
+    fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+    await waitFor(() => expect(search().has("pos")).toBe(false));
+    expect(search().has("sess")).toBe(true);
+    expect(screen.queryByRole("button", { name: "Clear filters" })).toBeNull();
+  });
+
+  it("steps through a session's hands in the order listed", async () => {
+    const hs = [hand(T0), hand(T0 + 60_000), hand(T0 + 120_000)];
+    await seed(hs, [dec(hs[1]!, { verdict: "Blunder", evLossBb: 3 })]);
+    open(`sess=${encodeURIComponent(sessionsOf(hs)[0]!.key)}`);
+    fireEvent.click(await screen.findByRole("button", { name: "Worst plays" }));
+    fireEvent.click(screen.getByRole("row", { name: `Hand ${hs[1]!.number}` }));
+    await waitFor(() => expect(search().get("hand")).toBe(hs[1]!.id));
+    expect(await screen.findByRole("button", { name: "Open the hand played 2026-01-01 12:01" })).toBeInTheDocument();
+    expect(within(screen.getByRole("region", { name: "Hands" })).getAllByRole("row")[1]).toHaveAccessibleName(`Hand ${hs[1]!.number}`);
   });
 
   it("says what's become of a link: its range changed, not kept here, or unreadable, and shows no other hands", async () => {
@@ -149,20 +166,15 @@ describe("Your sessions", () => {
     const stale = sessKey({ kind: "cash", site: "PokerStars", first: T0, last: T0 + 60_000 });
     const q = (s: string) => `sess=${encodeURIComponent(s)}`;
     open(q(stale));
-    await tab("Sessions");
     expect(await screen.findByRole("status", { name: "Session not found" })).toHaveTextContent("Changed: 1 hand kept in that time");
     cleanup();
     open(q(sessKey({ kind: "cash", site: "GGPoker", first: T0, last: T0 })));
-    await tab("Sessions");
     expect(await screen.findByRole("status", { name: "Session not found" })).toHaveTextContent("Not kept here: GGPoker cash, 2026-01-01 12:00");
     cleanup();
     open(q("nonsense"));
-    await tab("Sessions");
-    expect(await screen.findByRole("status", { name: "Session not found" })).toHaveTextContent("That session can't be read");
-    await tab("Grades & leaks");
-    expect(await screen.findByRole("button", { name: "Grade 0 hands" })).toBeDisabled();
-    await tab("Sessions");
     const st = await screen.findByRole("status", { name: "Session not found" });
+    expect(st).toHaveTextContent("That session can't be read");
+    expect(screen.queryAllByRole("row", { name: /^Hand / })).toHaveLength(0);
     fireEvent.click(within(st).getByRole("button", { name: "All sessions" }));
     await waitFor(() => expect(search().has("sess")).toBe(false));
   });
@@ -237,7 +249,7 @@ describe("Your sessions", () => {
     expect(screen.queryByLabelText("Versions compared")).toBeNull();
   });
 
-  it("hides the line and the comparison under a session and the filters that pick hands by how they went", async () => {
+  it("hides the line and the comparison under the filters that pick hands by how they went", async () => {
     const hs = Array.from({ length: 330 }, (_, k) => hand(T0 + k * DAY));
     await seed(hs, hs.map((h) => dec(h)));
     open("q=PokerStars");
@@ -247,11 +259,6 @@ describe("Your sessions", () => {
     await waitFor(() => expect(p).toHaveTextContent("No line while the EV lost, tag or search filters are on."));
     expect(within(p).queryByRole("figure")).toBeNull();
     expect(screen.queryByLabelText("Latest sessions against before")).toBeNull();
-    cleanup();
-    open(`sess=${encodeURIComponent(sessionsOf(hs)[0]!.key)}`);
-    await tab("Sessions");
-    await panel();
-    expect(within(await panel()).queryByRole("figure")).toBeNull();
   });
 
   it("says how many more decisions make a line, and lists 50 sessions until asked", async () => {
@@ -293,7 +300,8 @@ describe("Your sessions", () => {
     fireEvent.click(within(screen.getByRole("list", { name: "Sessions" })).getByRole("button", { name: `Session ${sessWords(sessionsOf(hs).find((s) => s.hands[0]!.id === hs[2]!.id)!.key)}` }));
     await waitFor(() => expect(screen.getByLabelText("Leak drill")).toHaveTextContent("None of this leak's graded decisions is in these hands."));
     expect(screen.getByLabelText("Leak drill")).not.toHaveTextContent("is graded with its mix");
-    fireEvent.click(screen.getByRole("button", { name: "All sessions" }));
+    cleanup();
+    open("drill=pf:RFI");
     await waitFor(() => expect(within(screen.getByLabelText("Leak drill")).getByLabelText("Drill score")).toHaveTextContent("1 of 2 drilled"));
     cleanup();
     open("drill=pf:Limp");
@@ -386,26 +394,6 @@ describe("Your sessions", () => {
     await within(p).findByRole("list", { name: "Sessions" });
     expect(p).toHaveTextContent("Over the 2 hands the filters show, of 3 kept.");
     expect(within(within(p).getByRole("list", { name: "Sessions" })).getAllByRole("listitem")[0]).toHaveTextContent("2 of 3 hands");
-  });
-
-  it("brings the session picked into view, and gives focus to the heading when it lets go", async () => {
-    const scroll = vi.fn();
-    Element.prototype.scrollIntoView = scroll;
-    try {
-      const hs = [hand(T0), hand(T0 + DAY)];
-      await seed(hs);
-      open();
-      await tab("Sessions");
-      const list = await screen.findByRole("list", { name: "Sessions" });
-      scroll.mockClear();
-      fireEvent.click(within(list).getAllByRole("button", { name: /^Session / })[0]!);
-      await waitFor(() => expect(scroll).toHaveBeenCalled());
-      expect(scroll.mock.contexts.some((el) => (el as Element).tagName === "LI")).toBe(true);
-      fireEvent.click(await screen.findByRole("button", { name: "All sessions" }));
-      expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Your sessions" }));
-    } finally {
-      delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
-    }
   });
 
   it("reads the block under a tap", async () => {

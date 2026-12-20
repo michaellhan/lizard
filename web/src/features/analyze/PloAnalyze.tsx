@@ -5,6 +5,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router";
 import { GamePicker, NotForGame } from "@/components/GamePicker";
+import { PhoneColumns } from "@/components/PhoneColumns";
 import { VerdictTag } from "@/components/VerdictTag";
 import { addPloHands, deletePloHands, listPloHands, type PloHandRecord } from "@/data/ploHands";
 import { PLO4 } from "@/engine/registry";
@@ -34,8 +35,6 @@ export function PloAnalyze() {
   const [hands, setHands] = useState<PloHandRecord[] | null>(null);
   const [text, setText] = useState("");
   const [said, setSaid] = useState<string | null>(null);
-  const [open, setOpen] = useState<string | null>(null);
-  const [shown, setShown] = useState(ROWS);
   const [sure, setSure] = useState(false);
   const reload = () => void listPloHands().then(setHands);
   useEffect(reload, []);
@@ -100,30 +99,7 @@ export function PloAnalyze() {
           <p className="text-sm">
             {hands.length.toLocaleString("en-US")} PLO {hands.length === 1 ? "hand" : "hands"}, {hands.filter((h) => h.grades && Object.keys(h.grades).length).length.toLocaleString("en-US")} with a street graded. Not in a backup.
           </p>
-          <div className="scroll-x">
-            <table aria-label="PLO hands" className="w-full text-xs sm:text-sm">
-              <thead className="text-left text-muted">
-                <tr>
-                  <th className="py-1 pr-2 sm:pr-3 font-normal">Played</th>
-                  <th className="py-1 pr-2 sm:pr-3 font-normal">Seat</th>
-                  <th className="py-1 pr-2 sm:pr-3 font-normal">Cards</th>
-                  <th className="py-1 pr-2 sm:pr-3 font-normal">Board</th>
-                  <th className="py-1 text-right font-normal sm:pr-3">Result</th>
-                  <th className="hidden py-1 font-normal sm:table-cell">Graded</th>
-                </tr>
-              </thead>
-              <tbody>
-                {hands.slice(0, shown).map((h) => (
-                  <HandRow key={h.id} h={h} open={open === h.id} onToggle={() => setOpen(open === h.id ? null : h.id)} />
-                ))}
-              </tbody>
-            </table>
-          </div>
-          {hands.length > shown && (
-            <button type="button" className={buttonClass} onClick={() => setShown((s) => s + ROWS)}>
-              Show {Math.min(ROWS, hands.length - shown)} more
-            </button>
-          )}
+          <PloHandsTable hands={hands} />
           <div className="flex flex-wrap items-center gap-2 text-sm">
             {sure ? (
               <>
@@ -155,6 +131,42 @@ export function PloAnalyze() {
   );
 }
 
+/** PLO hands a row each, opening to how it was played and what can grade each street. */
+export function PloHandsTable({ hands }: { hands: readonly PloHandRecord[] }) {
+  const [open, setOpen] = useState<string | null>(null);
+  const [shown, setShown] = useState(ROWS);
+  return (
+    <div className="space-y-2">
+      <PhoneColumns hidden={["Graded"]}>
+        <div className="scroll-x">
+          <table aria-label="PLO hands" className="w-full text-xs sm:text-sm">
+            <thead className="text-left text-muted">
+              <tr>
+                <th className="py-1 pr-2 font-normal sm:pr-3">Played</th>
+                <th className="py-1 pr-2 font-normal sm:pr-3">Seat</th>
+                <th className="py-1 pr-2 font-normal sm:pr-3">Cards</th>
+                <th className="py-1 pr-2 font-normal sm:pr-3">Board</th>
+                <th className="py-1 text-right font-normal sm:pr-3">Result</th>
+                <th className="phone-col py-1 pl-2 font-normal sm:pl-0">Graded</th>
+              </tr>
+            </thead>
+            <tbody>
+              {hands.slice(0, shown).map((h) => (
+                <HandRow key={h.id} h={h} open={open === h.id} onToggle={() => setOpen(open === h.id ? null : h.id)} />
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </PhoneColumns>
+      {hands.length > shown && (
+        <button type="button" className={buttonClass} onClick={() => setShown((s) => s + ROWS)}>
+          Show {Math.min(ROWS, hands.length - shown)} more
+        </button>
+      )}
+    </div>
+  );
+}
+
 function HandRow({ h, open, onToggle }: { h: PloHandRecord; open: boolean; onToggle: () => void }) {
   const graded = Object.keys(h.grades ?? {}).length;
   const play = useMemo(() => playOf(h), [h]);
@@ -175,7 +187,7 @@ function HandRow({ h, open, onToggle }: { h: PloHandRecord; open: boolean; onTog
           ))}
         </td>
         <td className="py-1 text-right font-mono whitespace-nowrap sm:pr-3">{play?.net == null ? "–" : `${signed(play.net)}bb`}</td>
-        <td className="hidden py-1 sm:table-cell">{graded ? `${graded} street${graded === 1 ? "" : "s"}` : "–"}</td>
+        <td className="phone-col py-1 pl-2 sm:pl-0">{graded ? `${graded} street${graded === 1 ? "" : "s"}` : "–"}</td>
       </tr>
       {open && (
         <tr>
