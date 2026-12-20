@@ -6118,12 +6118,14 @@ two standard errors of the values:
 | the same, two-level | 264 + 202 | 13.5 + 10.0 | 2.3 ± 1.0 - 1.0 ± 0.5 | 6.6 / 5.7% | 1.8 / 1.9% |
 | Lizard's own game, two-level | 353 + 177 | 14.9 + 9.1 | -1.3 ± 1.1 - 0.3 ± 0.8 | 8.7 / 4.5% | 1.3 / 1.4% |
 | SolvePoker's, quick | 374 + 247 | 14.5 + 8.1 | 2.6 ± 1.1 + 2.3 ± 0.6 | 11.4 / 6.2% | 2.1 / 1.6% |
+| SolvePoker's, two-level | 359 + 222 | 20.8 + 11.1 | 1.6 ± 1.1 - 1.1 ± 0.6 | - | 1.6 / 1.0% |
 | Pio's, two-level (not continued) | 129 + 260 | 6.9 + 1.5 | - | 1.2 / 3.4% | - |
 
 - **The first miss.** The plan was 23 rounds. After them every game where the SB may limp missed the bar: 9-13% of the
   SB's play lost more than two standard errors in four runs and 6.6% in the fifth, and rare spots still moved 2 to 6 points a
   round. Sixteen more rounds at the same rules, and how they would be judged, were written into GAP_PLAN before they ran.
-- **Then it settled.** In the last three rounds no spot's total moved more than 0.8 points in any of the five.
+- **Then it settled.** In the last three rounds no spot's total moved more than 0.8 points in any of the six (SolvePoker's
+  two-level: 0.8, 0.4 and 0.4).
 - The step is 0.12 by then, so small moves are partly by construction. Over the last eight rounds together the totals first
   in moved 0.7 to 2.2 points, and the rarest lines up to 3.0.
 - **What the flops leave open.** The last round's 96 flops in two halves: each half's strategy loses 5 to 16 mbb/hand a
@@ -6160,15 +6162,19 @@ Largest miss at a spot, points, averaged over the solution's spots:
 
 | Solution | Ours | lz4 | One step (47.6) |
 |---|---:|---:|---:|
-| SolvePoker, 7 spots (5% rake, 2bb cap; round 38) | **2.6** (round 22: 2.9) | 7.4 | 14.3 |
+| SolvePoker, 7 spots (5% rake, 2bb cap; round 38, quick) | **2.6** (round 22: 2.9) | 7.4 | 14.3 |
+| SolvePoker, 7 spots (round 38, two-level) | **3.0** | 7.4 | 14.2 |
 | Pio, 5 spots (no rake, no limp; round 22) | 7.2 | 13.3 | **5.9** |
 
-- SolvePoker first in: 13.8 / 17.1 / 69.2, ours 12.9 / 19.0 / 68.1. Its largest miss is the BB facing a 4bet, 6.9.
+- SolvePoker first in: 13.8 / 17.1 / 69.2, ours 12.9 / 19.0 / 68.1 (quick) and 11.9 / 21.6 / 66.5 (two-level). Its largest
+  miss is the BB facing a 4bet, 6.9 (quick) and 8.0 (two-level; the other five spots 0.7 to 2.3, first in 4.6).
 - Pio's first three spots miss by 0.9, 3.9 and 1.7 (lz4: 0.9, 6.7 and 10.8). Facing a 4bet and an all-in it misses by 17 and
   12 (lz4 35 and 13), where few hands arrive.
-- **Caveat.** SolvePoker's run used the quick tree alone. If the finer tree moves its limp as it does in 47.4 (7 points
-  up), the two-level answer would sit further from SolvePoker first in, still nearer than lz4 over the seven spots unless the
-  others move as well. Not measured.
+- **Two-level check on SolvePoker (2026-12-15, Modal `w20-hu`, `an2/solvepoker2-*`).** The first run used the quick tree
+  alone; on the two-level tree the limp moved up 2.6 points (19.0 to 21.6%) rather than 47.4's 7, and the mean miss over the
+  seven spots moved from 2.6 to 3.0 points (against lz4's 7.4). It settled by item 1's rule (at most 0.8 points a round in the
+  last three, 1.6% and 1.0% of play past two errors; on the 96 flops split in two halves, each loses 7.4 to 11.4 mbb/hand on
+  the other's values and first in differs by 2.2 points). So item 3 stays met.
 
 ### 47.6 What went wrong with lz5, seen heads-up
 
@@ -6189,7 +6195,8 @@ facing the 3bet it is 8.5 off where the fixed point is 1.7.
    gives up under the other's values is within the flop samples' error" isn't so: theirs gives up 6.9 ± 0.7 + 2.6 ± 0.5. It
    has the same cause, which the clause doesn't provide for. Ours gives up nothing under theirs, and the flop values
    themselves agree (47.2).
-3. **Published solutions: met.** Nearer than lz4 on both, with 47.5's caveat.
+3. **Published solutions: met.** Nearer than lz4 on both (SolvePoker two-level 3.0 against lz4's 7.4, settled by item 1's
+   rule; 47.5).
 4. **A reason to expect better than lz5: met.** 47.6. It is a heads-up result: three-way flops and folded seats' cards have no
    part in it.
 5. **Cost: met.** 47.8.
@@ -6219,8 +6226,8 @@ Modal's processors took 1.0-1.65 CPU s a quick solve here and the mini 1.25-2.0;
 (single-raised), 9 (3bet) and 3 (4bet) on the mini, at most 645 MB. For 39 rounds of the charts' game that is about 115 CPU
 hours, under $10 on Modal at its listed price (an estimate: no 6-max solve has been timed there).
 
-**Runs:** `library-build/runs/w20-hu` on the mini: `ext/` all 39 rounds, `an2/` their analysis (`an2/sides3.txt` for 47.4),
-`an/` the 23-round analysis.
+**Runs:** `library-build/runs/w20-hu` on the mini (`ext/` all 39 rounds, `an2/` their analysis, `an2/sides3.txt` for 47.4,
+`an/` the 23-round analysis) and Modal `w20-hu` (`solvepoker2/`, `an2/solvepoker2-*` for the two-level SolvePoker check).
 
 ## 48. Real final tables (W23): what's in, what was left out, and the engine's blinds and antes against the ones posted (2026-12-15)
 
