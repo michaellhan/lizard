@@ -235,11 +235,11 @@ export function SelectMenu() {
       aria-label={name || undefined}
       tabIndex={-1}
       style={{ fontFamily: css.fontFamily }}
-      className="fixed z-50 max-w-[min(28rem,calc(100vw-16px))] overflow-y-auto rounded-md border border-border bg-surface-2 py-1 text-sm text-text shadow-lg shadow-black/50"
+      className="popover fixed z-50 max-w-[min(28rem,calc(100vw-16px))] overflow-y-auto p-1 text-sm text-text backdrop-blur-md"
     >
       {items.map((it, i) =>
         it.kind === "group" ? (
-          <div key={`g${i}`} role="presentation" className="px-3 pb-0.5 pt-2 text-xs font-medium text-muted first:pt-1">
+          <div key={`g${i}`} role="presentation" className="px-2.5 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-wider text-faint first:pt-1">
             {it.label}
           </div>
         ) : (
@@ -256,11 +256,11 @@ export function SelectMenu() {
               close();
               choose(sel, it.index);
             }}
-            className={`flex cursor-pointer items-center gap-2 whitespace-nowrap py-1 pl-2 pr-4 ${i === active ? "bg-surface-3" : ""} ${
-              it.disabled ? "cursor-default text-faint" : it.index === sel.selectedIndex ? "text-accent" : ""
+            className={`flex cursor-pointer items-center gap-2 whitespace-nowrap rounded-lg py-1.5 pl-2 pr-3.5 transition-colors ${i === active ? "bg-surface-3" : ""} ${
+              it.disabled ? "cursor-default text-faint" : it.index === sel.selectedIndex ? "font-medium text-accent" : "text-text"
             }`}
           >
-            <span aria-hidden className="w-3 shrink-0 text-center text-xs">
+            <span aria-hidden className="w-3.5 shrink-0 text-center text-xs">
               {it.index === sel.selectedIndex ? "✓" : ""}
             </span>
             {it.label}

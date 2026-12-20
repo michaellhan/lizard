@@ -10,5 +10,5 @@ const TONE: Record<Verdict, string> = {
 
 /** A decision's grade (src/grading/grade.ts), in its tone. */
 export function VerdictTag({ v }: { v: Verdict }) {
-  return <span className={`rounded px-1.5 py-0.5 text-xs font-medium ${TONE[v]}`}>{v}</span>;
+  return <span className={`inline-flex items-center rounded-md px-2 py-0.5 text-xs font-semibold tracking-tight ${TONE[v]}`}>{v}</span>;
 }

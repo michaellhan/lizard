@@ -197,7 +197,7 @@ export function SessionHeader({
 }) {
   const step = (to: Sitting | undefined, label: string, name: string) =>
     to ? (
-      <Link to={sessionLink(to.key)} aria-label={`${name} session, ${whenWords(to)}`} className="rounded border border-border px-2 py-1 hover:bg-surface-2">
+      <Link to={sessionLink(to.key)} aria-label={`${name} session, ${whenWords(to)}`} className="btn-secondary">
         {label}
       </Link>
     ) : null;
@@ -215,7 +215,7 @@ export function SessionHeader({
       ) : (
         <div className="flex flex-wrap items-end gap-x-6 gap-y-3">
           <section aria-label="Session summary" className="min-w-0 space-y-1">
-            <h1 className="text-2xl font-semibold">{whenWords(s)}</h1>
+            <h1 className="text-2xl font-semibold tracking-tight">{whenWords(s)}</h1>
             <p className="text-sm text-muted">
               {whatWords(s)} · {handsWords(s)}
             </p>
@@ -244,7 +244,7 @@ export function SessionHeader({
             </div>
           </section>
             {s.hands.length > 0 && !reviewing && (missed > 0 || (!graded && !grading)) && (
-              <button type="button" onClick={missed > 0 ? onReview : onGrade} className="rounded bg-accent px-3 py-1.5 font-medium text-bg sm:ml-auto">
+              <button type="button" onClick={missed > 0 ? onReview : onGrade} className="btn-primary sm:ml-auto">
                 {missed > 0 ? `Review ${plural(missed, "miss", "misses")}` : "Grade this session"}
               </button>
             )}
@@ -256,7 +256,7 @@ export function SessionHeader({
 
 export function BackHome() {
   return (
-    <Link to="/analyze" className="rounded border border-border px-2 py-1 hover:bg-surface-2">
+    <Link to="/analyze" className="btn-secondary">
       ‹ Import &amp; sessions
     </Link>
   );

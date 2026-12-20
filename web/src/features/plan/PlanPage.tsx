@@ -15,8 +15,8 @@ import { libraryFiles } from "@/features/review/retry";
 import type { LibraryFiles } from "@/library/files";
 import { buildPlan, THIN_SHOWN, withLibrary, type DrillStep, type Plan, type PlanFirst, type PlanStep } from "./plan";
 
-const START = "rounded-md bg-accent px-3 py-1.5 font-medium text-bg hover:bg-accent-strong";
-const QUIET = "rounded border border-border px-2 py-1 hover:bg-surface-2";
+const START = "btn-primary";
+const QUIET = "btn-secondary";
 
 async function load(): Promise<Plan> {
   const [{ list, damaged }, hands, decisions, sessions] = await Promise.all([listMistakes(), listHands(), listDecisions(), allSessions()]);
@@ -61,10 +61,10 @@ export function PlanPage() {
 /** What to do first where there's no step to give, with where it's done. */
 export function StartHere({ first }: { first: PlanFirst }) {
   return (
-    <section aria-label="Start here" className="space-y-2 panel p-3 text-sm">
-      <h2 className="font-medium">Start here</h2>
-      <p>{first.text}</p>
-      <div className="flex flex-wrap gap-2">
+    <section aria-label="Start here" className="space-y-3 panel p-5 text-sm">
+      <h2 className="text-base font-semibold">Start here</h2>
+      <p className="leading-relaxed text-muted">{first.text}</p>
+      <div className="flex flex-wrap gap-2 pt-0.5">
         {first.links.map((l, i) => (
           <Link key={l.to} to={l.to} className={i ? QUIET : START}>
             {l.label}
@@ -142,7 +142,7 @@ function Part({ label, children }: { label: string; children: React.ReactNode })
 function Row({ step, at, next }: { step: PlanStep; at: number | null; next: PlanStep | null }) {
   const isNext = next?.id === step.id;
   return (
-    <li aria-label={step.what} aria-current={isNext ? "step" : undefined} className="list-none space-y-2 panel px-3 py-2.5 text-sm">
+    <li aria-label={step.what} aria-current={isNext ? "step" : undefined} className="list-none space-y-2.5 panel p-4 text-sm">
       {/* (a step whose link says what it is, as a drill's does, says it once) */}
       {(at !== null || step.what !== step.title || step.done) && (
         <div className="flex flex-wrap items-baseline gap-2">

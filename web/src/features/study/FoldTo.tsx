@@ -10,8 +10,8 @@ export function FoldTo({ hand, res, setHand }: { hand: StudyHand; res: AdvisorRe
   const targets = foldTargets(hand, res);
   if (!targets.length) return null;
   return (
-    <div ref={group} role="group" aria-label="Fold to a seat" tabIndex={-1} className="flex flex-wrap items-center gap-1.5 text-sm outline-none">
-      <span className="text-muted">Fold to</span>
+    <div ref={group} role="group" aria-label="Fold to a seat" tabIndex={-1} className="flex flex-wrap items-center gap-1.5 text-xs sm:text-sm outline-none">
+      <span className="text-xs font-medium text-muted">Fold to</span>
       {targets.map((t) => {
         const says = describeTarget(t);
         return (
@@ -25,7 +25,7 @@ export function FoldTo({ hand, res, setHand }: { hand: StudyHand; res: AdvisorRe
               // (the seat pressed is the actor now and its button goes: the keyboard stays here, not back at the page's top)
               group.current?.focus({ preventScroll: true });
             }}
-            className="rounded border border-border px-2 py-0.5 hover:bg-surface-2"
+            className="rounded-md border border-border bg-surface-2 px-2.5 py-0.5 text-xs font-medium text-text hover:border-control hover:bg-surface-3"
           >
             {t.seat}
           </button>

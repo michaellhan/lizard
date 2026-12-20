@@ -10,14 +10,18 @@ export function GamePicker({ page, current }: { page: GamePage; current: GameId 
   const games = gamesFor(page);
   if (games.length < 2) return null;
   return (
-    <nav aria-label="Game" className="flex flex-wrap items-center gap-1 text-sm">
+    <nav aria-label="Game" className="segmented inline-flex items-center rounded-lg border border-border bg-surface-2 p-0.5 text-xs sm:text-sm">
       {games.map((g) => (
         <Link
           key={g.id}
           to={g.id === "nlhe" ? `/${page}` : `/${page}?game=${g.id}`}
           aria-current={g.id === current ? "page" : undefined}
           title={g.name}
-          className={`rounded border px-2 py-0.5 ${g.id === current ? "border-accent bg-surface-3" : "border-border text-muted hover:bg-surface-2"}`}
+          className={`rounded-md px-2.5 py-1 font-medium transition-colors ${
+            g.id === current
+              ? "bg-surface-3 text-text shadow-[inset_0_1px_0_rgb(255_255_255/0.06)] ring-1 ring-accent/45"
+              : "text-muted hover:text-text"
+          }`}
         >
           {SHORT[g.id]}
         </Link>

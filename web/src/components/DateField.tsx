@@ -160,7 +160,7 @@ export function DateField({
         aria-expanded={open}
         aria-controls={open ? id : undefined}
         onClick={() => (open ? close(false) : go(chosen ?? max ?? iso(new Date()), true))}
-        className="rounded border border-control bg-surface-2 px-2 py-0.5 tabular-nums hover:bg-surface-3"
+        className="rounded-lg border border-control bg-surface-2 px-2.5 py-1 tabular-nums hover:bg-surface-3"
       >
         {shown ?? "Any"}
       </button>
@@ -176,7 +176,7 @@ export function DateField({
               const t = e.relatedTarget;
               if (t && !e.currentTarget.contains(t) && t !== button.current) close(false);
             }}
-            className="fixed z-50 w-[min(19rem,calc(100vw-16px))] select-none rounded-md border border-border bg-surface-2 p-2 text-sm text-text shadow-lg shadow-black/50"
+            className="popover fixed z-50 w-[min(19.5rem,calc(100vw-16px))] select-none p-2.5 text-sm text-text backdrop-blur-md"
           >
             <div className="flex items-center justify-between">
               {turn(-1)}

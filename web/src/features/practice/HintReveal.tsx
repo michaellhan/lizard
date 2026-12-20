@@ -24,24 +24,24 @@ export const REVEAL_TIP = "Show the answer (then not graded)";
 export function MixTable({ mix, hasEv, labelOf, chose, yours, unit = "bb" }: { mix: Mix; hasEv: boolean; labelOf: (a: Mix[number]) => string; chose?: string; yours?: readonly number[]; unit?: string }) {
   return (
     <table className="w-full max-w-md text-left text-xs">
-      <thead className="text-muted">
+      <thead className="border-b border-border/70 text-muted">
         <tr>
-          <th className="py-0.5 font-normal">Action</th>
-          {yours && <th className="py-0.5 text-right font-normal">Yours</th>}
-          <th className="py-0.5 text-right font-normal">Played</th>
-          {hasEv && <th className="py-0.5 text-right font-normal">EV {unit}</th>}
+          <th className="py-1 font-medium">Action</th>
+          {yours && <th className="py-1 text-right font-medium">Yours</th>}
+          <th className="py-1 text-right font-medium">Played</th>
+          {hasEv && <th className="py-1 text-right font-medium">EV {unit}</th>}
         </tr>
       </thead>
-      <tbody>
+      <tbody className="divide-y divide-border/40">
         {mix.map((a, i) => (
-          <tr key={a.action} className={a.action === chose ? "text-accent" : ""}>
-            <td className="py-0.5">
+          <tr key={a.action} className={a.action === chose ? "font-medium text-accent" : ""}>
+            <td className="py-1">
               {labelOf(a)}
               {a.action === chose && " ← you"}
             </td>
-            {yours && <td className="py-0.5 text-right">{pct(yours[i] ?? 0)}</td>}
-            <td className="py-0.5 text-right">{pct(a.freq)}</td>
-            {hasEv && <td className="py-0.5 text-right">{a.rough && a.ev !== null ? "≈" : ""}{bb(a.ev)}</td>}
+            {yours && <td className="py-1 text-right font-mono tabular-nums">{pct(yours[i] ?? 0)}</td>}
+            <td className="py-1 text-right font-mono tabular-nums">{pct(a.freq)}</td>
+            {hasEv && <td className="py-1 text-right font-mono tabular-nums">{a.rough && a.ev !== null ? "≈" : ""}{bb(a.ev)}</td>}
           </tr>
         ))}
       </tbody>
@@ -89,12 +89,12 @@ export function HintReveal({ hint, source, onReveal, revealed, keys = false }: {
   return (
     <div className="space-y-2 text-sm">
       <div className="flex flex-wrap items-center gap-2">
-        <button type="button" aria-expanded={said !== null} onClick={() => setSaid(said === null ? hint() : null)} className="rounded-md border border-border px-3 py-1.5 hover:bg-surface-2">
+        <button type="button" aria-expanded={said !== null} onClick={() => setSaid(said === null ? hint() : null)} className="btn-secondary">
           Hint{keys && <KeyName id="hint" />}
         </button>
         {!revealed && (
           <>
-            <button type="button" disabled={!onReveal} onClick={() => onReveal?.()} title={REVEAL_TIP} className="rounded-md border border-border px-3 py-1.5 hover:bg-surface-2 disabled:opacity-50">
+            <button type="button" disabled={!onReveal} onClick={() => onReveal?.()} title={REVEAL_TIP} className="btn-secondary disabled:opacity-50">
               Reveal{keys && <KeyName id="reveal" />}
             </button>
           </>
@@ -128,7 +128,7 @@ export function CopyForAi({ text }: { text: () => string }) {
   return (
     <div className="space-y-1 text-sm">
       <div className="flex flex-wrap items-center gap-2">
-        <button type="button" onClick={() => void copy()} title="Plain text to paste into a chatbot" className="rounded-md border border-border px-3 py-1.5 hover:bg-surface-2">
+        <button type="button" onClick={() => void copy()} title="Plain text to paste into a chatbot" className="btn-secondary">
           Copy for AI
         </button>
         {copied.st === "done" && (
@@ -153,7 +153,7 @@ export function CopyForAi({ text }: { text: () => string }) {
 export function KeyCap({ children }: { children: string }) {
   if (!children) return null;
   return (
-    <kbd aria-hidden className="mr-2 hidden min-w-5 rounded border border-control/60 bg-bg/50 px-1 text-center font-mono text-xs text-muted sm:inline-block">
+    <kbd aria-hidden className="hidden sm:inline-flex kbd-cap">
       {children}
     </kbd>
   );
@@ -168,7 +168,7 @@ export function KeyName({ id }: { id: ShortcutId }) {
 /** A key's name beside a control, for the eye only (the control's name stays its label). */
 export function Kbd({ children }: { children: ReactNode }) {
   return (
-    <kbd aria-hidden className="ml-1.5 hidden rounded border border-current/30 px-1 font-mono text-[0.65rem] opacity-70 sm:inline">
+    <kbd aria-hidden className="ml-1.5 hidden rounded border border-current/25 px-1 py-0.25 font-mono text-[10px] leading-none opacity-75 sm:inline">
       {children}
     </kbd>
   );

@@ -1,17 +1,41 @@
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router";
 import { BASE_URL } from "@/config";
+import { dbState, onDbState } from "@/data/db";
 import { NAV, pathsOf, routeTitle, sectionOf } from "./routes";
 import { EngineStatusPill } from "@/components/EngineStatusPill";
-import { DbRecovery } from "@/features/saved/DbRecovery";
 import { BackupNudge } from "./BackupNudge";
 import { DbNotice } from "./DbNotice";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { pageLink, rememberSearch } from "./lastSearch";
 
+// Only loaded when IndexedDB fails to open, keeping backup/recovery out of the first script.
+const LazyDbRecovery = lazy(() => import("@/features/saved/DbRecovery").then((m) => ({ default: m.DbRecovery })));
+
+function DbRecoveryGate() {
+  const state = useSyncExternalStore(onDbState, dbState);
+  const [needed, setNeeded] = useState(state === "failed");
+  if (state === "failed" && !needed) setNeeded(true);
+  if (!needed) return null;
+  return (
+    <Suspense fallback={null}>
+      <LazyDbRecovery />
+    </Suspense>
+  );
+}
+
 const linkClass = ({ isActive }: { isActive: boolean }) =>
-  `whitespace-nowrap rounded-md px-2 py-1.5 text-sm transition-colors sm:px-3 ${
-    isActive ? "bg-surface-3 text-text underline decoration-accent decoration-2 underline-offset-4" : "text-muted hover:bg-surface-2 hover:text-text"
+  `relative whitespace-nowrap rounded-lg px-2.5 py-1.5 text-sm font-medium transition-colors sm:px-3 ${
+    isActive
+      ? "bg-surface-2 text-text shadow-[inset_0_0_0_1px_var(--color-border)] after:absolute after:inset-x-2.5 after:bottom-0 after:h-[2px] after:rounded-full after:bg-accent"
+      : "text-muted hover:bg-surface-2/70 hover:text-text"
+  }`;
+
+const subTabClass = ({ isActive }: { isActive: boolean }) =>
+  `relative whitespace-nowrap rounded-lg px-3 py-1.5 text-sm font-medium transition-colors ${
+    isActive
+      ? "bg-surface-3 text-text shadow-[inset_0_1px_0_rgb(255_255_255/0.05)] after:absolute after:inset-x-3 after:bottom-0.5 after:h-[2px] after:rounded-full after:bg-accent"
+      : "text-muted hover:bg-surface-2/70 hover:text-text"
   }`;
 
 /** Every page in one bar, no More menu: an entry is marked on any page of its section (Progress on History and Saved
@@ -26,7 +50,7 @@ function PrimaryNav() {
   }, [first]);
   return (
     <nav aria-label="Primary" className="segmented relative -mx-1 flex min-w-0 flex-1 items-center gap-0.5 px-1 sm:gap-1">
-      <div ref={bar} className="flex min-w-0 gap-0.5 overflow-x-auto [scrollbar-width:none] sm:gap-1">
+      <div ref={bar} className="scroll-x flex min-w-0 gap-0.5 [scrollbar-width:none] sm:gap-1">
         {NAV.map((r) => {
           const here = pathsOf(r.path).includes(first);
           return (
@@ -63,9 +87,9 @@ function SectionTabs({ path }: { path: string }) {
   const section = sectionOf(path);
   if (!section) return null;
   return (
-    <nav aria-label={`${section.label} pages`} className="segmented mb-4 flex w-fit max-w-full gap-1 overflow-x-auto rounded-lg border border-border p-1 [scrollbar-width:none]">
+    <nav aria-label={`${section.label} pages`} className="segmented mb-5 inline-flex max-w-full gap-1 overflow-x-auto rounded-xl border border-border bg-surface p-1 [scrollbar-width:none]">
       {section.tabs.map((t) => (
-        <NavLink key={t.path} to={pageLink(t.path)} className={linkClass}>
+        <NavLink key={t.path} to={pageLink(t.path)} className={subTabClass}>
           {t.label}
         </NavLink>
       ))}
@@ -117,12 +141,13 @@ export function Shell() {
       <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-50 focus:rounded focus:bg-surface-3 focus:px-3 focus:py-2">
         Skip to content
       </a>
-      <header className="sticky top-0 z-40 border-b border-border bg-bg/95 backdrop-blur">
-        <div className="flex items-center gap-2 px-3 py-2 sm:gap-3 sm:px-4 lg:px-6">
-          <NavLink to="/" className="flex shrink-0 items-center gap-2 font-semibold tracking-tight" aria-label="Lizard home">
-            <img src={`${BASE_URL}lizard.svg`} alt="" className="h-7 w-7" />
-            <span className="hidden text-lg sm:inline">Lizard</span>
+      <header className="sticky top-0 z-40 border-b border-border/80 bg-bg/85 backdrop-blur-md">
+        <div className="mx-auto flex h-14 max-w-7xl items-center gap-2 px-3 sm:gap-4 sm:px-6">
+          <NavLink to="/" className="flex shrink-0 items-center gap-2 font-semibold tracking-tight text-text transition-opacity hover:opacity-90" aria-label="Lizard home">
+            <img src={`${BASE_URL}lizard.svg`} alt="" className="h-6 w-6" />
+            <span className="hidden text-base font-semibold tracking-tight sm:inline">Lizard</span>
           </NavLink>
+          <span aria-hidden className="hidden h-4 w-px bg-border sm:inline-block" />
           <PrimaryNav />
           <div className="flex shrink-0 items-center gap-2">
             <EngineStatusPill />
@@ -131,7 +156,11 @@ export function Shell() {
               aria-label="Settings"
               title="Settings"
               className={({ isActive }) =>
-                `inline-flex rounded-md p-1.5 transition-colors ${isActive ? "bg-surface-3 text-accent" : "text-muted hover:bg-surface-2 hover:text-text"}`
+                `inline-flex h-8 w-8 items-center justify-center rounded-lg border transition-colors ${
+                  isActive
+                    ? "border-accent/40 bg-surface-3 text-accent"
+                    : "border-transparent text-muted hover:border-border hover:bg-surface-2 hover:text-text"
+                }`
               }
             >
               <GearIcon />
@@ -140,12 +169,12 @@ export function Shell() {
         </div>
       </header>
       <DbNotice />
-      <DbRecovery />
+      <DbRecoveryGate />
       <BackupNudge />
-      <main id="main" tabIndex={-1} className="mx-auto w-full max-w-7xl flex-1 scroll-mt-16 px-4 py-8 [&_h1]:scroll-mt-20">
+      <main id="main" tabIndex={-1} className="mx-auto w-full max-w-7xl flex-1 scroll-mt-16 px-4 py-6 sm:px-6 [&_h1]:scroll-mt-20">
         <Page />
       </main>
-      <footer className="px-4 pb-6 pt-10 text-center text-xs text-faint">
+      <footer className="border-t border-border/50 px-4 py-5 text-center text-xs text-faint">
         Lizard · solver engine from gto-solver · every number is labelled with what produced it
       </footer>
     </div>

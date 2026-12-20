@@ -62,14 +62,23 @@ export function rangeMix(cells: RangeMatrixProps["cells"], n: number): number[] 
 export function ActionLegend({ cells, actions, colors }: { cells: RangeMatrixProps["cells"]; actions: readonly string[]; colors: readonly string[] }) {
   const mix = rangeMix(cells, actions.length);
   return (
-    <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs">
-      {actions.map((a, i) => (
-        <span key={a} className="inline-flex items-center gap-1">
-          <span className="inline-block h-3.5 w-3.5 shrink-0 rounded-sm" style={{ background: colors[i] }} />
-          {a}
-          {mix && <span className="font-mono text-muted">{pct(mix[i])}</span>}
-        </span>
-      ))}
+    <div className="space-y-1.5">
+      {mix && (
+        <div aria-hidden className="flex h-1.5 w-full overflow-hidden rounded-full bg-surface-2">
+          {mix.map((f, i) =>
+            f > 0.002 ? <span key={actions[i]} style={{ width: `${f * 100}%`, background: colors[i] }} /> : null,
+          )}
+        </div>
+      )}
+      <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs">
+        {actions.map((a, i) => (
+          <span key={a} className="inline-flex items-center gap-1.5">
+            <span className="inline-block h-3 w-3 shrink-0 rounded-[3px]" style={{ background: colors[i] }} />
+            <span className="text-text">{a}</span>
+            {mix && <span className="font-mono text-muted tabular-nums">{pct(mix[i])}</span>}
+          </span>
+        ))}
+      </div>
     </div>
   );
 }
@@ -159,13 +168,13 @@ const Cell = memo(function Cell({
       aria-selected={active}
       tabIndex={tabbable ? 0 : -1}
       onClick={() => onSelect?.(cls)}
-      className={`relative aspect-square min-w-0 overflow-hidden rounded-[3px] bg-surface-2 text-left ${
-        active ? "ring-2 ring-accent ring-offset-1 ring-offset-bg" : ""
+      className={`relative aspect-square min-w-0 cursor-pointer overflow-hidden rounded-[4px] bg-surface-2 text-left transition-[filter,transform] duration-100 hover:brightness-110 ${
+        active ? "z-20 ring-2 ring-accent ring-offset-1 ring-offset-bg" : ""
       }`}
     >
       {fill}
       {/* (on a plate: the mix's colours and patterns run under it, and the lightest would take the label with them) */}
-      <span className="cell-label pointer-events-none absolute left-0 top-0 z-10 rounded-br-[3px] bg-bg/60 px-[3px] py-px text-[clamp(7px,1.15vw,11px)] font-semibold leading-none tracking-tight text-text">
+      <span className="cell-label pointer-events-none absolute left-0 top-0 z-10 rounded-br-[4px] bg-bg/65 px-[3.5px] py-[1.5px] text-[clamp(7px,1.15vw,11px)] font-semibold leading-none tracking-tight text-text">
         {cls}
       </span>
     </button>
@@ -187,7 +196,13 @@ export function RangeMatrix({
 }: RangeMatrixProps) {
   const { stop, gridProps } = useRovingGrid(selected);
   return (
-    <div role="grid" aria-label={caption ?? "Range matrix"} className="grid w-full grid-cols-13 gap-[2px]" style={{ gridTemplateColumns: "repeat(13, minmax(0, 1fr))" }} {...gridProps}>
+    <div
+      role="grid"
+      aria-label={caption ?? "Range matrix"}
+      className="grid w-full grid-cols-13 gap-[2.5px] rounded-xl border border-border/80 bg-bg/70 p-1.5 shadow-[inset_0_1px_0_rgb(255_255_255/0.03)]"
+      style={{ gridTemplateColumns: "repeat(13, minmax(0, 1fr))" }}
+      {...gridProps}
+    >
       {RANKS.map((_, i) => (
         <div role="row" key={i} className="contents">
           {RANKS.map((__, j) => {

@@ -103,7 +103,7 @@ describe("Route changes", () => {
     ]);
     expect(within(nav).queryByRole("button")).toBeNull();
     expect(within(nav).getByRole("link", { name: "Study" })).toHaveAttribute("aria-current", "page");
-    expect(within(nav).getByRole("link", { name: "Study" })).toHaveClass("underline", "decoration-accent");
+    expect(within(nav).getByRole("link", { name: "Study" })).toHaveClass("after:bg-accent");
     // (Settings' gear in the bar at every width, a phone's too)
     expect(screen.getByRole("link", { name: "Settings" })).toHaveClass("inline-flex");
   });

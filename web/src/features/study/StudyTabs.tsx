@@ -54,7 +54,7 @@ export function StudyTabs({
   };
   return (
     <div className="space-y-3">
-      <div role="tablist" aria-label="Study panel" onKeyDown={onKey} className="flex gap-1 border-b border-border text-sm">
+      <div role="tablist" aria-label="Study panel" onKeyDown={onKey} className="flex gap-1 border-b border-border/90 text-sm">
         {tabs.map((t) => (
           <button
             key={t}
@@ -65,7 +65,7 @@ export function StudyTabs({
             aria-controls={id(t, "panel")}
             tabIndex={t === at ? 0 : -1}
             onClick={() => onPick(t)}
-            className={`-mb-px border-b-2 px-3 py-1.5 ${t === at ? "border-accent font-medium text-text" : "border-transparent text-muted hover:text-text"}`}
+            className={`-mb-px border-b-2 px-3.5 py-2 font-medium transition-colors ${t === at ? "border-accent text-text" : "border-transparent text-muted hover:border-border hover:text-text"}`}
           >
             {label?.[t] ?? TAB_LABELS[t]}
           </button>
@@ -87,12 +87,12 @@ export function StudyTabs({
 export function ToolFold({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
   const [open, setOpen] = useState(false);
   return (
-    <details open={open} onToggle={(e) => setOpen(e.currentTarget.open)} className="w-full panel p-3 text-sm">
-      <summary className="cursor-pointer">
-        <span className="font-medium">{title}</span>
+    <details open={open} onToggle={(e) => setOpen(e.currentTarget.open)} className="w-full panel p-3.5 text-sm">
+      <summary className="cursor-pointer select-none">
+        <span className="font-medium text-text">{title}</span>
         {hint && <span className="ml-2 text-xs text-muted">{hint}</span>}
       </summary>
-      {open && <div className="mt-3">{children}</div>}
+      {open && <div className="mt-3 border-t border-border/70 pt-3">{children}</div>}
     </details>
   );
 }

@@ -251,7 +251,7 @@ function HoldemAnalyze({ rowLimit = ROW_LIMIT }: { rowLimit?: number }) {
   if (isHome(params) || !(hands.length || plo.length))
     return (
       <div className="space-y-5">
-        <h1 className="text-2xl font-semibold">Analyze</h1>
+        <h1 className="text-2xl font-semibold tracking-tight">Analyze</h1>
         <ImportPanel onImported={onImported} setResult={setResult} />
         {banner}
         {sits.length > 0 && (
@@ -428,7 +428,7 @@ function TabBar({ tab, tabs, go }: { tab: Tab; tabs: TabList; go: (t: Tab) => vo
     document.getElementById(`analyze-tab-${tabs[to]![0]}`)?.focus();
   };
   return (
-    <div role="tablist" aria-label="Analyze views" onKeyDown={key} className="scroll-x flex gap-1 border-b border-border">
+    <div role="tablist" aria-label="Analyze views" onKeyDown={key} className="scroll-x flex gap-1 border-b border-border/80">
       {tabs.map(([k, label]) => (
         <button
           key={k}
@@ -439,7 +439,7 @@ function TabBar({ tab, tabs, go }: { tab: Tab; tabs: TabList; go: (t: Tab) => vo
           aria-controls={`analyze-${k}`}
           tabIndex={k === tab ? 0 : -1}
           onClick={() => go(k)}
-          className={`-mb-px whitespace-nowrap border-b-2 px-3 py-1.5 text-sm ${k === tab ? "border-accent font-medium text-text" : "border-transparent text-muted hover:text-text"}`}
+          className={`-mb-px whitespace-nowrap border-b-2 px-3 py-2 text-sm transition-colors ${k === tab ? "border-accent font-medium text-text" : "border-transparent text-muted hover:border-border hover:text-text"}`}
         >
           {label}
         </button>
@@ -456,7 +456,7 @@ function Overview({ hands, total, graded, missed, go, reviewing, onReview }: { h
     : missed
       ? { label: `Review ${missed.toLocaleString()} ${missed === 1 ? "miss" : "misses"}`, act: onReview }
       : { label: "Import a new session", to: "/analyze" };
-  const main = "ml-auto rounded bg-accent px-3 py-1 text-sm font-medium text-bg";
+  const main = "ml-auto btn-primary";
   return (
     <section aria-label="Overview" className="flex flex-1 flex-wrap items-center gap-x-4 gap-y-2 text-sm text-muted">
       <span className="tabular-nums">
@@ -503,9 +503,9 @@ function sortHands(hands: HandRecord[], by: HandSort, wins: ReadonlyMap<string, 
 function SortBar({ sort, setSort, graded }: { sort: HandSort; setSort: (s: HandSort) => void; graded: boolean }) {
   const opts: [HandSort, string][] = [["new", "Latest first"], ["swing", "Biggest wins and losses"], ...(graded ? ([["worst", "Worst plays"]] as [HandSort, string][]) : [])];
   return (
-    <div role="group" aria-label="Order of the hands" className="segmented flex w-fit max-w-full gap-1 overflow-x-auto rounded-lg border border-border p-1 text-sm">
+    <div role="group" aria-label="Order of the hands" className="segmented inline-flex max-w-full gap-0.5 overflow-x-auto rounded-lg border border-border bg-surface-2 p-0.5 text-sm">
       {opts.map(([k, label]) => (
-        <button key={k} type="button" aria-pressed={sort === k} onClick={() => setSort(k)} className={`whitespace-nowrap rounded px-2.5 py-1 ${sort === k ? "bg-surface-3 font-medium" : "text-muted hover:text-text"}`}>
+        <button key={k} type="button" aria-pressed={sort === k} onClick={() => setSort(k)} className={`whitespace-nowrap rounded-md px-3 py-1 transition-colors ${sort === k ? "bg-surface-3 font-medium text-text shadow-xs" : "text-muted hover:text-text"}`}>
           {label}
         </button>
       ))}
@@ -577,20 +577,20 @@ function HandsTable({
       {/* (a row opens its hand: a click anywhere on it, or its Played button from the keyboard, whose press reaches the
           row too) */}
       {wrap(
-        <div className="scroll-x rounded-lg border border-border">
+        <div className="scroll-x overflow-hidden rounded-xl border border-border bg-surface">
           <table className="w-full text-sm">
-            <thead className="bg-surface-2 text-left">
+            <thead className="bg-surface-2/80 text-left">
               <tr>
-                <th className="px-2 py-1">Played</th>
-                <th className={`${less}px-2 py-1`}>Your seat</th>
-                <th className="px-2 py-1">Cards</th>
-                <th className="px-2 py-1">Board</th>
-                <th className={`${less}px-2 py-1`}>Pot type</th>
-                <th className={`${less}px-2 py-1 text-right`}>Pot (bb)</th>
+                <th className="px-3 py-2">Played</th>
+                <th className={`${less}px-3 py-2`}>Your seat</th>
+                <th className="px-3 py-2">Cards</th>
+                <th className="px-3 py-2">Board</th>
+                <th className={`${less}px-3 py-2`}>Pot type</th>
+                <th className={`${less}px-3 py-2 text-right`}>Pot (bb)</th>
                 {of && (
                   <>
-                    <th className="px-2 py-1 text-right">Won (bb)</th>
-                    <th className="px-2 py-1">Your play</th>
+                    <th className="px-3 py-2 text-right">Won (bb)</th>
+                    <th className="px-3 py-2">Your play</th>
                   </>
                 )}
               </tr>
@@ -727,15 +727,15 @@ function HandDetail({
         <span className="flex-1" />
         {(prev ?? next) && (
           <>
-            <button type="button" aria-label="Previous hand" disabled={!prev} onClick={() => onStep(prev!)} className="rounded border border-border px-2 py-0.5 hover:bg-surface-2 disabled:opacity-40">
+            <button type="button" aria-label="Previous hand" disabled={!prev} onClick={() => onStep(prev!)} className="btn-secondary h-7 px-2.5 text-xs disabled:opacity-40">
               ‹ Previous
             </button>
-            <button type="button" aria-label="Next hand" disabled={!next} onClick={() => onStep(next!)} className="rounded border border-border px-2 py-0.5 hover:bg-surface-2 disabled:opacity-40">
+            <button type="button" aria-label="Next hand" disabled={!next} onClick={() => onStep(next!)} className="btn-secondary h-7 px-2.5 text-xs disabled:opacity-40">
               Next ›
             </button>
           </>
         )}
-        <button type="button" onClick={onClose} className="rounded border border-border px-2 py-0.5 hover:bg-surface-2">
+        <button type="button" onClick={onClose} className="btn-secondary h-7 px-2.5 text-xs">
           Close
         </button>
       </div>

@@ -28,7 +28,6 @@ const pct = (x: number) => `${Math.round(x * 100)}%`;
 const plural = (n: number, one: string) => `${n.toLocaleString()} ${one}${n === 1 ? "" : "s"}`;
 const dayOf = (t: number) => clockOf(t).slice(0, 10);
 const span = (from: number, to: number) => (dayOf(from) === dayOf(to) ? dayOf(from) : `${dayOf(from)} to ${dayOf(to)}`);
-
 export function SessionsPanel({
   hands,
   sits: allSits,

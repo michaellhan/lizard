@@ -22,8 +22,8 @@ import { CAPPED_WORDS, CLEAR_PCT, lossBrief, SCORE_LOSS_WORDS, type Grade } from
 import { DEFAULT_SPOT, NO_RAKE_FORM, NO_SAMPLE, requestOf, spotFromParams, spotToParams, type PloSpot } from "./spot";
 import { MIN_SAMPLE } from "@/engine/plo/sample";
 
-const inputClass = "w-full min-w-0 rounded border border-border bg-surface px-2 py-1 font-mono text-sm";
-const buttonClass = "rounded border border-border px-3 py-1 text-sm hover:bg-surface-2 disabled:opacity-40";
+const inputClass = "h-9 w-full min-w-0 rounded-lg border border-border bg-surface-2 px-2.5 font-mono text-sm";
+const buttonClass = "btn-secondary disabled:opacity-40";
 const PAGE_ROWS = 50;
 
 const pct = (x: number | null, digits = 1) => (x === null ? "–" : `${(x * 100).toFixed(digits)}%`);
@@ -143,7 +143,7 @@ export function PloRiverPage() {
       onChange={keep}
       heading={
         <header className="space-y-1">
-          <h1 className="text-2xl font-semibold">Heads-up PLO4 flop, turn and river solve</h1>
+          <h1 className="text-2xl font-semibold tracking-tight">Heads-up PLO4 flop, turn and river solve</h1>
           <p className="text-sm text-muted">Rake only if you type it; earlier streets aren&apos;t solved.</p>
         </header>
       }
@@ -296,7 +296,7 @@ export function PloSolver({ heading, initial = DEFAULT_SPOT, initialStop = DEFAU
       )}
 
       <form
-        className="space-y-3"
+        className="space-y-4 panel p-5"
         onSubmit={(e) => {
           e.preventDefault();
           void run();
@@ -427,7 +427,7 @@ export function PloSolver({ heading, initial = DEFAULT_SPOT, initialStop = DEFAU
             <span className="text-muted">Time budget, s</span>
             <input aria-label="Time budget" inputMode="decimal" value={seconds} onChange={(e) => setSeconds(e.target.value)} className={inputClass} />
           </label>
-          <button type="submit" disabled={running} className={buttonClass}>
+          <button type="submit" disabled={running} className="btn-primary h-9 disabled:opacity-40">
             {isFlop ? "Solve this flop" : isTurn ? "Solve this turn" : "Solve this river"}
           </button>
           {running && (

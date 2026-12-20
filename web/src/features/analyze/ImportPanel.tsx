@@ -181,14 +181,23 @@ export function ImportPanel({ onImported, setResult }: { onImported: (ids: Reado
   }, []);
 
   const picker = (main: boolean) =>
-    `cursor-pointer rounded px-3 py-1.5 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent ${main ? "bg-accent font-medium text-bg" : "border border-border hover:bg-surface-2"}`;
+    `cursor-pointer focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent ${main ? "btn-primary" : "btn-secondary"}`;
   return (
     <>
-    <section aria-label="Import" className="space-y-3 panel p-3 sm:p-4">
-      <div className={`space-y-3 rounded-lg border-2 border-dashed p-4 sm:p-6 ${over ? "border-accent bg-surface-2" : "border-border"}`}>
-        <div className="space-y-1">
-          <h2 className="text-xl font-semibold">{over ? "Drop to import" : "Import a session"}</h2>
-          <p className="text-sm text-muted">Choose its file, drop it anywhere on this page, or paste the hands. Hold&rsquo;em and PLO together are fine.</p>
+    <section aria-label="Import" className="space-y-4 panel p-4 sm:p-5">
+      <div className={`space-y-4 rounded-xl border border-dashed p-5 transition-colors sm:p-6 ${over ? "border-accent bg-accent/5" : "border-border/90 bg-bg/40"}`}>
+        <div className="flex items-start gap-3">
+          <span aria-hidden className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-border/80 bg-surface-2 text-accent">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+              <polyline points="17 8 12 3 7 8" />
+              <line x1="12" y1="3" x2="12" y2="15" />
+            </svg>
+          </span>
+          <div className="space-y-1">
+            <h2 className="text-lg font-semibold tracking-tight">{over ? "Drop to import" : "Import a session"}</h2>
+            <p className="text-sm text-muted">Choose its file, drop it anywhere on this page, or paste the hands. Hold&rsquo;em and PLO together are fine.</p>
+          </div>
         </div>
         <div className="flex flex-wrap items-center gap-2 text-sm">
           <label className={picker(true)}>
@@ -215,14 +224,14 @@ export function ImportPanel({ onImported, setResult }: { onImported: (ids: Reado
               onChange={(e) => void readFiles(e.target.files).then(() => (e.target.value = ""))}
             />
           </label>
-          <button type="button" aria-pressed={shot} onClick={() => showShot(!shot)} className="rounded border border-border px-3 py-1.5 hover:bg-surface-2">
+          <button type="button" aria-pressed={shot} onClick={() => showShot(!shot)} className="btn-secondary">
             From a screenshot…
           </button>
           <button
             type="button"
             disabled={!!busy}
             onClick={() => void sampleFiles().then((f) => run(f, SAMPLE_NAME))}
-            className="rounded border border-border px-3 py-1.5 hover:bg-surface-2 disabled:opacity-40"
+            className="btn-secondary disabled:opacity-40"
           >
             Try sample hands
           </button>
@@ -235,13 +244,13 @@ export function ImportPanel({ onImported, setResult }: { onImported: (ids: Reado
             onChange={(e) => setText(e.target.value)}
             rows={text ? 6 : 2}
             spellCheck={false}
-            className="w-full min-w-0 flex-1 rounded border border-border bg-surface-2 p-2 font-mono text-xs"
+            className="w-full min-w-0 flex-1 rounded-lg border border-border bg-surface-2 px-3 py-2 font-mono text-xs placeholder:text-faint"
           />
           <button
             type="button"
             disabled={!text.trim() || !!busy}
             onClick={() => void run([{ name: "pasted", text }], "Pasted hands").then(() => setText(""))}
-            className={`w-fit whitespace-nowrap rounded px-3 py-1.5 text-sm disabled:opacity-40 ${text.trim() ? "bg-accent font-medium text-bg" : "border border-border"}`}
+            className={`w-fit whitespace-nowrap disabled:opacity-40 ${text.trim() ? "btn-primary" : "btn-secondary"}`}
           >
             Import pasted hands
           </button>
