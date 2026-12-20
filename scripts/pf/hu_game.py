@@ -308,8 +308,8 @@ def at_ranges(S: np.ndarray, r_opp: np.ndarray) -> np.ndarray:
     return (W * S).sum(1) / np.maximum(W.sum(1), 1e-300)
 
 
-def fit_pairs(v: np.ndarray, reach: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
-    """(S0, S1), the pair shares eq + a[i] - c[j] (and the rest of the pot, what rake leaves, for player 1) that give
+def fit_ac(v: np.ndarray, reach: np.ndarray) -> Tuple[np.ndarray, np.ndarray, float]:
+    """(a, c, total): the pair shares eq + a[i] - c[j] (and the rest of the pot, what rake leaves, for player 1) that give
     every class of both players its value `v` (2, K) at the ranges `reach` (2, K). What the two ranges take together
     (1 without rake) is read from the values; a small leftover is the constant's, so both sides meet theirs."""
     eq = equity_matrix()
@@ -322,8 +322,13 @@ def fit_pairs(v: np.ndarray, reach: np.ndarray) -> Tuple[np.ndarray, np.ndarray]
     x1 = v[1] - total + (P1 * eq.T).sum(1)                        # c - P1 a
     M = np.block([[np.eye(K), -P0], [-P1, np.eye(K)]])
     sol = np.linalg.lstsq(M, np.concatenate([x0, x1]), rcond=1e-10)[0]     # (a and c up to one shared constant)
-    a, c = sol[:K], sol[K:]
-    S0 = eq + a[:, None] - c[None, :]
+    return sol[:K], sol[K:], total
+
+
+def fit_pairs(v: np.ndarray, reach: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
+    """(S0, S1): fit_ac's pair shares, each player's by own class and opponent's."""
+    a, c, total = fit_ac(v, reach)
+    S0 = equity_matrix() + a[:, None] - c[None, :]
     return S0, total - S0.T
 
 

@@ -58,6 +58,21 @@ describe("provenance", () => {
     expect(describeProvenance(provenanceOf({ study: "node", street: "preflop", pf_solve: { done: true, stored: true, mbb: 1 } }, ctx))).toMatch(/^Preflop solve \(class-level model\) · precomputed · /);
   });
 
+  it("says where the flop values of a solve with each pot's own come from, not that they are fitted (engine/pf_potvals.py)", () => {
+    const node: AdvisorResponse = {
+      study: "node",
+      street: "preflop",
+      pf_solve: { key: "lz6_6max_100bb_r5c3_ch", done: true, stored: true, mbb: 1.2 },
+      pf_model: "class-level solve on solved flop values",
+      pf_values: "heads-up flops valued by flop solves at this solve's own ranges",
+    };
+    const p = provenanceOf(node, ctx);
+    const said = describeProvenance(p);
+    expect(said).toContain("class-level solve on solved flop values: heads-up flops valued by flop solves at this solve's own ranges, still approximate");
+    expect(said).not.toContain("fitted to published");
+    expect(p.pfGame).toBe("lz6_6max_100bb_r5c3_ch:stored");
+  });
+
   it("marks a node at or after a 3bet approximate in the engine's words (pf_solve.AFTER_3BET), a rough line's words kept", () => {
     const why = "after a 3bet the class-level model 4bets more and calls less than published solves";
     const node: AdvisorResponse = {

@@ -61,7 +61,13 @@ def by_class(m: np.ndarray) -> np.ndarray:
 def meet(flop) -> np.ndarray:
     """(1326, 169): how many live combos of each class each live combo can meet on a flop."""
     live = live_mask(flop)
-    return by_class((COMPAT & live[:, None] & live[None, :]).astype(np.int16)).astype(np.float32)
+    has = np.zeros((52, K), np.float32)                                     # live combos of a class with a card
+    np.add.at(has, (_CA[live], CLASS_OF[live]), 1)
+    np.add.at(has, (_CB[live], CLASS_OF[live]), 1)
+    out = np.bincount(CLASS_OF[live], minlength=K).astype(np.float32) - has[_CA] - has[_CB]
+    out[np.arange(1326), CLASS_OF] += 1                                     # (itself, taken off with each of its cards)
+    out[~live] = 0.0
+    return out
 
 
 def flop_features(flop, step: int = STEP):
@@ -135,6 +141,14 @@ class FewFeatures:
         return self.data[i]
 
 
+class Some:
+    """The first n flops of another's features (to time a pass over them)."""
+
+    def __init__(self, feat, n: int):
+        self.flops, self.count, self.at = feat.flops[:n], feat.count[:n], feat.at
+        self.index = {f: i for i, f in enumerate(self.flops)}
+
+
 KNOTS = (0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 0.96)
 
 
@@ -160,72 +174,76 @@ def basis(x: np.ndarray, st: np.ndarray, adv: float, tex: np.ndarray) -> np.ndar
     return np.stack(cols, 1)
 
 
-def estimate(feat, sample, shares, ranges, own, folds: int = 4, ridge: float = 1e-3):
-    """Class values over all flops for several (spot, player) pairs at once.
+def _parts(feat, i, ranges, own):
+    """Flop i for several pairs: what each combo can meet (1326, J), its equity against it, its runout statistics, each
+    pair's range advantage, the texture and the live combos."""
+    E, st = feat.at(i)
+    f = feat.flops[i]
+    C = meet(f)
+    with np.errstate(all="ignore"):
+        mass = C @ ranges.T
+        x = (E * C) @ ranges.T / np.maximum(mass, 1e-12)
+    w = own[:, CLASS_OF].T * mass
+    adv = (w * x).sum(0) / np.maximum(w.sum(0), 1e-300)
+    return mass, x, st, adv, texture(f), live_mask(f)
 
-    sample: the solved flops (as feat.flops has them); shares: (J, F, 1326), each solved combo's pot share on each flop (any
-    number on dead combos); ranges: (J, 169), the opponent's range each was solved against, and own: (J, 169), the
-    player's own (the flop's range advantage). Returns per pair j: `value` (J, K), `se` (J, K), `plain` (J, K) the
-    subset's mean without the regression, `resid` (J, F, K), each flop's contribution to value's second term, and `sd`,
-    (J, 2) the typical swing of a class's share from flop to flop before and after the regression."""
+
+def moments(feat, sample, shares, ranges, own, fold, folds: int):
+    """What the regression needs of the solved flops: (XtX (J, folds, B, B), Xty (J, folds, B), plain, den (J, F, K)), the
+    last two each class's summed weight times share and weight on each flop. `fold` (F,): each flop's fold."""
     J, F = len(ranges), len(sample)
     ranges, own = np.asarray(ranges, float), np.asarray(own, float)
-    ix = [feat.index[tuple(f)] for f in sample]
-    fold = np.arange(F) % folds
-
-    def parts(i):
-        E, st = feat.at(i)
-        f = feat.flops[i]
-        C = meet(f)
-        with np.errstate(all="ignore"):
-            mass = C @ ranges.T                                             # (1326, J): what each combo can meet
-            x = (E * C) @ ranges.T / np.maximum(mass, 1e-12)
-        w = own[:, CLASS_OF].T * mass
-        adv = (w * x).sum(0) / np.maximum(w.sum(0), 1e-300)
-        return mass, x, st, adv, texture(f), live_mask(f)
-
-    XtX, Xty = None, None
-    for k, i in enumerate(ix):
-        mass, x, st, adv, tex, live = parts(i)
+    XtX, plain, den = None, np.zeros((J, F, K)), np.zeros((J, F, K))
+    for k, f in enumerate(sample):
+        mass, x, st, adv, tex, live = _parts(feat, feat.index[tuple(f)], ranges, own)
         for j in range(J):
             X = basis(x[live, j], st[live], adv[j], tex)
-            y = np.asarray(shares[j][k], float)[live]
-            W = mass[live, j] / max(mass[live, j].mean(), 1e-300)
+            y, m = np.asarray(shares[j][k], float)[live], mass[live, j]
+            W = m / max(m.mean(), 1e-300)
             if XtX is None:
                 B = X.shape[1]
                 XtX, Xty = np.zeros((J, folds, B, B)), np.zeros((J, folds, B))
             with np.errstate(all="ignore"):
                 XtX[j, fold[k]] += (X * W[:, None]).T @ X
                 Xty[j, fold[k]] += (X * W[:, None]).T @ y
+            plain[j, k] = np.bincount(CLASS_OF[live], weights=m * y, minlength=K)
+            den[j, k] = np.bincount(CLASS_OF[live], weights=m, minlength=K)
+    return XtX, Xty, plain, den
+
+
+def coefficients(XtX, Xty, out: bool, ridge: float = 1e-3, prior=None) -> np.ndarray:
+    """(J, folds, B): the regression each fold's residuals are taken from, fitted on the other folds (`out`; else on all).
+    `prior`: (XtX, Xty) of the same shapes already without the fold, added to it."""
+    J, folds, B = Xty.shape
     coef = np.zeros((J, folds, B))
     for j in range(J):
         for q in range(folds):
-            A = XtX[j].sum(0) - (XtX[j, q] if F > folds else 0)
-            b = Xty[j].sum(0) - (Xty[j, q] if F > folds else 0)
+            A = XtX[j].sum(0) - (XtX[j, q] if out else 0)
+            b = Xty[j].sum(0) - (Xty[j, q] if out else 0)
+            if prior is not None:
+                A, b = A + prior[0][j, q], b + prior[1][j, q]
             coef[j, q] = np.linalg.solve(A + ridge * np.diag(np.maximum(np.diag(A), 1e-9)), b)
-    num, plain, den = np.zeros((J, F, K)), np.zeros((J, F, K)), np.zeros((J, F, K))
-    for k, i in enumerate(ix):                                              # (again: a kept basis is 3 MB a flop)
-        mass, x, st, adv, tex, live = parts(i)
-        cl = CLASS_OF[live]
-        for j in range(J):
-            X, y, m = basis(x[live, j], st[live], adv[j], tex), np.asarray(shares[j][k], float)[live], mass[live, j]
-            with np.errstate(all="ignore"):
-                g = X @ coef[j, fold[k]]
-            num[j, k] = np.bincount(cl, weights=m * (y - g), minlength=K)
-            plain[j, k] = np.bincount(cl, weights=m * y, minlength=K)
-            den[j, k] = np.bincount(cl, weights=m, minlength=K)
-    G, D = np.zeros((J, folds, K)), np.zeros((J, K))
+    return coef
+
+
+def finish(feat, sample, coef, plain, den, ranges, own, fold):
+    """estimate's answer from the coefficients and moments' sums."""
+    J, F, folds = len(ranges), len(sample), coef.shape[1]
+    ranges, own = np.asarray(ranges, float), np.asarray(own, float)
+    at = {feat.index[tuple(f)]: k for k, f in enumerate(sample)}
+    num, G, D = np.zeros((J, F, K)), np.zeros((J, folds, K)), np.zeros((J, K))
     for i, n in enumerate(feat.count):                                      # the regression over every flop
-        mass, x, st, adv, tex, live = parts(i)
-        cl = CLASS_OF[live]
+        mass, x, st, adv, tex, live = _parts(feat, i, ranges, own)
+        cl, k = CLASS_OF[live], at.get(i)
         for j in range(J):
-            X = basis(x[live, j], st[live], adv[j], tex)
-            m = mass[live, j] * n
+            m = mass[live, j]
             with np.errstate(all="ignore"):
-                p = X @ coef[j].T                                           # (live, folds)
+                p = basis(x[live, j], st[live], adv[j], tex) @ coef[j].T    # (live, folds)
             for q in range(folds):
-                G[j, q] += np.bincount(cl, weights=m * p[:, q], minlength=K)
-            D[j] += np.bincount(cl, weights=m, minlength=K)
+                G[j, q] += np.bincount(cl, weights=n * m * p[:, q], minlength=K)
+            D[j] += np.bincount(cl, weights=n * m, minlength=K)
+            if k is not None:
+                num[j, k] = plain[j, k] - np.bincount(cl, weights=m * p[:, fold[k]], minlength=K)
     share = np.bincount(fold, minlength=folds) / F
     G = np.einsum("q,jqk->jk", share, G) / np.maximum(D, 1e-300)
     tot = np.maximum(den.sum(1), 1e-300)
@@ -236,6 +254,19 @@ def estimate(feat, sample, shares, ranges, own, folds: int = 4, ridge: float = 1
     c = F / max(F - 1, 1)
     sd = np.stack([np.sqrt(np.median(F * c * (z ** 2).sum(1), axis=1)) for z in (raw, resid)], 1)
     return {"value": G + r, "se": np.sqrt(c * (resid ** 2).sum(1)), "plain": pl, "resid": resid, "sd": sd}
+
+
+def estimate(feat, sample, shares, ranges, own, folds: int = 4, ridge: float = 1e-3):
+    """Class values over all flops for several (spot, player) pairs at once.
+
+    sample: the solved flops (as feat.flops has them); shares: (J, F, 1326), each solved combo's pot share on each flop (any
+    number on dead combos); ranges: (J, 169), the opponent's range each was solved against, and own: (J, 169), the
+    player's own (the flop's range advantage). Returns per pair j: `value` (J, K), `se` (J, K), `plain` (J, K) the
+    subset's mean without the regression, `resid` (J, F, K), each flop's contribution to value's second term, and `sd`,
+    (J, 2) the typical swing of a class's share from flop to flop before and after the regression."""
+    fold = np.arange(len(sample)) % folds
+    XtX, Xty, plain, den = moments(feat, sample, shares, ranges, own, fold, folds)
+    return finish(feat, sample, coefficients(XtX, Xty, len(sample) > folds, ridge), plain, den, ranges, own, fold)
 
 
 def main():

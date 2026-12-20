@@ -142,6 +142,23 @@ The owner asked to get the remaining 22 non-WORKING rows working. Owner decision
   up 6.9 + 2.6 mbb/hand against ours, past the samples' error. It's a miss by the bar's own words, so the 6-max solve
   waits for the owner's say. Running meanwhile: SolvePoker's game on the two-level tree, as the quick tree alone gave the
   2.6. Set before it ran: 3 stays met only if that run also settles by 1's rule and is nearer than lz4's 7.4.
+- 2026-12-15, before any 6-max number exists: what a 6-max 100bb solve on flop values at its own ranges (tag `lz6`) has to
+  show to take lz4's place, on the game it would replace (the charts' raise sizes, 5% capped at 3bb). It runs only if the
+  owner says yes to item 2's miss above. All five are required:
+  1. it settles, by the pilot's rule: over each of the last three rounds no spot's total moves 2 points or more, and at
+     most 5% of any seat's play loses more than two standard errors of the values, the last round being on flops no other
+     round used. A spot is a decision at least one hand in 1,000 reaches;
+  2. on the 26 certain published spots its mean error is no more than lz4's held-out error on this same game. lz4 was
+     fitted to those spots and this solve isn't, so the fair mark is lz4's recipe refitted on half of them and scored on
+     the other half: the mean of ten random halvings, each scored both ways (`scripts/pf/lz4_held_out.py`). MARK_PENDING
+  3. no more spots out of tolerance than lz4 has there (10), and no more of the hand facts off (11);
+  4. no more hands out of order facing a 3bet than lz4 has on this game;
+  5. its strategy can be beaten for at most a tenth of what lz4's can, each on flops solved at its own ranges, the reply
+     picked on other flops than it is paid on.
+  Where any of them is missed lz4 stays, and nothing is refitted afterwards. Reported beside them, not as marks: lz4's own
+  in-sample error on this game (2.85 points) and the references' rake (21 of the 26 spots are at a 4bb cap, not 3bb; the
+  other 5 state none); and the share of common decisions whose grade would change from lz4's, split by first in, facing an
+  open and facing a 3bet.
 - The arena stays private share-link tables only; its ranked ladder stays out of scope and the row keeps that reason.
 - No PLO preflop solver this run.
 - Screenshot import: the owner will add real poker-room screenshots to `screenshots/real/` (gitignored); test against
