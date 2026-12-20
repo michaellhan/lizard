@@ -10,6 +10,7 @@ The game: Spec (players, a stack per seat, ante, straddle, rake, the raise sizes
 upstream's (pf_game.build: at most three see a single-raised flop, two a raised one); from 7 at most two see a flop and
 nobody cold 4bets or cold-calls a 3bet (pf_engine's cold4=False), so 9-handed solves in the browser. Solving, stopping
 and the node's answer are pf_study.Solve's (DCFR averaged at t^8, to 1.5 mbb/hand a seat or MAX_ITERS, the stall rule).
+A game solved here, not stored, also has every action tried a little throughout (engine/pf_tremble.py).
 
 The stored games (engine/pf/<key>.bin, built by scripts/pf/build_stored.py): 2 to 6 players at the depths of
 STORED_DEPTHS, equal stacks, no ante or straddle, no rake or 5% capped at 3bb, answered at once (the page lists them in
@@ -34,6 +35,7 @@ from gto import pf_study as PS
 
 from . import pf_engine as E
 from . import pf_model as M
+from . import pf_tremble as TR
 from .pf_offpath import OffPathValues
 
 MODEL = "calibrated class-level model"       # in every answer (pf_model) and the provenance label
@@ -583,7 +585,7 @@ def read_stored(key: str) -> Optional[bytes]:
 
 
 # ----------------------------------------------------------------------------- a solve
-class Solve(OffPathValues, PS.Solve):
+class Solve(TR.Live, OffPathValues, PS.Solve):
     """pf_study.Solve on this game; its answers name the model and give the player's own stack, and value a move for a
     class that never makes it by the class's best response after it (engine/pf_offpath.py), not the stored fold."""
 
@@ -662,7 +664,7 @@ def export(spec: Spec) -> Optional[dict]:
     if s is None or s.stored or not s.done:
         return None
     mbb = s.mbb
-    blob = PS.pack(s.game, float("nan") if mbb is None else mbb)
+    blob = TR.pack(s.game, float("nan") if mbb is None else mbb)
     return {"key": spec.key, "iterations": s.iters, "mbb": None if mbb is None else round(mbb, 3),
             "blob": base64.b64encode(blob).decode("ascii")}
 

@@ -278,8 +278,9 @@ export interface DecisionRecord {
    * reason (too big, the worker refused, a line off its tree), so it isn't asked again. None on a grade from before
    * 2026-12-14, which a run that solves asks again too (features/analyze/grading.ts answeredIds). "sized" (since
    * 2026-12-15, a site's hand): nor at the hand's own raise sizes (grading/pfLineSizes.ts), so a size refusal without it
-   * is asked again once */
-  pfSolve?: "later" | "tried" | "sized";
+   * is asked again once. "solved": graded by a game solved in this browser with every action tried a little
+   * (docs/ACCURACY.md section 51); a Mistake by one solved before that has none, and is asked again once */
+  pfSolve?: "later" | "tried" | "sized" | "solved";
   /** a site's preflop decision the preflop solve graded at other stacks than the table's: the stored game's depth it was read
    * against, in bb (features/analyze/grading.ts pfDepthAt; `note` says so in words) */
   pfDepth?: number;

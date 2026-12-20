@@ -563,7 +563,7 @@ export function buildPlan({ now, mistakes, damaged = 0, hands, decisions, sessio
     const analyze = { to: "/analyze", label: "Import hands in Analyze" };
     if (!hands.length && mistakes.length) return { text: `Nothing due; ${many(mistakes.length, "mistake")} kept, all from tournament or exploit sessions.`, links: [practice, analyze] };
     if (!hands.length) return { text: "Nothing kept yet. Play hands or import some.", links: [practice, analyze] };
-    if (!gradedAll) return { text: `${many(hands.length, "hand")} kept, none graded.`, links: [{ to: "/analyze", label: "Grade your hands in Analyze" }] };
+    if (!gradedAll) return { text: `${many(hands.length, "hand")} kept, none graded.`, links: [{ to: "/analyze?tab=grades", label: "Grade your hands in Analyze" }] };
     if (!graded) return { text: "Every graded decision is from a tournament or exploit session, which stay out of leaks.", links: [practice, analyze] };
     return { text: `Nothing to do yet over ${many(graded, "graded decision")}. Play more.`, links: [practice] };
   })();

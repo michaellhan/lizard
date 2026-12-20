@@ -1,6 +1,7 @@
 // Analyze's hands and graded decisions, kept in this browser's IndexedDB (db.ts): added once each (a hand already
 // kept is left as it is), listed newest first, and removed an import at a time with their decisions.
 import { noteSaved } from "./backupNudge";
+import type { PloHandRecord } from "./ploHands";
 import { db, deleting, type DecisionRecord, type HandRecord } from "./db";
 
 /** The site a hand played in Practice is kept under (features/practice/history.ts). */
@@ -60,21 +61,37 @@ export interface ImportSummary {
   name: string;
   at: number;
   hands: number;
+  /** the PLO hands that came with them (data/ploHands.ts) */
+  plo: number;
   /** the histories' text, characters */
   chars: number;
   /** hands with your tags or a note */
   annotated: number;
 }
 
-/** The imports the kept hands came in with, the latest first. */
-export function importsOf(hands: readonly HandRecord[]): ImportSummary[] {
+/** The imports the kept hands came in with, the latest first. A PLO hand knows its import by name and time, not by id: an
+ * import of PLO alone goes by those. */
+export function importsOf(hands: readonly HandRecord[], plo: readonly PloHandRecord[] = []): ImportSummary[] {
   const m = new Map<string, ImportSummary>();
   for (const h of hands) {
-    const s = m.get(h.importId) ?? { id: h.importId, name: h.importName, at: h.importedAt, hands: 0, chars: 0, annotated: 0 };
+    const s = m.get(h.importId) ?? { id: h.importId, name: h.importName, at: h.importedAt, hands: 0, plo: 0, chars: 0, annotated: 0 };
     s.hands++;
     s.chars += h.text.length;
     if (h.tags?.length || h.note) s.annotated++;
     m.set(h.importId, s);
+  }
+  const stamp = (name: string, at: number) => `plo:${at}:${name}`;
+  const byStamp = new Map([...m.values()].map((s) => [stamp(s.name, s.at), s]));
+  for (const h of plo) {
+    const id = stamp(h.importName, h.importedAt);
+    let s = byStamp.get(id);
+    if (!s) {
+      s = { id, name: h.importName, at: h.importedAt, hands: 0, plo: 0, chars: 0, annotated: 0 };
+      byStamp.set(id, s);
+      m.set(id, s);
+    }
+    s.plo++;
+    s.chars += h.text.length;
   }
   return [...m.values()].sort((a, b) => b.at - a.at);
 }

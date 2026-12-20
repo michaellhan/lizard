@@ -3,7 +3,7 @@
 // POT_TYPE), each hand's summary for the hands table, and the Study line at one of your decisions.
 import type { DecisionRecord, HandRecord, SetAside } from "@/data/db";
 import type { PloHandRecord } from "@/data/ploHands";
-import { readOmaha } from "./omaha";
+import { NO_DECISION, readOmaha } from "./omaha";
 import { HandHistoryError, splitHands } from "@/hh/parse";
 import { pokerNowHands } from "@/hh/pokernow";
 import { finalSim, importHand, type ReplayedHand } from "@/hh/replay";
@@ -279,6 +279,10 @@ export async function prepare(
         const o = readOmaha(t, imp);
         if (typeof o !== "string") {
           omaha.push(o);
+          continue;
+        }
+        if (o === NO_DECISION) {
+          skipped.noDecisions++;
           continue;
         }
       }

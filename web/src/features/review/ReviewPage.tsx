@@ -172,19 +172,20 @@ export function ReviewPage({ files }: { files?: LibraryFiles } = {}) {
         {!onStreet(ms).length && <p className="text-sm text-muted">None on the {street}.</p>}
         <Rows ms={onStreet(ms).slice(0, count)} now={now} current={current} onOpen={open} onDelete={remove} note={note} />
         {onStreet(ms).length > count && (
-          <button type="button" onClick={more} className="rounded-md border border-border px-3 py-1.5 text-sm hover:bg-surface-2">
+          <button type="button" onClick={more} className="btn-secondary">
             Show {Math.min(LIST_PAGE, onStreet(ms).length - count)} more of {onStreet(ms).length - count}
           </button>
         )}
       </section>
     );
 
+  const hasLeft = Boolean(current) || list.length > 0 || (data?.damaged ?? 0) > 0;
   // (wide: the retry and your mistakes on the left, what to work on past them, the plan and the lessons, in a column on
-  // the right; narrow, the retry, then that column, as it's short and says what to do, then the lists)
+  // the right; when nothing is kept yet, lay out the onboarding + lessons in a balanced two-column grid)
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
-        <h1 className="text-2xl font-semibold">Review</h1>
+        <h1 className="text-2xl font-semibold tracking-tight">Review</h1>
         {data && list.length > 0 && <Queue list={list} queue={queue} now={now} current={current} next={next} onOpen={open} />}
       </div>
       <p role="status" className="sr-only">
@@ -193,8 +194,29 @@ export function ReviewPage({ files }: { files?: LibraryFiles } = {}) {
 
       {data == null ? (
         <p className="text-sm text-muted">Reading what&rsquo;s kept here…</p>
+      ) : !hasLeft ? (
+        <aside aria-label="What to work on" className="grid items-start gap-5 md:grid-cols-2">
+          <div className="space-y-4">
+            {plan?.first ? (
+              <StartHere first={plan.first} />
+            ) : (
+              (plan || planFailed) && (
+                <div className="panel p-5 text-sm text-muted">
+                  No mistakes yet. Misses from <Link to="/practice" className="text-accent hover:underline">Practice</Link> and <Link to="/analyze" className="text-accent hover:underline">Analyze</Link> land here.
+                </div>
+              )
+            )}
+            {plan && <PlanSteps plan={plan} />}
+            {planFailed && (
+              <p role="alert" className="text-sm text-danger">
+                Couldn&rsquo;t read the hands kept here, so there&rsquo;s no drill or leak to suggest.
+              </p>
+            )}
+          </div>
+          <Lessons />
+        </aside>
       ) : (
-        <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_21rem] xl:items-start">
+        <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_22rem] xl:items-start">
           {current && (
             <div className="min-w-0 xl:col-start-1 xl:row-start-1">
               <RetryPanel key={current.id} m={current} next={next} onChanged={reload} onOpen={open} />
@@ -208,7 +230,7 @@ export function ReviewPage({ files }: { files?: LibraryFiles } = {}) {
               ) : (
                 (plan || planFailed) && (
                   <p className="text-sm text-muted">
-                    No mistakes yet. Misses from <Link to="/practice" className="underline">Practice</Link> and <Link to="/analyze" className="underline">Analyze</Link> land here.
+                    No mistakes yet. Misses from <Link to="/practice" className="text-accent hover:underline">Practice</Link> and <Link to="/analyze" className="text-accent hover:underline">Analyze</Link> land here.
                   </p>
                 )
               ))}
@@ -234,7 +256,7 @@ export function ReviewPage({ files }: { files?: LibraryFiles } = {}) {
               undefined,
               <label className="text-sm">
                 <span className="sr-only">Show</span>
-                <select aria-label="Street" value={street ?? ""} onChange={(e) => setStreet(e.target.value)} className="rounded border border-border bg-surface-2 px-1 py-0.5">
+                <select aria-label="Street" value={street ?? ""} onChange={(e) => setStreet(e.target.value)} className="h-8 rounded-lg border border-border bg-surface-2 px-2.5 text-sm">
                   <option value="">Every street ({cash.length})</option>
                   {STREET_ORDER.map((s) => (
                     <option key={s} value={s}>
@@ -264,7 +286,7 @@ function Queue({ list, queue, now, current, next, onOpen }: { list: MistakeRecor
             Due now <span className="ml-1 rounded-full bg-surface-2 px-2 py-0.5 tabular-nums">{queue.length}</span>
           </h2>
           {next && !current && (
-            <button type="button" onClick={() => onOpen(next)} className="rounded-md bg-accent px-3 py-1.5 font-medium text-bg hover:bg-accent-strong">
+            <button type="button" onClick={() => onOpen(next)} className="btn-primary">
               Retry the next one
             </button>
           )}
@@ -404,7 +426,7 @@ function MistakeRow({ m, now, common, game, active, onRetry, onDelete }: { m: Mi
       {/* (a row that's due says no date: its Retry button is the one lit) */}
       <span className="whitespace-nowrap text-xs text-muted">{due ? "" : dueWords(m, now)}</span>
       <span className="flex basis-full flex-wrap items-center gap-2 text-xs lg:basis-auto lg:flex-nowrap lg:justify-end">
-        <button type="button" onClick={onRetry} aria-label={`${due ? "Retry" : "Retry early"}: ${m.hole.join(" ")}, ${m.street}`} className={`rounded-md px-2.5 py-1 font-medium ${due ? "bg-accent text-bg hover:bg-accent-strong" : "border border-border hover:bg-surface-2"}`}>
+        <button type="button" onClick={onRetry} aria-label={`${due ? "Retry" : "Retry early"}: ${m.hole.join(" ")}, ${m.street}`} className={`rounded-lg px-2.5 py-1 font-medium transition-colors ${due ? "bg-accent text-bg hover:bg-accent-strong" : "border border-border bg-surface-2 hover:border-control hover:bg-surface-3"}`}>
           {due ? "Retry" : "Retry early"}
         </button>
         {m.study ? (
@@ -486,7 +508,7 @@ function RetryPanel({ m, next, onChanged, onOpen }: { m: MistakeRecord; next: Mi
 
   const nextButton = (
     <div className="flex flex-wrap items-center gap-3">
-      <button ref={nextRef} type="button" onClick={() => onOpen(next)} className="rounded-md bg-accent px-3 py-1.5 text-sm font-medium text-bg hover:bg-accent-strong">
+      <button ref={nextRef} type="button" onClick={() => onOpen(next)} className="btn-primary">
         {next ? "Next one due" : "Done"}
         <KeyName id="next" />
       </button>
@@ -501,7 +523,7 @@ function RetryPanel({ m, next, onChanged, onOpen }: { m: MistakeRecord; next: Mi
   // (wide: the hand on the left, the grade on the right once you've picked, as Practice's drills have it)
   return (
     <section ref={box} tabIndex={-1} aria-label="Retry" className="space-y-4 outline-none lg:grid lg:grid-cols-2 lg:items-start lg:gap-4 lg:space-y-0">
-      <div className="space-y-3 panel p-3 text-sm">
+      <div className="space-y-3 panel p-4 text-sm">
         <div className="flex flex-wrap items-center gap-2">
           <h2 className="font-medium">Retry</h2>
           <span className="text-muted">
@@ -577,7 +599,7 @@ function RetryPanel({ m, next, onChanged, onOpen }: { m: MistakeRecord; next: Mi
                 disabled={Boolean(done)}
                 aria-pressed={done ? done.tried.chose === a.action : undefined}
                 onClick={() => pick(i)}
-                className={`rounded-md border px-3 py-1.5 hover:bg-surface-3 disabled:cursor-default ${done?.tried.chose === a.action ? "border-accent bg-surface-3" : "border-border bg-surface-2"}`}
+                className={`inline-flex items-center gap-1.5 rounded-lg border px-3.5 py-2 font-medium transition-colors hover:border-control hover:bg-surface-3 disabled:cursor-default ${done?.tried.chose === a.action ? "border-accent bg-surface-3" : "border-border bg-surface-2"}`}
               >
                 <KeyCap>{hints[i]!}</KeyCap>
                 {optionLabel(a.action, a.amount)}

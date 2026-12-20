@@ -5,6 +5,7 @@
 // under analyze.ts: it can import neither that nor report.ts, nor classic.ts.)
 import type { HandRecord, SessionRecord } from "@/data/db";
 import { CLASSIC_SITE, PRACTICE_SITE } from "@/data/hands";
+import type { PloHandRecord } from "@/data/ploHands";
 
 export type HandKind = "cash" | "tour" | "practice";
 
@@ -27,8 +28,11 @@ export const isEquilibriumHand = (h: Pick<HandRecord, "tournament" | "importId">
 export const exploitsApartNote = (n: number) =>
   `${n.toLocaleString()} ${n === 1 ? "hand" : "hands"} from exploit sessions ${n === 1 ? "is" : "are"} left out of your results, stats and report.`;
 
+/** What places a hand in a sitting: a Hold'em hand's and a PLO hand's alike (a kept PLO hand names no tournament). */
+type Placed = Pick<HandRecord, "site" | "tournament" | "playedAt" | "number">;
+
 /** in the order played: the history's clock, then the site's hand number */
-export const byPlayed = (a: HandRecord, b: HandRecord) =>
+export const byPlayed = (a: Pick<Placed, "playedAt" | "number">, b: Pick<Placed, "playedAt" | "number">) =>
   a.playedAt - b.playedAt || a.number.length - b.number.length || (a.number < b.number ? -1 : a.number > b.number ? 1 : 0);
 
 /** The longest break inside a sitting, in ms. */
@@ -44,18 +48,23 @@ export interface Sitting {
   /** when its first and last hands were played (0: the hands say no date) */
   first: number;
   last: number;
-  /** in the order played */
+  /** its Hold'em hands, in the order played (none where it was all PLO) */
   hands: HandRecord[];
+  /** its PLO hands, in the order played */
+  plo: PloHandRecord[];
 }
 
-type SessRef = Omit<Sitting, "key" | "hands">;
+type SessRef = Omit<Sitting, "key" | "hands" | "plo">;
 export const sessKey = (s: SessRef) => `${s.first}~${s.last}~${s.kind}~${s.site}~${s.tournament ?? ""}`;
 
 /** The sittings in these hands, in the order played, those with no date last (a kind and site's undated hands make
- * one). A sitting doesn't depend on the filters: give it every hand kept. */
-export function sessionsOf(hands: readonly HandRecord[]): Sitting[] {
-  const groups = new Map<string, HandRecord[]>();
-  for (const h of hands) {
+ * one). A sitting doesn't depend on the filters: give it every hand kept. The PLO hands dealt among the Hold'em ones are the
+ * same sitting's, so its range is the same whichever game is read. */
+export function sessionsOf(hands: readonly HandRecord[], plo: readonly PloHandRecord[] = []): Sitting[] {
+  const omaha = new Set<Placed>(plo);
+  const groups = new Map<string, Placed[]>();
+  const all: readonly Placed[] = omaha.size ? [...hands, ...plo] : hands;
+  for (const h of all) {
     const kind = handKind(h);
     const k = `${kind}~${h.site}~${kind === "tour" ? h.tournament : ""}`;
     const g = groups.get(k);
@@ -73,7 +82,7 @@ export function sessionsOf(hands: readonly HandRecord[]): Sitting[] {
       if (i < sorted.length && sorted[i]!.playedAt - sorted[i - 1]!.playedAt <= gap) continue;
       const part = sorted.slice(from, i);
       const s: SessRef = { kind, site, ...(kind === "tour" ? { tournament: tournament ?? "" } : {}), first: part[0]!.playedAt, last: part.at(-1)!.playedAt };
-      out.push({ ...s, key: sessKey(s), hands: part });
+      out.push({ ...s, key: sessKey(s), hands: part.filter((h) => !omaha.has(h)) as HandRecord[], plo: part.filter((h) => omaha.has(h)) as PloHandRecord[] });
       from = i;
     }
   }
@@ -96,7 +105,7 @@ export function parseSess(v: string | null): SessRef | null {
 
 /** The hands a `sess` value keeps: by its kind, site, tournament and range alone, so a link says the same when other
  * hands come and go. One that can't be read keeps none (a broken link never shows every hand). */
-export function inSess(v: string): (h: HandRecord) => boolean {
+export function inSess(v: string): (h: Omit<Placed, "number">) => boolean {
   const s = parseSess(v);
   if (!s) return () => false;
   return (h) => h.playedAt >= s.first && h.playedAt <= s.last && h.site === s.site && handKind(h) === s.kind && (s.kind !== "tour" || (h.tournament ?? "") === s.tournament);
@@ -113,4 +122,11 @@ export function sessWords(v: string): string {
   if (!s.first) return `${what}, undated`;
   const [a, b] = [clockOf(s.first), clockOf(s.last)];
   return `${what}, ${a === b ? a : `${a} to ${a.slice(0, 10) === b.slice(0, 10) ? b.slice(11) : b}`}`;
+}
+
+/** A session's length: "45 min", "4 h 05"; nothing under a minute. */
+export function durOf(ms: number): string {
+  const min = Math.round(ms / 60_000);
+  if (min < 1) return "";
+  return min < 60 ? `${min} min` : `${Math.floor(min / 60)} h ${String(min % 60).padStart(2, "0")}`;
 }

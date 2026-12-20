@@ -2,7 +2,7 @@
 // behind, its board, pot and stacks as the hand had them. Read by the hand-history parser in its Omaha mode (hh/parse.ts)
 // and replayed on the table engine at pot limit (hh/replay.ts), so the pot is the table's count of what went in. A history
 // shows one hand, not a range: the ranges stay the reader's to type, and the page says so.
-import { HandHistoryError, parseHandHistory } from "@/hh/parse";
+import { HandHistoryError, parseHandHistory, type ParsedHand } from "@/hh/parse";
 import { replay } from "@/hh/replay";
 import { NEED, simulate, type Lines, type Street } from "@/poker/table";
 
@@ -32,6 +32,10 @@ export interface HistoryRead {
   lines: Lines;
   /** the streets you acted on */
   acted: Street[];
+  /** the hand as read */
+  hand: ParsedHand;
+  /** chips in as each street seen starts, bb */
+  pots: Partial<Record<Street, number>>;
 }
 
 const r2 = (x: number) => Math.round(x * 100) / 100;
@@ -55,10 +59,12 @@ export function spotsFromHistory(text: string): HistoryRead | string {
   const { hand, setup, lines, stopped } = r;
   const spots: HistorySpot[] = [];
   const skipped: string[] = [];
+  const pots: HistoryRead["pots"] = {};
   for (const street of POSTFLOP) {
     if (hand.board.length < NEED[street]) break;
     if (stopped && NEED[stopped.street] < NEED[street]) break;
     const sim = simulate(setup, before(lines, street), NEED[street]);
+    if (sim.active.size > 1) pots[street] = r2(sim.pot);
     if (sim.runout && sim.active.size > 1) {
       skipped.push(`The ${street} came with a player all-in: nothing is left to decide.`);
       break;
@@ -67,6 +73,10 @@ export function spotsFromHistory(text: string): HistoryRead | string {
     const active = [...sim.active];
     if (active.length !== 2) {
       skipped.push(`${active.length} players saw the ${street}: the PLO solver plays heads-up.`);
+      continue;
+    }
+    if (hand.board2) {
+      skipped.push(`The ${street} was dealt on two boards: the PLO solver plays one.`);
       continue;
     }
     const oop = sim.toAct;
@@ -82,5 +92,5 @@ export function spotsFromHistory(text: string): HistoryRead | string {
     });
   }
   const acted = (["preflop", ...POSTFLOP] as Street[]).filter((st) => lines[st].some((m) => m.pos === hand.hero));
-  return { heroPos: hand.hero, hole: hand.hole.join(""), spots, skipped, warnings: r.warnings, lines, acted };
+  return { heroPos: hand.hero, hole: hand.hole.join(""), spots, skipped, warnings: r.warnings, lines, acted, hand, pots };
 }

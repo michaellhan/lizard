@@ -1,25 +1,24 @@
 // Your sessions (sessions.ts) and how your decisions moved across them (trend.ts): one kind of game and one basis at a
 // time, a line of the share in the mix, your latest third against the two thirds before, then the sessions, newest
-// first. A session picked is a filter like the hands table's (`sess`): the report, the drill, the results and the
-// stats follow it, and grading takes its hands alone. Everything is read from the hands and grades kept.
+// first, each opening as a review of its own (SessionViews.tsx). Everything is read from the hands and grades kept.
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
-import { bringIntoView } from "@/components/scroll";
 import type { DecisionRecord, HandRecord } from "@/data/db";
 import { VERSION_UNKNOWN, versionNote } from "@/grading/version";
 import { useKept } from "@/state/kept";
 import { filterHands, filterKey } from "./analyze";
 import { BASES } from "./report";
-import { clockOf, handKind, inSess, parseSess, sessionsOf, sessWords, type HandKind, type Sitting } from "./sessions";
+import { clockOf, durOf, handKind, sessWords, type HandKind, type Sitting } from "./sessions";
 import { answersOf, counted, MIN_BLOCKS, MIN_SHARE, MIN_SIDE, MIN_ROW, moreForLine, BLOCK, tallies, trendOf, type Block, type LatestThird, type Shift, type Tally, type Trend } from "./trend";
-import { readWins, signed, type HandWin } from "./winnings";
+import { useWins } from "./useWins";
+import { signed, type HandWin } from "./winnings";
 
 const KINDS: { kind: HandKind; label: string }[] = [
   { kind: "cash", label: "Cash games" },
   { kind: "tour", label: "Tournaments" },
   { kind: "practice", label: "Practice" },
 ];
-/** filters that pick hands by how they went or by one sitting: over them a trend means nothing */
-const NARROW = ["sess", "lost", "tag", "q"] as const;
+/** filters that pick hands by how they went: over them a trend means nothing */
+const NARROW = ["lost", "tag", "q"] as const;
 /** the sessions listed before "Show all" */
 const LIST = 50;
 /** categorical slot 1, as Your results' total (validated on the dark surface, the only theme: dataviz validate_palette) */
@@ -29,39 +28,34 @@ const pct = (x: number) => `${Math.round(x * 100)}%`;
 const plural = (n: number, one: string) => `${n.toLocaleString()} ${one}${n === 1 ? "" : "s"}`;
 const dayOf = (t: number) => clockOf(t).slice(0, 10);
 const span = (from: number, to: number) => (dayOf(from) === dayOf(to) ? dayOf(from) : `${dayOf(from)} to ${dayOf(to)}`);
-function durOf(ms: number): string {
-  const min = Math.round(ms / 60_000);
-  if (min < 1) return "";
-  return min < 60 ? `${min} min` : `${Math.floor(min / 60)} h ${String(min % 60).padStart(2, "0")}`;
-}
-
 export function SessionsPanel({
   hands,
+  sits: allSits,
   decisions,
   params,
   lost,
   exploits,
-  set,
+  onPick,
 }: {
   /** every hand kept: a sitting doesn't depend on the filters */
   hands: HandRecord[];
+  /** their sittings in the order played (sessionsOf: the line and its latest third go by it), PLO's among them: those are left to the review, nothing of theirs moves this line */
+  sits: readonly Sitting[];
   decisions: DecisionRecord[];
   params: URLSearchParams;
   lost: ReadonlyMap<string, number>;
   /** the exploit sessions' imports, for the `game` filter */
   exploits?: ReadonlySet<string>;
-  set: (o: Record<string, string | null>) => void;
+  /** open a session's review */
+  onPick: (key: string) => void;
 }) {
   // (grading adds decisions hand by hand: the page keeps answering while this catches up)
   const ds = useDeferredValue(decisions);
-  const sess = params.get("sess");
-  const sits = useMemo(() => sessionsOf(hands), [hands]);
+  const sits = useMemo(() => allSits.filter((s) => s.hands.length), [allSits]);
   const byLost = params.get("lost") ? lost : undefined;
-  // (what the rows count: the filters but the session itself)
-  const restKey = filterKey(params, "sess");
+  const restKey = filterKey(params);
   const rest = useMemo(() => filterHands(hands, new URLSearchParams(restKey), byLost, exploits), [hands, restKey, byLost, exploits]);
   const kept = useMemo(() => new Set(rest.map((h) => h.id)), [rest]);
-  const picked = useMemo(() => (sess ? sits.find((s) => s.key === sess) : undefined), [sits, sess]);
 
   // (the kind and basis last picked, kept in this browser: one no longer listed falls back to the default)
   const [kindPick, setKind] = useKept("sessionKind", (s): s is HandKind => KINDS.some((k) => k.kind === s));
@@ -77,7 +71,7 @@ export function SessionsPanel({
     for (const h of rest) n.set(handKind(h), (n.get(handKind(h)) ?? 0) + 1);
     return KINDS.filter((k) => n.has(k.kind)).sort((a, b) => n.get(b.kind)! - n.get(a.kind)!);
   }, [rest]);
-  const kind = picked?.kind ?? (kindPick && kinds.some((k) => k.kind === kindPick) ? kindPick : kinds[0]?.kind ?? null);
+  const kind = (kindPick && kinds.some((k) => k.kind === kindPick) ? kindPick : kinds[0]?.kind ?? null);
   const ofKind = useMemo(() => sits.filter((s) => s.kind === kind), [sits, kind]);
   const answers = useMemo(() => answersOf(ds, ofKind, kept), [ds, ofKind, kept]);
   // (a basis is listed once anything stands on it; its n is what its line counts)
@@ -88,42 +82,30 @@ export function SessionsPanel({
   const trend = useMemo(() => (basis && !narrow.length ? trendOf(answers, basis) : null), [answers, basis, narrow.length]);
   const counts = useMemo(() => tallies(ds, ofKind, kept, answers, basis), [ds, ofKind, kept, answers, basis]);
 
-  // the rows, newest first, with the hands the filters keep: the session picked alone, whatever those are
+  // the rows, newest first, with the hands the filters keep
   const rows = useMemo(
     () =>
       ofKind
         .map((s, k) => ({ s, k, hands: s.hands.filter((h) => kept.has(h.id)) }))
-        .filter((r) => (sess ? r.s === picked : r.hands.length))
+        .filter((r) => r.hands.length)
         .sort((a, b) => (a.s.first ? 0 : 1) - (b.s.first ? 0 : 1) || b.s.first - a.s.first || b.k - a.k),
-    [ofKind, kept, sess, picked],
+    [ofKind, kept],
   );
   const listed = useMemo(() => (all ? rows : rows.slice(0, LIST)), [rows, all]);
   // Won, read for the rows listed alone (it reads each hand's text; the page's own results share what's read)
   const toRead = useMemo(() => (kind === "tour" ? [] : listed.flatMap((r) => r.hands)), [listed, kind]);
-  const [wins, setWins] = useState<{ of: HandRecord[]; by: Map<string, HandWin> } | null>(null);
-  useEffect(() => {
-    const ac = new AbortController();
-    void readWins(toRead, { signal: ac.signal }).then((list) => list && setWins({ of: toRead, by: new Map(list.map((x) => [x.h.id, x.w])) }));
-    return () => ac.abort();
-  }, [toRead]);
+  const wins = useWins(toRead);
 
-  // (the button pressed goes with the session: the heading holds the place)
-  const head = useRef<HTMLHeadingElement>(null);
-  const clear = () => {
-    head.current?.focus();
-    set({ sess: null });
-  };
   return (
     <section aria-label="Your sessions" className="space-y-3 text-sm">
       <div>
-        <h2 ref={head} tabIndex={-1} className="text-lg font-semibold">
+        <h2 className="text-lg font-semibold">
           Your sessions
         </h2>
       </div>
-      {sess && !picked && <Missing sess={sess} hands={hands} onClear={clear} />}
       {(kinds.length > 1 || bases.length > 0) && (
         <div className="flex flex-wrap items-center gap-3">
-          {!sess && kinds.length > 1 && (
+          {kinds.length > 1 && (
             <label className="flex items-center gap-1">
               <span>Games</span>
               <select value={kind ?? ""} onChange={(e) => setKind(e.target.value as HandKind)} className="rounded border border-border bg-bg px-1 py-0.5">
@@ -149,14 +131,14 @@ export function SessionsPanel({
           )}
         </div>
       )}
-      {!sess && rest.length < hands.length && (
+      {rest.length < hands.length && (
         <p className="text-muted">
           Over the {plural(rest.length, "hand")} the filters show, of {hands.length.toLocaleString()} kept.
         </p>
       )}
-      {!sess && narrow.length > 0 && <p className="text-xs text-muted">No line while the EV lost, tag or search filters are on.</p>}
+      {narrow.length > 0 && <p className="text-xs text-muted">No line while the EV lost, tag or search filters are on.</p>}
       {trend && basis && <TrendView trend={trend} basis={basis} sits={ofKind} />}
-      {!sess && !answers.length && rows.length > 0 && <p className="text-muted">Nothing graded yet (Grades & leaks).</p>}
+      {!answers.length && rows.length > 0 && <p className="text-muted">Nothing graded yet (Grades & leaks).</p>}
       {listed.length > 0 && (
         <div className="space-y-1">
           <p className="text-xs text-muted">
@@ -164,7 +146,7 @@ export function SessionsPanel({
           </p>
           <ul ref={list} aria-label="Sessions" className="space-y-1">
             {listed.map((r) => (
-              <SessionRow key={r.s.key} s={r.s} hands={r.hands} tally={counts[r.k]} wins={wins?.of === toRead ? wins.by : null} on={r.s === picked} onPick={() => set({ sess: r.s.key })} onClear={clear} />
+              <SessionRow key={r.s.key} s={r.s} hands={r.hands} tally={counts[r.k]} wins={wins} onPick={() => onPick(r.s.key)} />
             ))}
           </ul>
           {!all && rows.length > LIST && (
@@ -178,36 +160,19 @@ export function SessionsPanel({
   );
 }
 
-/** A `sess` link with no session behind it: the hands now in its range, or none. */
-function Missing({ sess, hands, onClear }: { sess: string; hands: HandRecord[]; onClear: () => void }) {
-  const n = useMemo(() => hands.filter(inSess(sess)).length, [hands, sess]);
-  return (
-    <p role="status" aria-label="Session not found" className="flex flex-wrap items-center gap-2 text-muted">
-      <span>{!parseSess(sess) ? "That session can't be read." : n ? `Changed: ${plural(n, "hand")} kept in that time, ${sessWords(sess)}.` : `Not kept here: ${sessWords(sess)}.`}</span>
-      <button type="button" onClick={onClear} className="rounded border border-border px-2 py-0.5 text-xs hover:bg-surface-2">
-        All sessions
-      </button>
-    </p>
-  );
-}
-
 function SessionRow({
   s,
   hands,
   tally,
   wins,
-  on,
   onPick,
-  onClear,
 }: {
   s: Sitting;
   hands: HandRecord[];
   tally: Tally | undefined;
   /** each hand's result, once read */
-  wins: Map<string, HandWin> | null;
-  on: boolean;
+  wins: ReadonlyMap<string, HandWin> | null;
   onPick: () => void;
-  onClear: () => void;
 }) {
   const decisions = hands.reduce((t, h) => t + h.decisions, 0);
   const results = wins && hands.map((h) => wins.get(h.id));
@@ -215,13 +180,8 @@ function SessionRow({
   const left = results?.filter((w) => w?.net == null).length ?? 0;
   const dur = s.first ? durOf(s.last - s.first) : "";
   const n = tally?.n ?? 0;
-  const box = useRef<HTMLLIElement>(null);
-  // (the list folds to the session picked: brought into view)
-  useEffect(() => {
-    if (on) bringIntoView(box.current);
-  }, [on]);
   return (
-    <li ref={box} aria-current={on || undefined} className={`flex scroll-mt-16 flex-wrap items-center gap-x-3 gap-y-0.5 rounded border px-2 py-1 ${on ? "border-accent bg-surface-2" : "border-border bg-surface"}`}>
+    <li className="flex flex-wrap items-center gap-x-3 gap-y-0.5 rounded border border-border bg-surface px-2 py-1">
       <button type="button" onClick={onPick} aria-label={`Session ${sessWords(s.key)}`} className="font-medium hover:underline">
         {s.hands[0]!.played || "Undated"}
       </button>
@@ -239,11 +199,6 @@ function SessionRow({
         {(tally?.graded ?? 0).toLocaleString()} of {decisions.toLocaleString()} graded
       </span>
       <span className="tabular-nums">{!n ? "—" : n < MIN_SHARE ? `${tally!.ok} of ${n} in the mix` : `${pct(tally!.ok / n)} in the mix (${n.toLocaleString()})`}</span>
-      {on && (
-        <button type="button" onClick={onClear} className="ml-auto rounded border border-border px-2 py-0.5 text-xs hover:bg-surface-2">
-          All sessions
-        </button>
-      )}
     </li>
   );
 }

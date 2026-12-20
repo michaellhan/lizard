@@ -19,7 +19,7 @@ export function PreflopSource({ value, onChange }: { value: PfSource; onChange: 
     ["solver", "Solver", "Class-level preflop solve, with EVs"],
   ];
   return (
-    <div role="radiogroup" aria-label="Preflop source" onKeyDown={rowKeys("radio", (i) => onChange(opts[i]![0]))} className="inline-flex rounded-md border border-border bg-surface-2 p-0.5 text-sm">
+    <div role="radiogroup" aria-label="Preflop source" onKeyDown={rowKeys("radio", (i) => onChange(opts[i]![0]))} className="segmented inline-flex items-center rounded-lg border border-border bg-surface-2 p-0.5 text-xs sm:text-sm">
       {opts.map(([id, label, hint]) => (
         <button
           key={id}
@@ -29,7 +29,7 @@ export function PreflopSource({ value, onChange }: { value: PfSource; onChange: 
           tabIndex={value === id ? 0 : -1}
           title={hint}
           onClick={() => onChange(id)}
-          className={`rounded px-2.5 py-1 ${value === id ? "bg-surface-3 text-text" : "text-muted hover:text-text"}`}
+          className={`rounded-md px-2.5 py-1 font-medium transition-colors ${value === id ? "bg-surface-3 text-text shadow-[inset_0_1px_0_rgb(255_255_255/0.06)]" : "text-muted hover:text-text"}`}
         >
           {label}
         </button>

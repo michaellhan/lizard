@@ -31,6 +31,7 @@ export function FilterBar({
   gradedShown,
   params,
   set,
+  inSession = false,
 }: {
   /** every hand kept, and those the filters keep */
   hands: readonly HandRecord[];
@@ -40,7 +41,10 @@ export function FilterBar({
   gradedShown: number;
   params: URLSearchParams;
   set: (o: Record<string, string | null>) => void;
+  /** within one session's review: the session isn't a filter here, and clearing them stays in it */
+  inSession?: boolean;
 }) {
+  const filters = HAND_FILTERS.filter((k) => !inSession || k !== "sess");
   const opts = useMemo(() => {
     const unique = (of: (h: HandRecord) => string) => [...new Set(hands.map(of))].sort();
     // (the days played, by the site's clock, as the history writes them)
@@ -58,7 +62,7 @@ export function FilterBar({
     };
   }, [hands]);
   const [from, to] = [params.get("from"), params.get("to")];
-  const on = HAND_FILTERS.some((k) => params.get(k));
+  const on = filters.some((k) => params.get(k));
   // (the button pressed goes as the filters clear: the heading holds the place)
   const head = useRef<HTMLHeadingElement>(null);
   const date = (label: string, k: string) => (
@@ -95,7 +99,7 @@ export function FilterBar({
             type="button"
             onClick={() => {
               head.current?.focus();
-              set(Object.fromEntries(HAND_FILTERS.map((k) => [k, null])));
+              set(Object.fromEntries(filters.map((k) => [k, null])));
             }}
             className="rounded border border-border px-2 py-0.5 hover:bg-surface-2"
           >

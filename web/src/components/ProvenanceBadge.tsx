@@ -3,20 +3,20 @@ import type { Provenance } from "@/solver/types";
 import { describe, sourceLabel } from "@/solver/provenance";
 
 const TONE: Record<Provenance["source"], string> = {
-  library: "border-accent/40 text-accent",
-  "library-turn": "border-accent/40 text-accent",
-  instant: "border-border text-muted",
-  live: "border-act-check/50 text-act-check",
-  charts: "border-act-bet1/50 text-act-bet1",
-  "preflop-solve": "border-act-bet1/50 text-act-bet1",
-  "push-fold": "border-act-bet1/50 text-act-bet1",
-  "best-response": "border-warn/60 text-warn",
-  "node-lock": "border-warn/60 text-warn",
-  "profile-solve": "border-warn/60 text-warn",
-  "plo-river": "border-act-check/50 text-act-check",
-  rules: "border-warn/60 text-warn",
-  equity: "border-warn/60 text-warn",
-  unknown: "border-border text-muted",
+  library: "border-accent/35 bg-accent/10 text-accent",
+  "library-turn": "border-accent/35 bg-accent/10 text-accent",
+  instant: "border-border bg-surface-2 text-muted",
+  live: "border-act-check/40 bg-act-check/10 text-act-check",
+  charts: "border-act-bet1/40 bg-act-bet1/10 text-act-bet1",
+  "preflop-solve": "border-act-bet1/40 bg-act-bet1/10 text-act-bet1",
+  "push-fold": "border-act-bet1/40 bg-act-bet1/10 text-act-bet1",
+  "best-response": "border-warn/45 bg-warn/10 text-warn",
+  "node-lock": "border-warn/45 bg-warn/10 text-warn",
+  "profile-solve": "border-warn/45 bg-warn/10 text-warn",
+  "plo-river": "border-act-check/40 bg-act-check/10 text-act-check",
+  rules: "border-warn/45 bg-warn/10 text-warn",
+  equity: "border-warn/45 bg-warn/10 text-warn",
+  unknown: "border-border bg-surface-2 text-muted",
 };
 
 /** What the badge's own words leave out: how long it took, why it fell back, and which versions and backend. */
@@ -35,7 +35,7 @@ function detailLines(p: Provenance): string[] {
   ].filter(Boolean);
 }
 
-const LOOK = "inline-flex items-center gap-1.5 rounded border px-2 py-0.5 text-xs";
+const LOOK = "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium";
 
 function Words({ p }: { p: Provenance }) {
   return (

@@ -20,6 +20,8 @@ Size: the tree grows with the players and the stacks (pf_icm.build: 6 players at
 7 players nobody cold 4bets or cold-calls a 3bet (Spec.cold4, as engine/pf_engine.py's 7-9 handed tree): 9 at 20bb 1,527
 nodes, at 75bb 3,318 (with cold 4bets 12,000 to 109,000, too big to build in 1 GB). A game whose arrays (nodes x seats)
 would not fit is refused in words (MAX_WORK; BROWSER_WORK in the browser).
+
+A game solved here, not stored, has every action tried a little throughout (engine/pf_tremble.py).
 """
 from __future__ import annotations
 
@@ -43,6 +45,7 @@ from gto.preflop import SEATS
 
 from engine import pf_icm as I
 from engine import pf_icm_stored as ST
+from engine import pf_tremble as TR
 from engine.pf_offpath import OffPathValues
 
 K = len(CLASSES)
@@ -187,7 +190,7 @@ def prize_words(model) -> str:
 
 
 # ----------------------------------------------------------------------------- a solve
-class Solve(OffPathValues, PS.Solve):
+class Solve(TR.Live, OffPathValues, PS.Solve):
     """pf_study's Solve on the tournament's game: its chunks, status, packing and stall rule as they are; the node's answer
     with each seat's own stack and ante and its EVs against folding in prize equity, a move for a class that never makes
     it valued by the class's best response after it (engine/pf_offpath.py), not the stored fold."""
@@ -368,7 +371,7 @@ def export(spec: Spec) -> Optional[dict]:
     if s is None or s.stored or not s.done:
         return None
     mbb = s.mbb
-    blob = PS.pack(s.game, float("nan") if mbb is None else mbb)
+    blob = TR.pack(s.game, float("nan") if mbb is None else mbb)
     return {"key": spec.key, "iterations": s.iters, "mbb": None if mbb is None else round(mbb, 3),
             "blob": base64.b64encode(blob).decode("ascii")}
 

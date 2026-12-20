@@ -47,10 +47,10 @@ export function LibraryPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-2">
         <div>
-          <h1 className="text-2xl font-semibold">Precomputed library</h1>
-          <p className="max-w-2xl text-sm text-muted">Anything not listed is solved live.</p>
+          <h1 className="text-2xl font-semibold tracking-tight">Precomputed library</h1>
+          <p className="mt-0.5 max-w-2xl text-sm text-muted">Anything not listed is solved live.</p>
         </div>
-        <button type="button" onClick={() => setTick((t) => t + 1)} className="rounded-md border border-border px-3 py-1.5 text-sm hover:bg-surface-2">
+        <button type="button" onClick={() => setTick((t) => t + 1)} className="btn-secondary">
           Refresh
         </button>
       </div>
@@ -77,9 +77,9 @@ function SourceSection({ label, base, cat }: { label: string; base: string; cat:
         <p className="text-sm text-muted">{cat.unreadable ? "Couldn't read this library's index. Check your connection, then Refresh." : "Not published yet."}</p>
       )}
       {groups.map(([game, spots]) => (
-        <div key={game} className="scroll-x rounded-lg border border-border">
+        <div key={game} className="scroll-x overflow-hidden rounded-xl border border-border bg-surface">
           <table className="w-full min-w-[560px] text-sm">
-            <caption className="bg-surface-2 px-3 py-1.5 text-left font-medium">{game}</caption>
+            <caption className="bg-surface-2/80 px-3.5 py-2 text-left font-medium">{game}</caption>
             <thead className="text-xs text-muted">
               <tr>
                 <th className="px-3 py-1.5 text-left font-normal">Spot</th>
@@ -137,9 +137,9 @@ function SingleSizeSection({ ss }: { ss: SingleSizeCoverage }) {
   const plain = ss.spots.some((s) => !s.game && s.players !== 3);
   return (
     <div className="space-y-2">
-      <div className="scroll-x rounded-lg border border-border">
+      <div className="scroll-x overflow-hidden rounded-xl border border-border bg-surface">
         <table className="w-full min-w-[560px] text-sm">
-          <caption className="bg-surface-2 px-3 py-1.5 text-left font-medium">
+          <caption className="bg-surface-2/80 px-3.5 py-2 text-left font-medium">
             Single-size library: 6-max 100bb, one bet size a node, the flop&apos;s chosen for each flop by the solver&apos;s automatic sizing
             {ss.games.length > 0 && "; also ante and straddle games, their ranges from Lizard's stored preflop solve of the game"}
             {ss.multiway && `; also 3-way lines on the 3-way single-size tree (one fixed flop size${ss.multiway.pct !== null ? ` of ${ss.multiway.pct}%` : ""} for every flop, turn and river 50%, three-player CFR: no Nash guarantee)`}

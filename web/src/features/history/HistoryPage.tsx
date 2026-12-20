@@ -130,11 +130,11 @@ export function HistoryPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-semibold">History</h1>
+        <h1 className="text-2xl font-semibold tracking-tight">History</h1>
         {mistakes != null && mistakes.kept > 0 && (
-          <p className="text-sm">
-            <Link to="/progress" className="underline">
-              {many(mistakes.kept, "mistake")} kept for review, {mistakes.due} due
+          <p className="mt-0.5 text-sm">
+            <Link to="/progress" className="text-accent hover:underline">
+              {many(mistakes.kept, "mistake")} kept for review, {mistakes.due} due →
             </Link>
           </p>
         )}
@@ -143,8 +143,8 @@ export function HistoryPage() {
       {sessions == null ? (
         <p className="text-sm text-muted">Reading the sessions kept here…</p>
       ) : !sessions.length ? (
-        <p className="text-sm text-muted">
-          No sessions yet. Play some in <Link to="/practice" className="underline">Practice</Link>.
+        <p className="panel p-5 text-sm text-muted">
+          No sessions yet. Play some in <Link to="/practice" className="text-accent hover:underline">Practice</Link>.
         </p>
       ) : (
         <>
@@ -211,7 +211,7 @@ function KindSelect({ label, kind, setKind }: { label: string; kind: SessionKind
   return (
     <label className="text-sm">
       <span className="text-muted">{label}</span>{" "}
-      <select value={kind ?? ""} onChange={(e) => setKind(e.target.value)} className="rounded border border-border bg-surface-2 px-1 py-0.5">
+      <select value={kind ?? ""} onChange={(e) => setKind(e.target.value)} className="h-8 rounded-lg border border-border bg-surface-2 px-2">
         <option value="">Every kind</option>
         {KINDS.map((k) => (
           <option key={k.id} value={k.id}>

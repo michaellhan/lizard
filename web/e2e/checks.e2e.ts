@@ -499,6 +499,8 @@ test("Leak drills on every street: turn and river decisions dealt from what Quic
   await page.goto("/lizard/analyze/");
   await page.getByLabel("Paste hand histories").fill([hh("stars_6max_srp.txt"), hh("stars_9max_mtt_ante.txt")].join("\n\n\n"));
   await page.getByRole("button", { name: "Import pasted hands" }).click();
+  // (hands of several days are several sessions: all of them at once)
+  await page.getByRole("link", { name: "All hands together" }).click();
   await gradeAtQuick(page);
 
   interface Dec { id: string; handId: string; street: string; situation?: string; mix?: [string, number, number | null][]; verdict: string; pos: string; label: string }

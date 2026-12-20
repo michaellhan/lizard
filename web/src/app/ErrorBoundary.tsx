@@ -3,13 +3,13 @@
 // it works whichever page threw, /saved with its own Download button included. The error goes to the console.
 import { Component, useState, type ErrorInfo, type ReactNode } from "react";
 import { BASE_URL } from "@/config";
-import { downloadBackup } from "@/features/saved/backupFile";
 
 function Trouble() {
   const [said, setSaid] = useState<{ ok: boolean; text: string } | null>(null);
   const backup = async () => {
     setSaid(null);
     try {
+      const { downloadBackup } = await import("@/features/saved/backupFile");
       await downloadBackup();
       setSaid({ ok: true, text: "Backup made. It holds what's kept in this browser." });
     } catch (e) {
@@ -18,17 +18,17 @@ function Trouble() {
     }
   };
   return (
-    <section role="alert" aria-label="This page stopped" className="mx-auto max-w-xl space-y-3 rounded-lg border border-warn/50 bg-surface p-4 text-sm">
-      <h1 className="text-lg font-semibold">This page stopped working</h1>
-      <p>Try reloading. If that fails, download a backup.</p>
+    <section role="alert" aria-label="This page stopped" className="mx-auto max-w-xl space-y-3 rounded-xl border border-warn/50 bg-surface p-5 text-sm">
+      <h1 className="text-lg font-semibold tracking-tight">This page stopped working</h1>
+      <p className="text-muted">Try reloading. If that fails, download a backup.</p>
       <div className="flex flex-wrap items-center gap-2">
-        <button type="button" onClick={() => location.reload()} className="rounded-md bg-accent px-3 py-1.5 font-medium text-bg">
+        <button type="button" onClick={() => location.reload()} className="btn-primary">
           Reload this page
         </button>
-        <button type="button" onClick={() => void backup()} className="rounded-md border border-border px-3 py-1.5 hover:bg-surface-2">
+        <button type="button" onClick={() => void backup()} className="btn-secondary">
           Download backup
         </button>
-        <a href={BASE_URL} className="underline">
+        <a href={BASE_URL} className="text-muted underline underline-offset-2 hover:text-text">
           Go to the home page
         </a>
       </div>

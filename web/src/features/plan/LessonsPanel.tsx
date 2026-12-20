@@ -5,8 +5,8 @@ import { Link } from "react-router";
 import { allSessions, type SessionRecord } from "@/data/db";
 import { course, LESSON_TARGET, LESSONS, lessonDrill, lessonReport, type Lesson, type LessonProgress } from "./lessons";
 
-const START = "rounded-md bg-accent px-3 py-1.5 font-medium text-bg hover:bg-accent-strong";
-const QUIET = "rounded border border-border px-2 py-1 hover:bg-surface-2";
+const START = "btn-primary";
+const QUIET = "btn-secondary";
 
 export function Lessons({ sessions: given }: { sessions?: readonly SessionRecord[] } = {}) {
   const [sessions, setSessions] = useState<readonly SessionRecord[] | null>(given ?? null);
@@ -25,9 +25,9 @@ export function Lessons({ sessions: given }: { sessions?: readonly SessionRecord
   const c = sessions ? course(sessions) : null;
   const units = [...new Set(LESSONS.map((l) => l.unit))];
   return (
-    <section aria-labelledby="lessons-h" className="space-y-3 panel p-3 text-sm">
+    <section aria-labelledby="lessons-h" className="space-y-3.5 panel p-5 text-sm">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 id="lessons-h" className="text-sm font-semibold">
+        <h2 id="lessons-h" className="text-base font-semibold">
           Lessons
         </h2>
         <span className="text-xs text-muted">Read the report, then drill {LESSON_TARGET}</span>
@@ -56,8 +56,8 @@ export function Lessons({ sessions: given }: { sessions?: readonly SessionRecord
                 "Every lesson is done."
               )}
             </p>
-            <div aria-hidden className="h-1 overflow-hidden rounded-full bg-surface-2">
-              <div className="h-full bg-accent" style={{ width: `${(c.done / LESSONS.length) * 100}%` }} />
+            <div aria-hidden className="h-1.5 overflow-hidden rounded-full bg-surface-2">
+              <div className="h-full rounded-full bg-accent transition-[width] duration-300" style={{ width: `${(c.done / LESSONS.length) * 100}%` }} />
             </div>
           </div>
           {c.next && <LessonBody l={c.next} p={c.progress[c.next.id]!} />}
@@ -115,9 +115,9 @@ function LessonBody({ l, p }: { l: Lesson; p: LessonProgress }) {
 function LessonRow({ l, at, p }: { l: Lesson; at: number; p: LessonProgress }) {
   const share = p.n ? ` · ${Math.round((p.ok / p.n) * 100)}%` : "";
   return (
-    <li id={`lesson-${l.id}`} className="rounded border border-border bg-bg">
+    <li id={`lesson-${l.id}`} className="rounded-lg border border-border/80 bg-bg/60">
       <details>
-        <summary className="flex cursor-pointer flex-wrap items-baseline gap-x-2 px-2.5 py-1.5">
+        <summary className="flex cursor-pointer flex-wrap items-baseline gap-x-2 px-3 py-2">
           <span>
             {at}. {l.title}
           </span>

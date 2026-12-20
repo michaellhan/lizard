@@ -4,8 +4,9 @@
 // ranges you type, opened by a link that carries the spot as it was, the sizes played among the tree's, your cards and
 // the street's actions (features/plo/mine.ts grades them there and keeps the grade). Anything else is said ungraded.
 import type { PloHandRecord, PloStreetGrade } from "@/data/ploHands";
-import { parseHandHistory } from "@/hh/parse";
-import type { Lines, Street } from "@/poker/table";
+import { norm, parseHandHistory } from "@/hh/parse";
+import { resultOf } from "@/hh/results";
+import { NEED, STREETS, type Lines, type Move, type Street } from "@/poker/table";
 import { spotsFromHistory, type HistoryRead, type HistorySpot } from "@/features/plo/fromHistory";
 import { DEFAULT_SPOT, spotToParams, type PloSpot } from "@/features/plo/spot";
 import { handNumber, hash, playedOf } from "./analyze";
@@ -13,11 +14,13 @@ import { handNumber, hash, playedOf } from "./analyze";
 const r2 = (x: number) => Math.round(x * 100) / 100;
 const r1 = (x: number) => Math.round(x * 10) / 10;
 
+export const NO_DECISION = "You made no decision in this hand.";
+
 /** A history as a PLO hand to keep, or why not in words. */
 export function readOmaha(text: string, imp: { name: string; at: number }): PloHandRecord | string {
   const read = spotsFromHistory(text);
   if (typeof read === "string") return read;
-  if (!read.acted.length) return "You made no decision in this hand.";
+  if (!read.acted.length) return NO_DECISION;
   const h = parseHandHistory(text, { omaha: true });
   const number = handNumber(text);
   const when = playedOf(text);
@@ -99,6 +102,46 @@ export function studyLinkFor(rec: Pick<PloHandRecord, "id" | "number">, read: Hi
   q.set("from", `${rec.number ? `hand #${rec.number}` : "a hand you played"}, the ${spot.street}`);
   q.set("plo", rec.id);
   return `/study?${q.toString()}`;
+}
+
+export interface PloPlay {
+  /** a bomb pot's ante, bb */
+  bomb?: number;
+  /** each street played: the cards out on it (both boards', where there are two), the pot as it starts and the actions */
+  streets: { street: Street; boards: string[]; pot?: number; acts: string }[];
+  /** the hands shown, by seat, yours aside */
+  shown: { pos: string; cards: string }[];
+  /** what you won or lost, bb; null where the history doesn't say */
+  net: number | null;
+}
+
+const VERB: Record<Move["action"], string> = { fold: "folds", check: "checks", call: "calls", bet: "bets", raise: "raises to", "all-in": "is all-in" };
+
+/** A kept PLO hand as it was played, street by street, or null where its history no longer reads. */
+export function playOf(rec: Pick<PloHandRecord, "text">): PloPlay | null {
+  const read = spotsFromHistory(rec.text);
+  if (typeof read === "string") return null;
+  const { hand } = read;
+  const who = (p: string) => (p === hand.hero ? "you" : p);
+  const say = (m: Move) =>
+    who(m.pos) === "you"
+      ? `you ${VERB[m.action].replace(/^is /, "are ").replace(/s( to)?$/, "$1")}${m.to !== undefined ? ` ${r2(m.to)}` : ""}`
+      : `${m.pos} ${VERB[m.action]}${m.to !== undefined ? ` ${r2(m.to)}` : ""}`;
+  const streets = STREETS.flatMap((street) => {
+    const need = NEED[street];
+    if (hand.board.length < need || (street === "preflop" && hand.bomb)) return [];
+    const boards = need ? [hand.board, ...(hand.board2 ? [hand.board2] : [])].map((b) => b.slice(0, need).join("")) : [];
+    const pot = read.pots[street];
+    return [{ street, boards, ...(pot !== undefined ? { pot } : {}), acts: read.lines[street].map(say).join(", ") }];
+  });
+  const lines = norm(rec.text, []).lines;
+  const shown = hand.seats.flatMap((s) => {
+    if (s.pos === hand.hero) return [];
+    const l = lines.find((x) => x.startsWith(`${s.name}: shows [`));
+    const cards = l?.slice(s.name.length).match(/\[([^\]]*)\]/)?.[1]?.replace(/\s+/g, "");
+    return cards ? [{ pos: s.pos, cards }] : [];
+  });
+  return { ...(hand.bomb ? { bomb: hand.ante } : {}), streets, shown, net: resultOf(hand, rec.text).net };
 }
 
 export interface PloStreetRow {

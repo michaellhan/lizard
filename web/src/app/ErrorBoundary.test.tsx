@@ -64,7 +64,7 @@ describe("a page that throws", () => {
   it("/analyze on a hand with an object for a pot type", async () => {
     const h = { id: "h", site: "s", number: "1", played: "", playedAt: 0, hero: "BTN", players: 6, hole: "AhKd", board: "", bb: "$1", potType: { a: 1 }, pot: 1, end: "x", decisions: 0, text: "x", importId: "i", importName: "n", importedAt: 1 } as unknown as HandRecord;
     await (await db())!.put("hands", h);
-    inShell("/analyze");
+    inShell("/analyze?tab=hands");
     expect(await screen.findByRole("alert", { name: "This page stopped" })).toBeInTheDocument();
   });
 

@@ -198,24 +198,24 @@ function HandsCheck() {
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm">
         {running ? (
-          <button type="button" onClick={() => settled() && stopper.current?.abort()} className="rounded-md border border-border px-3 py-1.5 text-sm hover:bg-surface-2">
+          <button type="button" onClick={() => settled() && stopper.current?.abort()} className="btn-secondary">
             Stop
           </button>
         ) : (
-          <button type="button" onClick={() => settled() && void play()} className="rounded-md border border-border px-3 py-1.5 text-sm hover:bg-surface-2">
+          <button type="button" onClick={() => settled() && void play()} className="btn-secondary">
             Play {CHECK_HANDS} hands
           </button>
         )}
-        <label className="flex items-center gap-1">
+        <label className="flex items-center gap-1.5">
           <span className="text-muted">Tables</span>
-          <select value={tables} disabled={running} onChange={(e) => setTables(Number(e.target.value))} className="rounded border border-border bg-surface-2 px-1.5 py-1">
+          <select value={tables} disabled={running} onChange={(e) => setTables(Number(e.target.value))} className="h-8 rounded-lg border border-border bg-surface-2 px-2">
             <option value={1}>1</option>
             <option value={4}>4</option>
           </select>
         </label>
-        <label className="flex items-center gap-1">
+        <label className="flex items-center gap-1.5">
           <span className="text-muted">Time to think</span>
-          <select value={thinkMs} disabled={running} onChange={(e) => setThinkMs(Number(e.target.value))} className="rounded border border-border bg-surface-2 px-1.5 py-1">
+          <select value={thinkMs} disabled={running} onChange={(e) => setThinkMs(Number(e.target.value))} className="h-8 rounded-lg border border-border bg-surface-2 px-2">
             <option value={0}>None</option>
             <option value={THINK_MS}>{THINK_MS / 1000} s</option>
           </select>
@@ -270,8 +270,8 @@ export function EnginePage() {
   const s = status.setup;
   return (
     <div className="max-w-3xl space-y-5">
-      <h1 className="text-2xl font-semibold">Engine</h1>
-      <dl className="grid grid-cols-[max-content_1fr] gap-x-6 gap-y-1.5 panel p-4 text-sm">
+      <h1 className="text-2xl font-semibold tracking-tight">Engine</h1>
+      <dl className="grid grid-cols-[max-content_1fr] gap-x-6 gap-y-2 panel p-5 text-sm">
         <dt className="text-muted">Backend</dt>
         <dd>{status.transport === "worker" ? "In-browser (Python via Pyodide in a Web Worker)" : "Local Python server"}</dd>
         {status.transport === "worker" && (
@@ -322,10 +322,10 @@ export function EnginePage() {
         </dd>
       </dl>
       <div className="flex flex-wrap gap-2">
-        <button type="button" onClick={() => void start()} className="rounded-md border border-border px-3 py-1.5 text-sm hover:bg-surface-2">
+        <button type="button" onClick={() => void start()} className="btn-secondary">
           Start engine
         </button>
-        <button type="button" onClick={() => void selfTest()} className="rounded-md bg-accent px-3 py-1.5 text-sm font-medium text-bg">
+        <button type="button" onClick={() => void selfTest()} className="btn-primary">
           Run self-test
         </button>
       </div>

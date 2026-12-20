@@ -35,6 +35,8 @@ export interface TableSetup {
   smallBlind?: number;
   /** "pot": pot-limit betting (engine/plo/betting.ts). Absent: no limit, and nothing below changes. */
   limit?: "pot";
+  /** a bomb pot: everyone antes, no blinds, and the betting starts on the flop */
+  bomb?: boolean;
 }
 
 export interface StreetInfo {
@@ -139,6 +141,13 @@ export function simulate(t: TableSetup, lines: Lines, boardCount: number): Sim {
       break;
     }
     const pre = street === "preflop";
+    if (pre && t.bomb) {
+      for (const p of POS) if (inv[p]! >= STACK(p) - EPS) allin.add(p);
+      const none = Object.fromEntries(POS.map((p) => [p, 0]));
+      out.streets.preflop = { bets: none, curBet: 0, nRaises: 0, closed: true, toAct: null, pot: sum(Object.values(inv)), order: POS, minRaise: 1, locked: new Set() };
+      if (active.size - allin.size <= 1) out.runout = true;
+      continue;
+    }
     const order = pre ? (straddler ? [...POS.slice(1), straddler] : POS) : orderPost(t.players);
     const bets: Record<string, number> = Object.fromEntries(POS.map((p) => [p, 0]));
     if (pre) {

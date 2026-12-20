@@ -18,6 +18,11 @@ move to the chart by the EV pattern the stored fold gives it, which stays as it 
 moves the solve trained at that node (one made by UNTRAINED_SHARE of the range there), a fold, or a move that ends the
 betting. Solving, exploitability and the stored files are untouched (pf_game.Game._up runs as it did for those).
 
+A game solved here trained every seat against every move (engine/pf_tremble.py, `taught`): there every line and every move
+is a trained one, and the rule above leaves nothing out. A three-way pot's shares are normalised over the three players'
+own ranges (pf_game.Game._term_values), so a hand's EV of a move no hand makes needs a range for it: as in the solve, every
+hand it holds there alike (believed()), not the crumbs the average keeps of the first iterations.
+
 Used by engine/pf_solve.py's and engine/pf_icm_study.py's Solve (the worker's preflop solve and its tournament one);
 solver/ is untouched. Tests: scripts/engine/test_pf_engine.py (OffPathValues).
 """
@@ -35,6 +40,9 @@ from gto import pf_game as G
 UNTRAINED_SHARE = 0.005
 # pf_study.pack's: a class with this reach or less at a node is stored folding there (its mix is arbitrary)
 PACK_ZERO = 1e-7
+# believed(): a share of a class's play under this is none (pf_tremble.pack rounds it away), and what a move no one makes
+# is played at, all told (under pf_study.Solve._at's 1e-9, so a seat never brought to a node is still told apart)
+CRUMB, SPECK = 1 / 510, 1e-10
 
 
 def _shape(g: G.Game):
@@ -55,7 +63,11 @@ def _shape(g: G.Game):
 def trained(g: G.Game, reach: np.ndarray) -> np.ndarray:
     """(N + 1, n) bool: whether each seat's own line to each node is one the solve trained the others against, every move
     of the seat's own on the way made by at least UNTRAINED_SHARE of the range it had where it made it (row N, the
-    tree's dummy child, False)."""
+    tree's dummy child, False). In a game solved here (engine/pf_tremble.py) every line is."""
+    if getattr(g, "taught", False):
+        tr = np.ones((g.N + 1, g.n), bool)
+        tr[g.N] = False
+        return tr
     mass = reach.sum(-1)                                          # (N, n): the share of each seat's hands here
     tr = np.zeros((g.N + 1, g.n), bool)
     tr[0] = True
@@ -67,6 +79,14 @@ def trained(g: G.Game, reach: np.ndarray) -> np.ndarray:
         before = mass[par, pl]
         tr[idx, pl] = tr[par, pl] & (before > 0) & (mass[idx, pl] >= UNTRAINED_SHARE * before)
     return tr
+
+
+def believed(g: G.Game, strat: np.ndarray) -> np.ndarray:
+    """A taught game's strategy as its answers' ranges are read from it: without its crumbs, and every action of every node
+    played by every class at least a speck."""
+    s = np.where(strat < CRUMB, 0.0, strat)
+    s /= np.maximum(s.sum(1, keepdims=True), 1e-300)
+    return s + (SPECK / g.valid.sum(1))[:, None, None] * g.valid[:, :, None]
 
 
 def values(g: G.Game, reach: np.ndarray, strat: np.ndarray, V=None) -> np.ndarray:
@@ -115,10 +135,13 @@ def answering(g: G.Game) -> Iterator[None]:
         return values(g, reach, strat, V)
 
     g._up = up
+    if getattr(g, "taught", False):
+        g._down = lambda strat, skip=-1: type(g)._down(g, believed(g, strat), skip)
     try:
         yield
     finally:
         del g.__dict__["_up"]
+        g.__dict__.pop("_down", None)
 
 
 class OffPathValues:

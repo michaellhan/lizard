@@ -29,7 +29,8 @@ function Where() {
   const l = useLocation();
   return <p data-testid="where">{`${l.pathname}${l.search}`}</p>;
 }
-const open = (q = "") =>
+// (the bare link is the import page: every hand at once is the Hands view)
+const open = (q = "tab=hands") =>
   render(
     <MemoryRouter initialEntries={[`/analyze${q ? `?${q}` : ""}`]}>
       <Routes>
