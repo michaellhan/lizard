@@ -80,6 +80,64 @@ def bumpy(job):
     return dict(out, **{k: np.where(live, out[k] + np.stack([d, -d]), 0).astype(np.float32) for k in ("avg", "br")})
 
 
+class Narrow(unittest.TestCase):
+    """Trimmed ranges with few combos left on a flop: a pot's finer flops come to these now and then (round 0's did)."""
+    FLOP = (48, 25, 18)
+
+    def job(self, reach, **kw):
+        return dict(dict(key="x", pot=40.0, stack=80.0, rake=(0.05, 3.0), reach=reach, menu=F.FINE_MENU, iters=30, flop=self.FLOP,
+                         tree="bk64s32"), **kw)
+
+    def ranges(self, want):
+        """`want` combos live on the flop, all of them one seat's, the other without two of the classes."""
+        n = np.bincount(CLASS_OF[FS.live_mask(self.FLOP)], minlength=K)
+        r, left = np.zeros(K), want
+        for i in np.argsort(-n, kind="stable"):
+            if n[i] in (12, 4) and n[i] <= left:                           # (classes the flop takes nothing from)
+                r[i], left = 1.0, left - n[i]
+        self.assertEqual(left, 0)
+        return np.stack([r, np.where(np.isin(np.arange(K), np.nonzero(r)[0][:2]), 0.0, r)])
+
+    def test_as_many_combos_as_buckets(self):
+        from gto import core
+        got, seen = {}, []
+        real = core.evaluate
+
+        def spy(*a):
+            seen.append(real(*a))
+            return seen[-1]
+        for n in (60, 64, 68):
+            with mock.patch.object(core, "evaluate", spy):
+                got[n] = F.solve_flop(self.job(self.ranges(n)))
+            self.assertTrue(np.isfinite(got[n]["avg"]).all() and np.abs(got[n]["avg"]).max() > 0.1)
+            self.assertEqual(any(x is None for x in seen), n == 64)        # (only there does the core turn the tree down)
+            self.assertGreaterEqual(float((got[n]["br"] - got[n]["avg"]).min()), -1e-3)
+            seen.clear()
+
+    def test_numpy_is_the_core(self):
+        from gto import core
+        from gto.solver import solve
+        r = self.ranges(120)
+        for tree in ("bk64s32", "dealt16"):
+            sol = solve(list(self.FLOP), r[1][CLASS_OF], r[0][CLASS_OF], 40.0, 80.0, max_iters=30, time_budget=1e9,
+                        cfg=F.tree_config(tree, 40.0, 80.0, (0.05, 3.0), F.FINE_MENU))
+            u = core.evaluate(sol.solver, [(sol.root, p, sol.r0, sol.r1, m) for p in (0, 1) for m in (core.AVG, core.BR)])
+            self.assertIsNotNone(u)
+            for x, y, w in zip(u, F.by_numpy(sol), (sol.r0, sol.r0, sol.r1, sol.r1)):
+                np.testing.assert_allclose(y[0][w > 0], x[0][w > 0], atol=1e-5 * np.abs(x).max())
+
+    def test_a_range_the_flop_takes_whole(self):
+        """Aces alone on three aces: no pair of hands to weigh a value by, so the solver isn't asked and nothing is measured."""
+        flop, r = (48, 49, 50), np.zeros((2, K))
+        r[0, CLASS_OF[np.nonzero(~FS.live_mask((48,)) & ~FS.live_mask((49,)))[0][0]]] = 1.0
+        r[1] = self.ranges(60)[0]
+        got = [F.solve_flop(self.job(r, flop=flop, tree=tree)) for tree in ("bk64s32", "dealt16")]
+        self.assertEqual([float(np.abs(x["avg"]).max()) for x in got], [0.0, 0.0])
+        num, den = F.tree_delta([flop], {0: got[:1]}, {0: got[1:]}, {0: r})[0]
+        self.assertEqual(float(den[0].sum()), 0.0)
+        np.testing.assert_array_equal(F.delta_of(num, den), np.zeros((2, K)))
+
+
 class Game(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
