@@ -19,6 +19,9 @@
   switch branches in the mini's clone itself (its `local.repo-sync` fast-forwards it to `origin/main`). On this Mac, route
   anything over about a minute of CPU (the solver test suites, the full Vitest) through `heavy` (or `calm` for timing
   tests). Never use `quiet.sh`. Keep processes under about 1 GB of RAM on the Macs.
+- Before every push to `main`, run `npm run check:changed` (typecheck, lint, and the unit tests that import what changed) and,
+  when a page or its flow changed, `npm run check:changed -- --e2e`. A push is live in about 90 seconds and CI only
+  reports 20 minutes later, so a red run there means people already have the bug.
 - Every number shown to users must carry its provenance (`web/src/solver/provenance.ts`); never present the preflop
   charts or rule fallbacks as solved.
 - Before claiming a feature works, check it in `docs/FEATURE_MATRIX.md` terms (WORKING / PARTIAL / APPROXIMATE /
