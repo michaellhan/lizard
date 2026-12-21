@@ -195,6 +195,9 @@ def pot_work(job: dict, feat=None, solver=None) -> str:
         top = res["info"][:, 3].max() if len(res["info"]) else 0.0
         if top > job["max_mb"]:
             raise MemoryError(f"{job['key']} took {top:.0f} MB, over {job['max_mb']}")
+        for k, x in res.items():
+            if not np.isfinite(x).all():
+                raise FloatingPointError(f"{job['key']}: {k} isn't finite")
         F._save(job["out"], **res)
     return job["out"]
 
@@ -578,6 +581,9 @@ def iterate(run: Run, pool=None, meter=None, until=None, log=print) -> list:
                 d = tuple(np.concatenate([x[w][x[0] == i] for x in fine[-F.FINE_KEEP:]]).swapaxes(0, 1) for w in (1, 2))
                 F.add_delta({0: v}, {0: d})
         tick()
+        for j, v in zip(jobs, vals):
+            if not all(np.isfinite(v[x]).all() for x in ("avg", "br", "se", "resid")):
+                raise FloatingPointError(f"round {k}, {j['key']}: a value isn't finite")
         avg, br, se, freq, arrive, st = evaluate(g, s, vals, last)
         rng = np.stack([j["reach"] for j in jobs])
         a, c, total = (np.array(x) for x in zip(*_each(pool, fit_work, [(avg[i], rng[i]) for i in range(len(avg))], tick)))

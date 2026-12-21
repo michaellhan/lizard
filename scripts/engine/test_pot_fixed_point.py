@@ -138,6 +138,23 @@ class Narrow(unittest.TestCase):
         np.testing.assert_array_equal(F.delta_of(num, den), np.zeros((2, K)))
 
 
+    def test_a_hand_that_blocks_all_the_others(self):
+        """Queens on two queens against queens alone: no hand to meet, so no value, and the sums stay finite."""
+        flop, r = (40, 13, 6), np.zeros((2, K))                            # (one queen there: three combos of queens left)
+        r[1, CLASS_OF[np.nonzero(~FS.live_mask((40,)) & ~FS.live_mask((41,)))[0][0]]] = 1.0
+        r[0] = np.maximum(self.ranges(120)[0], r[1])
+        got = [F.solve_flop(self.job(r, flop=flop, tree=tree, iters=60)) for tree in ("bk64s32", "dealt16")]
+        for x in got:
+            self.assertTrue(np.isfinite(x["avg"]).all() and np.isfinite(x["br"]).all())
+            self.assertLess(float(np.abs(x["avg"]).max()), 10)
+        num, den = F.tree_delta([flop], {0: got[:1]}, {0: got[1:]}, {0: r})[0]
+        self.assertTrue(np.isfinite(num).all() and den[0].sum() > 0)
+        job = dict(key="x", out=os.path.join(tempfile.mkdtemp(), "0.npz"), max_mb=1e9, i=0)
+        with mock.patch.object(P, "pot_sums", lambda *a: dict(info=np.zeros((1, 5)), fnum=np.array([np.nan]))):
+            self.assertRaises(FloatingPointError, P.pot_work, job, feat=1, solver=1)
+        self.assertFalse(os.path.exists(job["out"]))
+
+
 class Game(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

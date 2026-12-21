@@ -159,9 +159,11 @@ def solve_flop(job: dict) -> dict:
     sol = solve(list(job["flop"]), full[0], full[1], pot, stack, cfg=cfg, time_budget=1e9, max_iters=job["iters"])
     u = core.evaluate(sol.solver, [(sol.root, p, sol.r0, sol.r1, m) for p in (0, 1) for m in (core.AVG, core.BR)]) or by_numpy(sol)
     for p in (0, 1):                                                       # the solver's player p is preflop's 1 - p
-        m = np.maximum(sol.solver.compat_sum((sol.r1, sol.r0)[p][None, :])[0].astype(float), 1e-300)
-        for k, x in (("avg", u[2 * p][0]), ("br", u[2 * p + 1][0])):
-            res[k][1 - p][sol.ctx.active] = (x.astype(float) / m + pot / 2) / pot
+        r = np.asarray((sol.r1, sol.r0)[p], float)
+        m = sol.solver.compat_sum(r[None, :])[0]
+        met = m > 1e-9 * r.sum()                                           # (a combo that blocks all the other's hands has no value: a
+        for k, x in (("avg", u[2 * p][0]), ("br", u[2 * p + 1][0])):       # rounding error over nothing, were it divided)
+            res[k][1 - p][sol.ctx.active] = np.where(met, (x.astype(float) / np.where(met, m, 1.0) + pot / 2) / pot, 0.0)
     res["info"] = np.array([sol.exploitability(), _cpu() - c0, time.time() - t0, _rss(), sol.cells / 1e6])
     return res
 
