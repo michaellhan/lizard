@@ -135,8 +135,8 @@ const EDITS = [
     to: "import engine.size_match; import engine.single_size; from gto.advisor import Advisor;",
   },
   {
-    // engine/mw_limped.py: after the flop in a limped pot with five players in or more (six or more on the river, which has
-    // a solve of its own to five), the limped-pot solve's own play (limped/post.bin) in place of the betting rules. Last:
+    // engine/mw_limped.py: after the flop with five players in or more, where somebody limped or called a raise (six or more on the river, which has
+    // a solve of its own to five), the multiway solves' own play (limped/post.bin, post_raised.bin) in place of the betting rules. Last:
     // it wraps Advisor._postflop and Advisor._multiway, which nothing before it holds.
     from: "import engine.single_size; from gto.advisor import Advisor;",
     to: "import engine.single_size; import engine.mw_limped; from gto.advisor import Advisor;",

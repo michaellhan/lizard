@@ -266,12 +266,12 @@ describe("report", () => {
     expect(L.map((l) => [l.kind, l.key, l.low])).toEqual([["spot", "Turn · SRP · IP · checked to", 15]]);
   });
 
-  it("says whose frequencies a preflop row is read against: the charts, the limped-pot solve, or both", () => {
+  it("says whose frequencies a preflop row is read against: the charts, the multiway solve, or both", () => {
     const its = (n: number, source: string) => Array.from({ length: n }, () => open({ source, situation: "iso", action: "fold", matched: "fold", mix: [["fold", 0.05, null], ["raise", 0.95, null]], freq: 0.05, best: "raise", bestFreq: 0.95, verdict: "Mistake" }));
     const whose = (ds: DecisionRecord[]) => readLeaks(ds).leaks.find((l) => l.kind === "pf")?.against;
     expect(whose(its(40, "charts"))).toBe("the charts");
-    expect(whose(its(40, "limped-solve"))).toBe("the limped-pot solve");
-    expect(whose([...its(20, "charts"), ...its(20, "limped-solve")])).toBe("the charts and the limped-pot solve");
+    expect(whose(its(40, "limped-solve"))).toBe("the multiway solve");
+    expect(whose([...its(20, "charts"), ...its(20, "limped-solve")])).toBe("the charts and the multiway solve");
   });
 
   it("a spot leak counts low reads among the decisions it's built on; a borrowed flop kept before `approximate` stays borrowed", () => {

@@ -231,7 +231,7 @@ describe("provenance honesty", () => {
     expect(checksOf(checkProvenance(res({ street: "turn" }), prov({ source: "library", band: "converged", exploitabilityPct: 0.1 }), null, flop))).toEqual(["hard prov.source", "soft prov.source"]);
   });
 
-  it("passes the limped-pot solve over limpers, and after the flop only where the answer says it was read there", () => {
+  it("passes the multiway solve over limpers, and after the flop only where the answer says it was read there", () => {
     const p = prov({ source: "limped-solve", approximate: true, approximateLabel: "a sampled solve" });
     expect(checkProvenance(res({ street: "preflop" }), p, { source: "limped-solve" }, { asked: "advice", street: "preflop" })).toEqual([]);
     expect(checkProvenance(res({ street: "flop", mw_limped: { players: 6, near: false } }), p, { source: "limped-solve" }, flop)).toEqual([]);

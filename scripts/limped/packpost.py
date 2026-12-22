@@ -9,7 +9,7 @@ File: zlib of u32 magic, u32 n, u32 clusters a texture, u32 textures; the cluste
 limped.c's Clus); u64 key[n]; u32 visits[n]; then, all decisions in turn: how much each bucket came (u8, 2 log2 of it);
 each action but the last's share of its mix (u8, 200ths; an action's buckets in turn); each action but a fold's value
 over folding (i16, 100ths of the pot, NONE where never seen; the same order).
-Usage: packpost.py OUT.bin RESULT.bin.post[.gz] ..."""
+Usage: packpost.py [--flops] OUT.bin RESULT.bin.post[.gz] ...      (--flops: only those: post_raised.bin, section 53)"""
 from __future__ import annotations
 
 import gzip
@@ -61,9 +61,9 @@ def pool(files):
     return kpt, cent, out
 
 
-def pack(files, min_visits=MIN_VISITS) -> bytes:
+def pack(files, min_visits=MIN_VISITS, flops=False) -> bytes:
     kpt, cent, rows = pool(files)
-    keep = sorted(k for k, t in rows.items() if t[0] >= min_visits)
+    keep = sorted(k for k, t in rows.items() if t[0] >= min_visits and not (flops and k >> 2 & 3 != 1))
     body = []
     for k in keep:
         v, na, w, m, e, g = rows[k]
@@ -78,6 +78,8 @@ def pack(files, min_visits=MIN_VISITS) -> bytes:
 
 
 if __name__ == "__main__":
-    b = pack(sys.argv[2:])
-    Path(sys.argv[1]).write_bytes(b)
-    print(f"{sys.argv[1]}: {struct.unpack_from('<I', zlib.decompress(b), 4)[0]} decisions, {len(b) / 1e6:.2f} MB")
+    flops = "--flops" in sys.argv
+    out, *files = [x for x in sys.argv[1:] if x != "--flops"]
+    b = pack(files, flops=flops)
+    Path(out).write_bytes(b)
+    print(f"{out}: {struct.unpack_from('<I', zlib.decompress(b), 4)[0]} decisions, {len(b) / 1e6:.2f} MB")

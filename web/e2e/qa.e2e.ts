@@ -681,7 +681,7 @@ for (const f of FORMATS) {
       if (/^Not graded/m.test(said)) continue;
       // (every graded decision names its source on its badge, under the street, "≈" first where it's approximate)
       const source = said.match(/^(?:preflop|flop|turn|river): you [^\n]*\n(?:≈\n)?([^\n]+)/m)?.[1] ?? "";
-      expect(source, said.slice(0, 200)).toMatch(/^(Preflop solve \(class-level model\)|Preflop charts|Push\/fold model \(not a solve\)|Live solve|Precomputed solution|Stored turn from the flop library|Answer at once|Heuristic rules \(not a solve\)|Equity estimate \(not a solve\))/);
+      expect(source, said.slice(0, 200)).toMatch(/^(Preflop solve \(class-level model\)|Preflop charts|Multiway solve|Push\/fold model \(not a solve\)|Live solve|Precomputed solution|Stored turn from the flop library|Answer at once|Heuristic rules \(not a solve\)|Equity estimate \(not a solve\))/);
       if (/^preflop: you /m.test(said)) {
         if (source.startsWith("Preflop solve (class-level model)")) seen.solve += 1;
         else if (source.startsWith("Preflop charts")) seen.charts += 1;

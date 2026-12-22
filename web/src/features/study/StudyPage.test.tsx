@@ -217,14 +217,14 @@ describe("StudyPage", () => {
     expect(screen.getByRole("gridcell", { name: /^KK:/ })).toHaveAttribute("aria-selected", "true");
   });
 
-  it("starts a new hand at any table size from 2 to 9 and any stack from 10 to 250bb", async () => {
+  it("starts a new hand at any table size from 2 to 9 and any stack from 10 to 500bb", async () => {
     stub.answer = { study: "node", street: "preflop", actor: "UTG", actions: [], grid: { actions: [], cells: {} } };
     renderAt("p=6&s=100");
     const form = await screen.findByRole("form", { name: "New hand" });
     const players = within(form).getByRole("combobox", { name: "Players" });
     expect(within(players).getAllByRole("option")).toHaveLength(8);
     const stack = within(form).getByRole("spinbutton", { name: "Stack in big blinds" });
-    fireEvent.change(stack, { target: { value: "300" } });
+    fireEvent.change(stack, { target: { value: "501" } });
     expect(within(form).getByRole("button", { name: "New hand" })).toBeDisabled();
     fireEvent.change(stack, { target: { value: "37.5" } });
     fireEvent.change(players, { target: { value: "9" } });

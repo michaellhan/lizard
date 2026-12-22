@@ -6,7 +6,7 @@
 import { describeSetup, LIMITS, setupProblems, SIZE_STREETS, type SizeStreet } from "@/features/solve/setup";
 import { assumedWords, exploitOf, exploitNumbers, isProfile } from "@/features/practice/exploit";
 import { handFits, handLabel } from "@/features/practice/handFilter";
-import { carries, gameLabel, handWorks, isPotDrill, MAX_STACK, MIN_STACK, pfBlocked, pfSolvable, POT_DRILLS, PUSH_FOLD_MAX, type SessionOptions, type Sizes, type TournamentOptions } from "@/features/practice/practice";
+import { carries, gameLabel, handWorks, isPotDrill, MAX_STACK, MIN_STACK, PF_SOLVE_MAX, pfBlocked, pfSolvable, POT_DRILLS, PUSH_FOLD_MAX, type SessionOptions, type Sizes, type TournamentOptions } from "@/features/practice/practice";
 import { flopsLike, isTextureFilter, TEXTURE_GROUPS, type TextureFilter } from "@/features/practice/texture";
 import { draftOf, readDraft } from "@/features/practice/TournamentFields";
 import { readWays, waysWords } from "@/features/practice/ways";
@@ -28,7 +28,7 @@ function readTournament(t: unknown, players: number, stack: number): TournamentO
   if (!isObj(t) || (t.model !== "icm" && t.model !== "chips") || !isObj(t.stacks) || !Object.values(t.stacks).every(isNum)) return null;
   if (t.model === "icm" && !(Array.isArray(t.payouts) && t.payouts.every(isNum))) return null;
   if (t.field !== undefined && !(isObj(t.field) && isNum(t.field.players) && isNum(t.field.avg))) return null;
-  return readDraft(draftOf(t as unknown as TournamentOptions, stack), players, stack, MAX_STACK).value;
+  return readDraft(draftOf(t as unknown as TournamentOptions, stack), players, stack, PF_SOLVE_MAX).value;
 }
 
 /** Your sizes, or undefined where they aren't any the form takes. */

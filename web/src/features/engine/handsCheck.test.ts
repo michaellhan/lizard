@@ -1076,8 +1076,8 @@ describe("the rules, one decision and one hand at a time", () => {
     expect(labelFault(d("preflop", prov("charts"), true))?.text).toMatch(/no EVs/);
     expect(labelFault(d("preflop", prov("charts", { approximate: false }), false))?.text).toMatch(/aren't marked/);
     expect(labelFault(d("turn", prov("equity", { approximate: false })))?.text).toBe("Equity estimate (not a solve) isn't marked approximate");
-    expect(labelFault(d("preflop", prov("live"), false))?.text).toBe("answered preflop by Live solve, which isn't the charts or the limped-pot solve");
-    expect(labelFault(d("preflop", prov("limped-solve", { approximate: false })))?.text).toBe("the limped-pot solve isn't marked approximate");
+    expect(labelFault(d("preflop", prov("live"), false))?.text).toBe("answered preflop by Live solve, which isn't the charts or the multiway solve");
+    expect(labelFault(d("preflop", prov("limped-solve", { approximate: false })))?.text).toBe("the multiway solve isn't marked approximate");
   });
 
   const played = () => {

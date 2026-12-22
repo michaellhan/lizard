@@ -1,6 +1,7 @@
-"""Pack limped.c's result for the app: engine/limped/<depth>bb[_r5c3].bin, read by engine/pf_limped.py.
+"""Pack limped.c's result for the app: engine/limped/<game><depth>bb[_r5c3].bin, read by engine/pf_limped.py; the game is
+nothing for a limped pot, r3_ or r6_ for one raised to 3 or 6 and called, and s_ before either where it is straddled.
 
-A decision is kept when it was visited MIN_VISITS times or more, and only on lines that limp. Kept of it: each class's
+A decision is kept when it was visited MIN_VISITS times or more, and only on lines somebody limped or called into. Kept of it: each class's
 frequencies in hundredths, noise under 3% dropped, and, up to a 3-bet, each action's value over folding (or over checking,
 where folding isn't one) in 0.02bb: has_ev 2 where the standard error of the typical hand that gets there is under EV_SE
 (shown), 1 where it is under EV_USE (only good enough to re-price a raise of another size), 0 where there is none. A class
@@ -9,10 +10,12 @@ player who limped behind with 77, which the pool raises, still needs an answer. 
 
 File: zlib of u32 magic, u32 n, f32 stack, rate, cap; u64 key[n]; u32 visits[n]; u8 has_ev[n]; then for each action column
 of each decision its 169 frequencies (u8), all columns in turn; then the values the same way (i16, 169 a column, first
-column left out: it is the 0). Classes in read.py's order. Usage: pack.py RESULT.bin[.gz] [OUT.bin]"""
+column left out: it is the 0). Classes in read.py's order. Usage: pack.py RESULT.bin[.gz] [OUT.bin]
+(a raised or straddled game's name isn't in its result: give OUT.bin)"""
 from __future__ import annotations
 
 import gzip
+import re
 import struct
 import sys
 import tempfile
@@ -31,7 +34,7 @@ ROLES = list(read.ROLES)
 MAGIC = 0x4C4D5033
 MIN_VISITS = 1500
 EV_SE = (0.12, 0.2, 0.2)       # bb, over the limpers, facing a raise, facing a 3-bet: 1 to 3% of those pots
-EV_USE = 0.6
+EV_USE = (0.6, 0.6, 2.0)        # ... and these good enough to re-price with, 2 to 5% of those pots; in a pot raised to 6, twice as much
 EV_VISITS = 300                 # a hand of the typical class, each action
 EV_STEP = 0.02
 
@@ -50,16 +53,16 @@ def typical(x: np.ndarray, w: np.ndarray) -> float:
     return float(x[o][np.searchsorted(c, c[-1] / 2)])
 
 
-def has_ev(v: dict) -> int:
+def has_ev(v: dict, big: float = 1.0) -> int:
     held = v["w"].min(1) > 0
     w = v["w"].sum(1) * held
     if v["level"] >= len(EV_SE) or w.sum() <= 0 or typical(v["w"].min(1) / read.COMBOS, w) < EV_VISITS:
         return 0
     se = typical(v["se"].max(1), w)
-    return 2 if se < EV_SE[v["level"]] else int(se < EV_USE)
+    return 2 if se < EV_SE[v["level"]] else int(se < EV_USE[v["level"]] * big)
 
 
-KEY = ("level", "role", "acted", "raiser", "jam")        # (what a decision has to share with one read in its place)
+KEY = ("level", "role", "acted", "raiser", "jam", "small")        # (what a decision has to share with one read in its place)
 
 
 def fill(nodes: dict) -> None:
@@ -86,14 +89,14 @@ def fill(nodes: dict) -> None:
             v["held"] = v["held"] | use
 
 
-def pack(d: dict, min_visits=MIN_VISITS) -> bytes:
+def pack(d: dict, min_visits=MIN_VISITS, big: float = 1.0) -> bytes:
     keep = sorted(k for k, v in d["nodes"].items() if v["n"] >= min_visits and v["limpers"] + v["sbin"] > 0)
     fill({k: d["nodes"][k] for k in keep})
     freq, ev, has = [], [], []
     for k in keep:
         v = d["nodes"][k]
         freq.append(clean(v["p"]).T.tobytes())
-        has.append(has_ev(v))
+        has.append(has_ev(v, big))
         if has[-1]:
             x = np.clip(np.round(v["over"] / EV_STEP), -32000, 32000).astype("<i2")
             x[~v["held"] & (v["w"].min(1) <= 0)] = NONE
@@ -119,7 +122,8 @@ if __name__ == "__main__":
         d = read.load(src)
     out = Path(sys.argv[2]) if len(sys.argv) > 2 else read.ROOT / "engine" / "limped" / (name(d) + ".bin")
     out.parent.mkdir(exist_ok=True)
-    b = pack(d)
+    first = re.search(r"r(\d+)_\d+bb", out.name)          # (what the pot was raised to: r6_200bb)
+    b = pack(d, big=max(1.0, float(first[1]) / 3) if first else 1.0)
     out.write_bytes(b)
     n = struct.unpack_from("<I", zlib.decompress(b), 4)[0]
     print(f"{out.name}: {n} decisions of {len(d['nodes'])}, {len(b) / 1e6:.2f} MB")

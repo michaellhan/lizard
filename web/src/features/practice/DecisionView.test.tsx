@@ -78,6 +78,17 @@ describe("DecisionView", () => {
     expect(screen.getByText(/Graded by chart frequency/)).toBeTruthy();
     expect(screen.queryByText(/not a full solve/)).toBeNull();
   });
+  it("calls the grade over callers the multiway solve's, not the chart's", () => {
+    const d = decision("limped-solve");
+    d.pfWhy = "The solve's tree doesn't hold this line.";
+    render(
+      <MemoryRouter>
+        <DecisionView d={d} players={7} />
+      </MemoryRouter>,
+    );
+    expect(screen.getByText(/Multiway solve.s grade, not the preflop solve.s: The solve.s tree doesn.t hold this line\./)).toBeTruthy();
+    expect(screen.queryByText(/Chart.s grade/)).toBeNull();
+  });
   it("says neither of a decision in any other session", () => {
     show("charts");
     expect(screen.queryByText(/preflop solve/)).toBeNull();

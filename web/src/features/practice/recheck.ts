@@ -40,7 +40,7 @@ export function quickOf(d: Pick<Decision, "grade" | "mix" | "provenance">): Quic
 /** The players in at a decision: who hasn't folded as it was made. */
 export const activeAt = (at: PracticeHand) => simOf(at).active.size;
 
-/** Fast answers it the same, so there's nothing to check: the charts, the limped-pot solve, the stored preflop solve, the push/fold model, the
+/** Fast answers it the same, so there's nothing to check: the charts, the multiway solve, the stored preflop solve, the push/fold model, the
  * library's own spot (a borrowed one is approximate, and Fast can answer it otherwise), and the betting rules where Fast
  * leaves the spot to them too (five or more in before the river, six or more on it: Fast solves four-way flops and turns,
  * and the N-player river up to five, advisor.py _multiway_solve and the worker's mw_nway_max). `active`: the players in. */

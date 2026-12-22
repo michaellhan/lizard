@@ -6,7 +6,7 @@
 //               engine/*.py (pyodide/bundle_engine.py); both deterministic
 //   pf/*.bin    stored preflop solves the worker reads synchronously (siteFetch "pf/<key>.bin"): upstream's two and
 //               Lizard's grid from engine/pf/ (engine/pf_stored.py)
-//   limped/*.bin  the limped-pot solves from engine/limped/ (engine/pf_limped.py reads them the same way)
+//   limped/*.bin  the multiway solves (limped, raised and called, straddled) from engine/limped/ (engine/pf_limped.py reads them the same way)
 //   pyodide/*   the Python runtime and numpy, each checked against its pinned SHA-256 (pyodide/stage.mjs); kept across
 //               runs, so only the first needs the network
 //   manifest.json  { version, upstream, pyodide, builtAt, files }: version = sha1(worker.js + solver.zip + the pins + pf/*.bin + limped/*.bin)[:10],

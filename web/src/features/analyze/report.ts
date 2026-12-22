@@ -198,7 +198,7 @@ export const BASES = [
   "Read at once",
   "Push/fold model (by frequency, not a solve)",
   "Preflop solve (class-level model, by EV, not a full solve)",
-  "Limped-pot solve (sampled, approximate)",
+  "Multiway solve (sampled, approximate)",
 ];
 export function basisOf(d: DecisionRecord): string {
   if (d.source === "charts") return BASES[0]!;
@@ -420,9 +420,9 @@ export function readLeaks(ds: readonly DecisionRecord[]): { leaks: Leak[]; thin:
     const t = pairTest(os, ps);
     const top = widest(gapsOf(its));
     const ok = os.filter(Boolean).length;
-    // (what answered by frequency: the charts, over limpers the limped-pot solve, or at a short stack the push/fold model)
+    // (what answered by frequency: the charts, over limpers or callers the multiway solve, or at a short stack the push/fold model)
     const by = (s: string) => its.some((d) => d.source === s);
-    const whose = [its.some((d) => d.source !== "limped-solve" && d.source !== "push-fold") && "the charts", by("limped-solve") && "the limped-pot solve", by("push-fold") && "the push/fold model"].filter((x): x is string => !!x);
+    const whose = [its.some((d) => d.source !== "limped-solve" && d.source !== "push-fold") && "the charts", by("limped-solve") && "the multiway solve", by("push-fold") && "the push/fold model"].filter((x): x is string => !!x);
     const against = whose.length > 2 ? `${whose.slice(0, -1).join(", ")} and ${whose.at(-1)}` : whose.join(" and ");
     const l: Leak = { ...blank, kind: "pf", key, n: its.length, against, inMix: ok / its.length, expect: meanOf(ps), range: wilson(ok, its.length), way: "freq", z: -t.z, cost: null, bb100: null, ...(top ? { gap: top } : {}), score: 0 };
     rows.push({ l, tests: 1, ...(parent ? { parent } : {}), its });

@@ -1,13 +1,14 @@
-"""Preflop over limpers, from the multiway solves (engine/pf_limped.py, engine/limped/*.bin, scripts/limped/limped.c):
+"""Preflop over limpers, and over a raise and its callers, from the multiway solves (engine/pf_limped.py, engine/limped/*.bin, scripts/limped/limped.c):
 
 - the stored files read back whole: every depth, raked and not, each class's frequencies adding up;
-- every table from 3 to 9 seats and every number of limpers it can hold is answered by the solve, and says so;
+- every table from 3 to 9 seats and every number of limpers it can hold is answered by the solve, and says so, straddled or
+  not; so is every number of callers of a raise;
 - the answers are sane: premiums never fold and raise from late position, trash doesn't play, a free check is taken;
 - what the solve doesn't cover is left to the charts, unchanged;
 - a bigger raise is called less, and a depth between two solved ones is answered between them;
 - Study's node and the ranges the flop starts from are the advice's.
 
-About 20 seconds. Run: .venv/bin/python -m unittest scripts/engine/test_pf_limped.py
+About 40 seconds. Run: .venv/bin/python -m unittest scripts/engine/test_pf_limped.py
 """
 from __future__ import annotations
 
@@ -61,6 +62,12 @@ def limps(n: int, k: int, hero: str) -> str:
     return " ".join(f"{p}:{'c' if i < k else 'f'}" for i, p in enumerate(seats[:seats.index(hero)]))
 
 
+def calls(n: int, k: int, hero: str, to: float, straddle=False) -> str:
+    """The first seat raises, the next k call, and every other seat before hero folds."""
+    seats = P.Table(P.SEATS[n], 0.0, straddle).preflop_order()
+    return " ".join(f"{p}:{f'r{to:g}' if i == 0 else 'c' if i <= k else 'f'}" for i, p in enumerate(seats[:seats.index(hero)]))
+
+
 def of(res, *acts) -> float:
     g = res["grid"]
     tot = sum(c["w"] * COMBOS(k) for k, c in g["cells"].items())
@@ -74,15 +81,17 @@ def cell(res, hand, *acts) -> float:
 
 class Files(unittest.TestCase):
     def test_every_game_is_stored_and_reads_back(self):
-        for d in L.DEPTHS:
-            for raked in (False, True):
-                s = L.solve(d, raked)
-                self.assertIsNotNone(s, f"{d:g}bb{' raked' if raked else ''}")
-                self.assertEqual((s.stack, s.rake > 0), (d, raked))
-                self.assertEqual(len(set(s.key.tolist())), len(s.key))
-                for i in range(0, len(s.key), 97):
-                    tot = sum(s.freq(i).values())
-                    self.assertLess(float(np.abs(tot - 1).max()), 0.03, f"{d:g}bb decision {i}")
+        games = [(d, raked, x, strad) for x in (0, *L.OPENS) for strad in (False, True) for raked in (False, True)
+                 for d in L.depths_of(x, strad, raked)]
+        self.assertEqual(len(games), 9 + 7 + 2 * (5 + 4) + 3 * 3)
+        for g in games:
+            s = L.solve(*g)
+            self.assertIsNotNone(s, g)
+            self.assertEqual((s.stack, s.rake > 0), g[:2])
+            self.assertEqual(len(set(s.key.tolist())), len(s.key))
+            for i in range(0, len(s.key), 97):
+                tot = sum(s.freq(i).values())
+                self.assertLess(float(np.abs(tot - 1).max()), 0.03, f"{g} decision {i}")
 
     def test_the_first_decision_over_every_number_of_limpers_is_solved(self):
         for d in L.DEPTHS:
@@ -161,6 +170,72 @@ class Answers(unittest.TestCase):
         self.assertAlmostEqual(float(r.sum()) / 1326, of(adv, "raise"), delta=0.02)
 
 
+class RaisedAndCalled(unittest.TestCase):
+    def test_every_table_and_number_of_callers(self):
+        for n in range(4, 10):
+            for hero in ("BTN", "SB", "BB"):
+                before = P.SEATS[n].index(hero) - (hero == "BB")
+                for k in range(1, before):
+                    r = ask(n, calls(n, k, hero, 3), hero)
+                    where = f"{n}-max {k} callers {hero}"
+                    self.assertEqual((r["pf_limped"]["limpers"], r["pf_limped"]["open"]), (k, 3), where)
+                    self.assertTrue(any(x.startswith("preflop: a multiway solve over a raise to 3bb") for x in r["notes"]), where)
+                    self.assertAlmostEqual(sum(a["freq"] for a in r["actions"]), 1.0, places=2, msg=where)
+                    self.assertGreater(cell(r, "AA", "raise", "all-in"), 0.8, where)
+                    self.assertGreater(cell(r, "JTs", "call", "raise", "all-in"), 0.8, where)
+                    self.assertLess(cell(r, "72o", "call", "raise", "all-in"), 0.02, where)
+
+    def test_a_bigger_raise_is_called_less(self):
+        for hero in ("BTN", "BB"):
+            x = [of(ask(9, calls(9, 3, hero, to), hero, stack=200), "call", "raise", "all-in") for to in (3, 4.5, 6, 9)]
+            self.assertEqual(x, sorted(x, reverse=True), hero)
+            self.assertLess(x[-1] + 0.05, x[0], hero)
+
+    def test_more_callers_let_more_hands_in(self):
+        a, b = (cell(ask(9, calls(9, k, "BTN", 5), "BTN", stack=200), "55", "call", "raise") for k in (1, 5))
+        self.assertGreaterEqual(b, a - 0.02)
+        self.assertGreater(b, 0.9)
+
+    def test_deep_and_short(self):
+        for stack in (40, 60, 150, 310, 500):
+            r = ask(9, calls(9, 3, "BTN", 5), "BTN", "9h8h", stack=stack)
+            self.assertIn("pf_limped", r, stack)
+        self.assertNotIn("pf_limped", ask(9, calls(9, 3, "BTN", 5), "BTN", stack=35))         # (under the shallowest)
+        big = ask(9, calls(9, 3, "BTN", 12), "BTN", stack=200)                              # (read as 6 at 100bb, twice over)
+        self.assertEqual(big["pf_limped"]["depths"], [200.0])
+
+    def test_the_squeeze_and_its_answer(self):
+        pre = calls(9, 3, "SB", 3).replace("BTN:f", "BTN:r15") + " SB:f BB:f"
+        r = ask(9, pre, "UTG")
+        self.assertIn("pf_limped", r)
+        self.assertLess(cell(r, "AA", "fold"), 0.01)
+        self.assertGreater(of(r, "fold"), 0.4)
+
+    def test_raked(self):
+        r, free = (ask(9, calls(9, 3, "BTN", 3), "BTN", **kw) for kw in (dict(rake=0.05, rake_cap=3), {}))
+        self.assertTrue(r["pf_limped"]["raked"])
+        self.assertLess(of(r, "call", "raise"), of(free, "call", "raise") + 0.01)
+
+
+class Straddled(unittest.TestCase):
+    def test_every_table_limped_and_raised(self):
+        for n in range(4, 10):
+            order = P.Table(P.SEATS[n], 0.0, True).preflop_order()
+            for hero in ("BTN", "SB", "BB", order[-1]):
+                outside = min(order.index(hero), n - 3)
+                for k in range(1, outside + 1):
+                    r = ask(n, " ".join(f"{p}:{'c' if i < k else 'f'}" for i, p in enumerate(order[:order.index(hero)])), hero, stack=200, straddle=True)
+                    where = f"{n}-max straddled {k} limpers {hero}"
+                    self.assertEqual((r["pf_limped"]["limpers"], r["pf_limped"]["straddle"]), (k, True), where)
+                    self.assertEqual(r["pf_limped"]["depths"], [200.0], where)                 # (100 straddles)
+                    self.assertGreater(cell(r, "AA", "raise", "all-in"), 0.8, where)
+                    self.assertEqual("fold" in {a["action"] for a in r["actions"]}, hero != order[-1], where)
+                    if k < outside:
+                        r = ask(n, calls(n, k, hero, 6, True), hero, stack=200, straddle=True)
+                        self.assertEqual((r["pf_limped"]["limpers"], r["pf_limped"]["open"]), (k, 6), where)
+                        self.assertGreater(cell(r, "AA", "raise", "all-in"), 0.8, where)
+
+
 class LeftToTheCharts(unittest.TestCase):
     def same(self, *a, **kw):
         on = ask(*a, **kw)
@@ -174,7 +249,8 @@ class LeftToTheCharts(unittest.TestCase):
 
     def test_unchanged(self):
         self.same(6, "UTG:f HJ:f CO:f", "BTN")                                   # nobody limped
-        self.same(6, "UTG:r2.5 HJ:c CO:f", "BTN")                                # a call of a raise is no limp
+        self.same(6, "UTG:r2.5 HJ:f CO:f", "BTN")                                # a raise nobody called
+        self.same(6, "UTG:f HJ:f CO:f BTN:r2.5 SB:c", "BB")                      # ...or only the small blind
         self.same(2, "SB:c", "BB")                                               # heads-up
         self.same(6, "UTG:f HJ:f CO:f BTN:f SB:c", "BB")                         # the small blind alone
         self.same(6, "UTG:c HJ:f CO:f", "BTN", stack=12)                         # under the shallowest solve

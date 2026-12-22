@@ -7758,3 +7758,20 @@ payouts. The Tournaments page now lists 17, each opening in Study or Practice wi
   isn't measured either, so a grade stops at Inaccuracy short of a clear blunder.
 - **Left:** antes, straddles, prizes, under 20bb and unlike stacks are as before; Study shows no range for a five-way flop;
   raised pots five ways stay on the rules.
+
+## 2026-12-22 — Raised pots with callers, straddles and 300 to 500bb, 3- to 10-handed
+
+- **What:** the rest of what a loose 8- to 10-handed cash game deals (ACCURACY section 53). 29 more solves of the whole hand by section 52's
+  solver: a raise to 3 or 6bb and its callers (50 to 500bb, raked to 300), limpers and raised pots under a straddle (50 to 200 straddles),
+  and limped pots at 300 and 500bb. The label is now "Multiway solve" for all of it, approximate; Study and Practice take stacks to 500bb
+  (a preflop solve run in the browser, and tournaments, still to 250).
+- **Preflop:** over a raise and its callers the charts gave up 0.3 to 1.4% of the pot. They called too little with one to three callers in (10 to
+  13% of hands in the solve against 3 to 5% at 100bb) and squeezed too little from the big blind (6 to 7% against 2 to 4%).
+- **After the flop, five or more in:** on a raised pot's flop 2.4% of the pot given up in the solve's own world against the rules'
+  3.3%. On its turns the rules did better, so they still answer there. Section 52's play also holds up under a straddle and 300bb deep (1.6% better
+  than the rules).
+- **New:** `engine/limped_seats.py`, 29 files in `engine/limped/` (83 MB in all, up to four of 1 to 2.5 MB fetched for a decision),
+  `limped.c` options `open=` and `straddle=`, `raised_3x.txt`, `raised_6x.txt`, `packpost.py --flops`.
+- **Assumed, not measured:** the raiser's and callers' hands (a player model of one loose table).
+- **Left:** antes and bomb pots, prizes, raised or straddled pots under 40bb, a raise only the blinds called, raked straddled pots (read
+  unraked).

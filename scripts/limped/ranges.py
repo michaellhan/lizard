@@ -1,4 +1,5 @@
-"""The hands limpers hold, for limped.c: the charts' limping range for the first limper, and for a later one the same less
+"""The hands limpers hold, for limped.c (raised_3x.txt and raised_6x.txt, beside this, have the hands of whoever raised and
+whoever called: see docs/ACCURACY.md section 53): the charts' limping range for the first limper, and for a later one the same less
 what the charts raise over two or more limpers (HJ to BTN)."""
 import sys
 

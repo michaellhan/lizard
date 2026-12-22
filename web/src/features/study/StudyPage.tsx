@@ -100,10 +100,10 @@ type Phase =
   // (what a partial answer had shown when it was stopped or failed stays on screen, under its own partial label)
   | { kind: "error"; message: string; partial?: SolveResult; stopped?: boolean };
 
-/** Study's table sizes and stack depths (the Advisor's preflop model covers 2-9 players, 10-250bb). */
+/** Study's table sizes and stack depths (2-9 players; the multiway solves reach 500bb, a preflop solve in this browser 250). */
 export const PLAYERS = [2, 3, 4, 5, 6, 7, 8, 9] as const;
 export const MIN_STACK = 10;
-export const MAX_STACK = 250;
+export const MAX_STACK = 500;
 
 /** An answer in a sentence for a reader, told once as it arrives: who acts, where, the pot, and what produced it. */
 export function answerWords(r: AdvisorResponse, p: Provenance): string {

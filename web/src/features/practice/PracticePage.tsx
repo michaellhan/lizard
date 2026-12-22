@@ -51,10 +51,10 @@ import { acted, asksMix, HUNT_STOPPED, rollAt, waysWords } from "./ways";
 
 export { optionLabel };
 
-/** What the other seats play by: never a solve preflop (but over limpers, the limped-pot solve's mix, and a stored tournament
- * preset's, practice.ts `pfOptions`), nor on a flop or turn with five or more in, unless somebody limped. */
-const OPPONENTS = "Opponents: charts preflop, then the solver\u2019s mix (rules with 5+ in; if somebody limped, the limped-pot solve\u2019s).";
-const OPPONENTS_STORED = "Opponents: the stored preflop solve\u2019s mix preflop (the charts off its tree), then the solver\u2019s mix (rules with 5+ in; if somebody limped, the limped-pot solve\u2019s).";
+/** What the other seats play by: never a solve preflop (but over limpers or callers, the multiway solve's mix, and a stored tournament
+ * preset's, practice.ts `pfOptions`), nor on a flop or turn with five or more in, unless somebody limped or called a raise from outside the blinds. */
+const OPPONENTS = "Opponents: charts preflop, then the solver\u2019s mix (the multiway solve\u2019s over limpers or callers, rules with 5+ in off its lines).";
+const OPPONENTS_STORED = "Opponents: the stored preflop solve\u2019s mix preflop (the charts off its tree), then the solver\u2019s mix (the multiway solve\u2019s over limpers or callers, rules with 5+ in off its lines).";
 const opponentsOf = (o: { pfSolve?: boolean; tournament?: { model: string } }) => (o.pfSolve && o.tournament?.model === "icm" ? OPPONENTS_STORED : OPPONENTS);
 const LIVE_OPPONENTS = "Opponents: live cash regulars (assumed), the solver\u2019s move changed by hand-set rules; you\u2019re still graded against the equilibrium.";
 const LOOSE_OPPONENTS = "Opponents: loose (More action, assumed), the solver\u2019s move changed by hand-set rules; you\u2019re still graded against the equilibrium.";
@@ -677,7 +677,7 @@ function OneTable({ room, snap, active, side }: { room: Room; snap: RoomSnapshot
               onReveal={answer ? () => room.reveal() : null}
               revealed={
                 hand.revealed && answer ? (
-                  <RevealedMix mix={mixOf(shown!.data)} provenance={modelled(hand, shown!.provenance) ?? shown!.provenance} labelOf={(a) => optionLabel(a.action, a.amount)} note={`${shown!.pfWhy ? `Chart's answer, not the solve's: ${shown!.pfWhy} ` : ""}${REVEAL_NOTE}`} />
+                  <RevealedMix mix={mixOf(shown!.data)} provenance={modelled(hand, shown!.provenance) ?? shown!.provenance} labelOf={(a) => optionLabel(a.action, a.amount)} note={`${shown!.pfWhy ? `${shown!.provenance?.source === "limped-solve" ? "Multiway solve's answer, not the preflop solve's" : "Chart's answer, not the solve's"}: ${shown!.pfWhy} ` : ""}${REVEAL_NOTE}`} />
                 ) : null
               }
             />

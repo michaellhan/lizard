@@ -21,7 +21,7 @@ import { planGames, type KeptGame, type PfNeed, type PlannedGame } from "@/gradi
 import { leftNote, requestAt, tableLeft } from "@/grading/pfTable";
 import { pfPlayed, pfReadAt, type PfAsked, type PfSpot } from "@/features/practice/pfGrade";
 import { PF_ICM_PRESETS, PF_ICM_WORDS, pfIcmStage } from "@/features/practice/pfIcmStored";
-import { pfBlocked, PF_SOLVE_FIRST } from "@/features/practice/practice";
+import { pfBlocked, PF_SOLVE_FIRST, PF_SOLVE_MAX } from "@/features/practice/practice";
 import { tournamentRequest } from "@/features/tournaments/tournament";
 import { icmDemandRefusal } from "@/features/tournaments/pfIcmOnDemand";
 import { depthsWords, nearestOf, PF_ANTE_TOL, PF_DEPTHS, PF_DEPTHS_WORDS, pfForcedOf, pfGradeDepths, pfGradeSizes, pfStoredAnte, type PfForced } from "@/solver/pfStored";
@@ -306,7 +306,8 @@ export function pfSolvable(hand: Pick<HandRecord, "tournament" | "setup"> & Part
   if (r.setup.limit === "pot" || r.hand.hole.length !== 2) return false;
   if (r.hand.players < 2 || r.hand.players > 9) return false;
   if (hand.setup?.sizes && Object.keys(hand.setup.sizes).length) return false;
-  if (hand.tournament === undefined) return true;
+  // (a site's hand is read at the nearest depth it can be solved at; Practice's is solved at its own)
+  if (hand.tournament === undefined) return hand.site !== PRACTICE_SITE || Math.max(...Object.values(pfOwnStacks(r.setup.stacks))) <= PF_SOLVE_MAX;
   if (hand.site !== PRACTICE_SITE || !(hand.setup?.tournament?.payouts || hand.setup?.chipEv)) return false;
   return icmDemandRefusal(r.hand.players, Object.values(r.setup.stacks), r.hand.ante, !!r.hand.straddle) === null;
 }
