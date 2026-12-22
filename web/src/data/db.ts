@@ -706,7 +706,12 @@ export async function kvGet<T>(key: string): Promise<T | undefined> {
 
 export async function kvSet(key: string, value: unknown): Promise<void> {
   const d = await db();
-  if (d) await d.put("kv", value, key);
+  if (!d) return;
+  // (committed at once, not after the put's answer comes back: a page left or reloaded in between lost the change)
+  const tx = d.transaction("kv", "readwrite");
+  const put = tx.store.put(value, key);
+  tx.commit();
+  await Promise.all([put, tx.done]);
 }
 
 /** Store a session (Practice, drills, analysis), replacing the one with its id: whether it was stored. */

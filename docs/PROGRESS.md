@@ -7775,3 +7775,8 @@ payouts. The Tournaments page now lists 17, each opening in Study or Practice wi
 - **Assumed, not measured:** the raiser's and callers' hands (a player model of one loose table).
 - **Left:** antes and bomb pots, prizes, raised or straddled pots under 40bb, a raise only the blinds called, raked straddled pots (read
   unraked).
+
+**Afterwards: a setting changed just before a reload was sometimes lost.** GitHub's run of the commit above failed on the
+shortcuts browser test: `kvSet` waited for the put's answer before its transaction committed, and a page reloaded in
+between dropped the change (1 reload of 8 here). It now commits at once: 60 reloads of 60 kept it, the shortcuts test
+passed 12 of 12 (2 of 3 failed before), and `check:changed` passed (3,401 unit tests).
