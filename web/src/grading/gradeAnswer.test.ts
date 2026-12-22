@@ -16,7 +16,7 @@ describe("an answer's noise", () => {
     // (the preflop solve's own, as measured against the published solves)
     expect(answerNoise({ source: "preflop-solve" }, 1.5)).toBeCloseTo(0.0767, 3);
     // (the limped-pot solve's, as two runs of it part)
-    expect(answerNoise({ source: "limped-solve" }, 4.5)).toBeCloseTo(0.09, 9);
+    expect(answerNoise({ source: "limped-solve" }, 4.5)).toBeCloseTo(0.135, 9);
     // (a noise kept with a decision is the one it was graded with)
     expect(answerNoise({ source: "live", noise: 0.3 }, 20)).toBe(0.3);
     expect([answerNoise({}, 0), answerNoise({}, NaN), answerNoise({ exploitabilityPct: NaN }, 10)]).toEqual([0, 0, 0.05]);

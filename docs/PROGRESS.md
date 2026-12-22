@@ -7739,3 +7739,22 @@ payouts. The Tournaments page now lists 17, each opening in Study or Practice wi
 - **Fixed in them:** a trimmed range with as many combos as the solver has buckets; a hand that blocks the whole other range.
 - **Compute:** $11.20 of Modal (`w20-6max-run`).
 - **Left:** a like-for-like test, on a game whose blinds 3bet to 12bb as the references' do, with its marks set first.
+
+## 2026-12-22 — Limped pots, 3- to 10-handed, from one multiway solve
+
+- **What:** pots with any number of limpers were played by two hand-written ranges ("one limper", "two or more") and, with five
+  or more in after the flop, by betting rules. Both now come from a solve of the whole hand (ACCURACY section 52): all 36
+  mixes of limpers and seats behind up to ten players, at 20, 30, 50, 75, 100, 150 and 200bb, with and without rake. It answers
+  Practice (you and the opponents), Analyze's grades, Study's preflop charts and the advice; labelled "Limped-pot solve",
+  approximate.
+- **Preflop:** every raise, over-limp, completion and check over limpers, and everyone's play facing the raise and the 3bet, with
+  EVs on 98% of decisions over limpers and 66% facing the raise. The charts gave up 0.1 to 1.1% of the pot there, most in the
+  big blind over four or more limpers (raises 9% of hands where the solve raises 19%).
+- **After the flop, five or more in:** 3.0% of the pot given up in the solve's own world against the rules' 4.0%, in 0.05 s
+  instead of 1.5. The gain is on flops; turns aren't shown to be better.
+- **New:** `scripts/limped/` (the solver, packers and checks), `engine/pf_limped.py`, `engine/mw_limped.py`, `engine/limped/`
+  (14 depth files and `post.bin`, 28 MB; a browser fetches only the ones it needs), `test_pf_limped.py`, `test_mw_limped.py`.
+- **Assumed, not measured:** the limpers' range (the pool's 35.5% and 25.1%, no traps). What grouping hands after the flop costs
+  isn't measured either, so a grade stops at Inaccuracy short of a clear blunder.
+- **Left:** antes, straddles, prizes, under 20bb and unlike stacks are as before; Study shows no range for a five-way flop;
+  raised pots five ways stay on the rules.

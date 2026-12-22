@@ -88,7 +88,7 @@ class Files(unittest.TestCase):
         for d in L.DEPTHS:
             s = L.solve(d, False)
             for k in range(1, 9):
-                for left in range(2, 11 - k):    # (ten seats: the limpers, hero, and who is behind, the blinds among them)
+                for left in range(2, 10 - k):    # (ten seats: the limpers, hero, and who is behind, the blinds among them)
                     hit = s.find(dict(level=0, role=L.SEAT, acted=0, left=left, limpers=k, sbin=0, solved=0), False)
                     self.assertIsNotNone(hit, f"{d:g}bb {k} limpers {left} behind")
                     self.assertEqual(hit[1], 0.0, f"{d:g}bb {k} limpers {left} behind")
@@ -125,9 +125,25 @@ class Answers(unittest.TestCase):
     def test_facing_the_raise(self):
         pre = "UTG:c UTG1:c UTG2:f LJ:c HJ:f CO:f"
         small, big = (ask(9, f"{pre} BTN:r{to} SB:f BB:f", "UTG") for to in (7, 11))
-        self.assertTrue("pf_limped" in small, small["notes"])
-        self.assertLess(cell(small, "AA", "fold"), 0.01)
+        for r in (small, big):       # (the solve's raise is to 6: both are re-priced, so there are no values)
+            self.assertTrue("pf_limped" in r, r["notes"])
+            self.assertTrue(any("re-priced" in x for x in r["notes"]))
+            self.assertFalse(any("ev_bb" in a for a in r["actions"]))
+            self.assertLess(cell(r, "AA", "fold"), 0.01)
+            self.assertLess(cell(r, "77", "fold"), 0.3)
         self.assertLess(of(big, "call"), of(small, "call"))
+        r = ask(9, f"{pre} BTN:r6 SB:f BB:f", "UTG", "7h7d")
+        self.assertEqual([a["ev_bb"] for a in r["actions"] if a["action"] == "fold"], [0.0])
+
+    def test_a_hand_the_pool_would_not_have_limped(self):
+        """A limper's answer facing the raise with a hand nobody in the solve limps there: read from a line that does."""
+        pre = "UTG:c UTG1:c UTG2:f LJ:c HJ:f CO:f BTN:r6 SB:f BB:f"
+        for hole, act in (("7h2d", "fold"), ("Th8c", "fold"), ("AhAd", "raise")):
+            r = ask(9, pre, "UTG", hole)
+            self.assertGreater(sum(a["freq"] for a in r["actions"] if a["action"] == act), 0.9, hole)
+        for tail in ("UTG:f UTG1:f", "UTG:c UTG1:f"):                       # (behind limpers the pool raises 77)
+            r = ask(9, f"{pre} {tail}", "LJ", "7h7d")
+            self.assertGreater(sum(a["freq"] for a in r["actions"] if a["action"] == "call"), 0.8, tail)
 
     def test_between_two_depths(self):
         a, b, c = (of(ask(6, "UTG:c HJ:c CO:f", "BTN", stack=s), "raise", "all-in") for s in (75, 87, 100))
@@ -163,7 +179,7 @@ class LeftToTheCharts(unittest.TestCase):
         self.same(6, "UTG:f HJ:f CO:f BTN:f SB:c", "BB")                         # the small blind alone
         self.same(6, "UTG:c HJ:f CO:f", "BTN", stack=12)                         # under the shallowest solve
         self.same(6, "UTG:c HJ:f CO:f", "BTN", ante=1.0)                         # an ante
-        self.same(6, "UTG:c HJ:f CO:f", "BTN", stack=30, tournament={"payouts": [50, 30, 20]})
+        self.same(6, "UTG:c HJ:f CO:f", "BTN", stack=30, payouts=[50, 30, 20])      # prizes
 
 
 if __name__ == "__main__":

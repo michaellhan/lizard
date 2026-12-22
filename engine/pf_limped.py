@@ -46,7 +46,7 @@ DEPTHS = (20.0, 30.0, 50.0, 75.0, 100.0, 150.0, 200.0)
 RAKED = "_r5c3"
 DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "limped")
 FOLD, CALL, RAISE, BIG, JAM = range(5)
-EV_STEP = 0.02
+EV_STEP, NONE = 0.02, -32768
 NEAR_MAX = 6.0          # the furthest line (distance()) whose answer stands in for one the solve hardly reaches
 SETTLED = 12000        # visits: a decision met less often than this counts as further off, 0.75 for each halving
 SIZE_TOL = 0.15         # a raise within this share of the solved one is read as it
@@ -104,10 +104,12 @@ class Solve:
         return dict(zip(self.codes(i), a))
 
     def ev(self, i: int) -> Optional[Dict[int, np.ndarray]]:
-        """Each action's value by class over the first one's (folding, or checking where folding isn't one)."""
+        """Each action's value by class over the first one's (folding, or checking where folding isn't one); NaN for a class
+        the solve never holds there."""
         if self.ev_at[i] < 0:
             return None
-        a = np.frombuffer(self.b, "<i2", 169 * (self.na[i] - 1), self.ev_at[i]).reshape(-1, 169) * EV_STEP
+        a = np.frombuffer(self.b, "<i2", 169 * (self.na[i] - 1), self.ev_at[i]).reshape(-1, 169)
+        a = np.where(a == NONE, np.nan, a * EV_STEP)
         return dict(zip(self.codes(i), [np.zeros(169), *a]))
 
     def find(self, want: dict, jam: bool):
@@ -211,7 +213,8 @@ def _depths(stack: float) -> List[tuple]:
 def _reprice(f: Dict[int, np.ndarray], ev: dict, pot: float, call: float, more: float) -> Dict[int, np.ndarray]:
     """A raise `more` bb bigger (or, under 0, smaller) than the solved one: each hand keeps the share of the pot its call
     was worth, and calls while that still pays for the call. Raises stay, less those of hands that would no longer
-    continue; a hand that folded may start to call a smaller raise."""
+    continue; a hand that folded may start to call a smaller raise. A hand with no value keeps its play (and is put in line
+    with the hands around it, as in every answer: strategy())."""
     if CALL not in ev or FOLD not in f:
         return f
     share = np.clip((ev[CALL] + call) / (pot + call), 0, 1.2)
@@ -221,6 +224,7 @@ def _reprice(f: Dict[int, np.ndarray], ev: dict, pot: float, call: float, more: 
     out = dict(f)
     cont = 1 - f[FOLD]
     new = cont * np.minimum(1, want / np.maximum(was, 1e-3)) if more > 0 else cont + (1 - cont) * np.clip(want - was, 0, 1)
+    new = np.where(np.isfinite(ev[CALL]), new, cont)
     k = np.where(cont > 1e-6, new / np.maximum(cont, 1e-6), 1.0)
     if more > 0:
         for c in f:
@@ -259,7 +263,7 @@ def lookup(hero: str, preflop: List[dict], positions, stack: float, st=None) -> 
             if e is None:
                 continue
             pot = st.pot_start + sum(st.bets.values()) - (st.cur_bet - std)
-            g = _reprice(g, e, pot, std - st.bets[hero], st.cur_bet - std)
+            g, e = _reprice(g, e, pot, std - st.bets[hero], st.cur_bet - std), None      # (its values are the solved size's)
         for c, v in g.items():
             f[c] = f.get(c, 0) + share * v
         for c, v in (e if e and s.shown[i] else {}).items():
@@ -343,7 +347,7 @@ def preflop_play(self, hero, hole, preflop, positions, stack, t0, pool=False, lo
             a["amount_bb"] = round(size, 2)
         elif k == "call":
             a["amount_bb"] = round(to_call, 2)
-        if ev and code[k] in ev:
+        if ev and code[k] in ev and all(np.isfinite(v[cls]) for v in ev.values()):
             a["ev_bb"] = round(float(ev[code[k]][cls]), 2)
         acts.append(a)
     return {

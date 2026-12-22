@@ -119,9 +119,10 @@ export const LIBRARY_EV_STEP = 0.01;
 export const LIBRARY_NOISE_STEPS = 2;
 
 /** The limped-pot solve's EV noise, % of the pot at the decision. Two 100bb runs of it from different random numbers put
- * a move's loss within 0.5-1% of the pot of each other half the time and within 2 to 2.7% nine times in ten, and of the
- * losses past this one run finds, the other has the move best 0.4% of the time (docs/ACCURACY.md section 52). */
-export const LIMPED_NOISE_PCT = 2;
+ * a move's loss 0.6% of the pot apart at the median over the limpers and 1.3% facing a raise (2.2% and 3.8% at the 90th
+ * percentile), and of the losses past this that one run finds, the other has the move best 0.2 to 0.4% of the time
+ * (docs/ACCURACY.md section 52). */
+export const LIMPED_NOISE_PCT = 3;
 /** A rough EV's error by the solve's iterations (advisor.py RARE_BRANCH: heads-up actions the range takes 0.01-1% against
  * postflop-solver on single-raised turns, the mean of the gap, % of the pot): 6.0 at 100 iterations, 2.4 at 300, 1.6 at
  * 400, 0.6 at 1,000. Ours were lower than exact (-4.5, -1.5, -0.8, -0.3), so a rough move's loss reads too big. */
