@@ -164,6 +164,8 @@ The owner asked to get the remaining 22 non-WORKING rows working. Owner decision
   open and facing a 3bet.
   Result (2026-12-21, ACCURACY 47.9; $11.20 on Modal): 1 met (0.8 points at most, 3.6%), **2 missed (3.64 points)**, **3 missed
   (14 spots out; 11 facts)**, 4 met (0), 5 met (39.9 mbb/hand against 260). lz4 stays and nothing is refitted.
+  A second run went on from that one on 2026-12-22 with three-way flops solved at each round's own ranges as well (the first kept
+  lz4's formula for them). Fixed before any round of it was in: the same five marks, on its last round.
 - The arena stays private share-link tables only; its ranked ladder stays out of scope and the row keeps that reason.
 - No PLO preflop solver this run.
 - Screenshot import: the owner will add real poker-room screenshots to `screenshots/real/` (gitignored); test against
