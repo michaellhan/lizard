@@ -69,6 +69,7 @@ import { seatsOf } from "@/poker/seats";
 import type { Sim, Street } from "@/poker/table";
 import type { SolverClient } from "@/solver/client";
 import type { AdvisorResponse, AdvisorState, PlayMove } from "@/solver/protocol";
+import { chartLike } from "@/solver/provenance";
 import { useRuntime } from "@/solver/runtime";
 import { SolverError, type Provenance, type SolveMode, type SolverTransport, type SolveResult, type StopCost } from "@/solver/types";
 import { useSettings } from "@/state/settings";
@@ -1788,7 +1789,7 @@ export class Room {
     if (need.kind === "chart") {
       // (held as null only if it was drawn for and isn't one: a rule fallback is no chart, and an error from a request
       // we'd stopped says nothing)
-      if (!r.data.error || !fl.stopping) this.chart(need.ck, isChart(r.data) && r.provenance.source === "charts" ? (r as SolveResult) : null);
+      if (!r.data.error || !fl.stopping) this.chart(need.ck, isChart(r.data) && chartLike(r.provenance.source) ? (r as SolveResult) : null);
     } else if (r.data.error) {
       if (!fl.stopping) this.miss(fl.job, r.data.error);
     } else {

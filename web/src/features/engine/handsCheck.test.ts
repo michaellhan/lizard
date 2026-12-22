@@ -29,7 +29,7 @@ vi.setConfig({ testTimeout: 60_000 });
 
 const prov = (source: Provenance["source"], over: Partial<Provenance> = {}): Provenance => ({
   source,
-  approximate: source === "charts" || source === "rules" || source === "equity",
+  approximate: source === "charts" || source === "limped-solve" || source === "rules" || source === "equity",
   mode: "quick",
   transport: "worker",
   solverVersion: "test",
@@ -1058,12 +1058,13 @@ describe("the rules, one decision and one hand at a time", () => {
       ["turn", "library-turn", true],
       ["river", "instant", false],
       ["preflop", "charts", false],
+      ["preflop", "limped-solve", true],
       ["preflop", "rules", false],
       ["preflop", "equity", true],
       ["flop", "rules", false],
       ["river", "equity", false],
     ] as const) {
-      const p = prov(source, { approximate: source === "charts" || source === "rules" || source === "equity" });
+      const p = prov(source, { approximate: source === "charts" || source === "limped-solve" || source === "rules" || source === "equity" });
       expect(describeProv(p)).not.toBe("");
       expect(labelFault(d(street, p, byEv))).toBeNull();
     }
@@ -1075,7 +1076,8 @@ describe("the rules, one decision and one hand at a time", () => {
     expect(labelFault(d("preflop", prov("charts"), true))?.text).toMatch(/no EVs/);
     expect(labelFault(d("preflop", prov("charts", { approximate: false }), false))?.text).toMatch(/aren't marked/);
     expect(labelFault(d("turn", prov("equity", { approximate: false })))?.text).toBe("Equity estimate (not a solve) isn't marked approximate");
-    expect(labelFault(d("preflop", prov("live"), false))?.text).toBe("answered preflop by Live solve, which isn't the charts");
+    expect(labelFault(d("preflop", prov("live"), false))?.text).toBe("answered preflop by Live solve, which isn't the charts or the limped-pot solve");
+    expect(labelFault(d("preflop", prov("limped-solve", { approximate: false })))?.text).toBe("the limped-pot solve isn't marked approximate");
   });
 
   const played = () => {

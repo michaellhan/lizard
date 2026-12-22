@@ -34,7 +34,7 @@ export const CAPS = { line: 24, lineItem: 40, lineWords: 6, mix: 10, label: 32, 
 const STREETS: readonly Street[] = ["preflop", "flop", "turn", "river"];
 const BOARD_AT: Record<Street, number> = { preflop: 0, flop: 3, turn: 4, river: 5 };
 const VERDICTS: readonly Verdict[] = ["Best", "Correct", "Inaccuracy", "Mistake", "Blunder"];
-const SOURCES: readonly ResultSource[] = ["library", "library-turn", "instant", "live", "charts", "preflop-solve", "best-response", "profile-solve", "node-lock", "push-fold", "plo-river", "rules", "equity", "unknown"];
+const SOURCES: readonly ResultSource[] = ["library", "library-turn", "instant", "live", "charts", "limped-solve", "preflop-solve", "best-response", "profile-solve", "node-lock", "push-fold", "plo-river", "rules", "equity", "unknown"];
 
 /** Cards in any of the app's spellings ("AhKd", "Ah Kd", ["Ah", "Kd"]). */
 export const cardsIn = (s: string | readonly string[]): string[] => (typeof s === "string" ? s : s.join(" ")).match(/[2-9TJQKA][shdc]/g) ?? [];

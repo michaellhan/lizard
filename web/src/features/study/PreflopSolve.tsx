@@ -15,7 +15,7 @@ export type PfSource = "charts" | "solver";
 
 export function PreflopSource({ value, onChange }: { value: PfSource; onChange: (v: PfSource) => void }) {
   const opts: [PfSource, string, string][] = [
-    ["charts", "Charts", "Hand-written charts, no EVs"],
+    ["charts", "Charts", "Hand-written charts, no EVs; over limpers, a limped-pot solve with EVs"],
     ["solver", "Solver", "Class-level preflop solve, with EVs"],
   ];
   return (

@@ -153,6 +153,12 @@ export interface AdvisorResponse {
   /** null where the answer has no equities (looks, reads at once, 4-way answers) */
   range_eq?: number | null;
   opponent_eq?: number | null;
+  /** preflop over limpers, answered by the stored multiway solve (engine/pf_limped.py): the limpers, the stack depths
+   * read, the visits behind the thinnest of them, and whether the line is the nearest one it plays */
+  pf_limped?: { limpers: number; depths: number[]; visits: number; near: boolean; raked: boolean };
+  /** after the flop with five or more in a limped pot, read from that solve's own play (engine/mw_limped.py): the players in,
+   * and whether it's the nearest one it plays */
+  mw_limped?: { players: number; near: boolean };
   /** present when a precomputed library entry answered */
   precomputed?: { spot?: string; [key: string]: unknown };
   /** solve diagnostics */

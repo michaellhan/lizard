@@ -110,6 +110,7 @@ export const tournamentNote = (t: Pick<HandTournament, "model">) =>
 export function byFrequency(p: Provenance | null | undefined): string {
   if (p?.source === "library-turn") return "Graded by frequency: no EV stored.";
   if (p?.source === "push-fold") return "Graded by push/fold frequency: no EVs.";
+  if (p?.source === "limped-solve") return "Graded by the limped-pot solve's frequency: an action here has no EV.";
   if (p?.evIn === "chips") return "Graded by frequency: rule EVs are chips, not prize equity.";
   return "Graded by chart frequency: charts have no EVs.";
 }

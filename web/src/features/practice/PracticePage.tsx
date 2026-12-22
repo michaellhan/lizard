@@ -51,10 +51,10 @@ import { acted, asksMix, HUNT_STOPPED, rollAt, waysWords } from "./ways";
 
 export { optionLabel };
 
-/** What the other seats play by: never a solve preflop (but a stored tournament preset's, practice.ts `pfOptions`), nor on a
- * multiway flop or turn. */
-const OPPONENTS = "Opponents: charts preflop, then the solver\u2019s mix (rules with 5+ in).";
-const OPPONENTS_STORED = "Opponents: the stored preflop solve\u2019s mix preflop (the charts off its tree), then the solver\u2019s mix (rules with 5+ in).";
+/** What the other seats play by: never a solve preflop (but over limpers, the limped-pot solve's mix, and a stored tournament
+ * preset's, practice.ts `pfOptions`), nor on a flop or turn with five or more in, unless somebody limped. */
+const OPPONENTS = "Opponents: charts preflop, then the solver\u2019s mix (rules with 5+ in; if somebody limped, the limped-pot solve\u2019s).";
+const OPPONENTS_STORED = "Opponents: the stored preflop solve\u2019s mix preflop (the charts off its tree), then the solver\u2019s mix (rules with 5+ in; if somebody limped, the limped-pot solve\u2019s).";
 const opponentsOf = (o: { pfSolve?: boolean; tournament?: { model: string } }) => (o.pfSolve && o.tournament?.model === "icm" ? OPPONENTS_STORED : OPPONENTS);
 const LIVE_OPPONENTS = "Opponents: live cash regulars (assumed), the solver\u2019s move changed by hand-set rules; you\u2019re still graded against the equilibrium.";
 const LOOSE_OPPONENTS = "Opponents: loose (More action, assumed), the solver\u2019s move changed by hand-set rules; you\u2019re still graded against the equilibrium.";

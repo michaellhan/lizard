@@ -14,6 +14,7 @@ export type ResultSource =
   | "instant" // an answer at once before the solve's own: a stored or nearby solution, an earlier street, a smaller solve
   | "live" // solved now (CFR), in the browser or on a local server
   | "charts" // preflop mixed-frequency charts
+  | "limped-solve" // preflop over limpers, 3- to 10-handed: Lizard's multiway solves of the limped pots (engine/pf_limped.py), sampled, on hands grouped after the flop. Always approximate, and it answers where the charts would; also after the flop with five or more in a limped pot, where the betting rules did (engine/mw_limped.py)
   | "preflop-solve" // the preflop game's equilibrium solve (pf_study)
   | "best-response" // exploit practice: a solve with a lock on the opponent, each hand's best response to an assumed profile (features/practice/exploit.ts). Never an equilibrium, and never called solved
   | "profile-solve" // a player profile held at every decision of theirs and the rest re-solved (engine/profile_solve.py): the exploiting player's best response to the profile across the tree, found by CFR; never an equilibrium

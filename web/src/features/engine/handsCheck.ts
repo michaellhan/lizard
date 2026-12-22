@@ -168,8 +168,8 @@ export function heroPick(res: AdvisorResponse, tried: ReadonlySet<number>, rand:
 }
 
 /** What's wrong with a graded decision's label, if anything. The rule is that it says what answered and claims no more
- * than that is: the charts and the push/fold model have no EVs and are approximate, as are betting rules and equity
- * estimates, and nothing else answers before the flop. */
+ * than that is: the charts and the push/fold model have no EVs and are approximate, as are betting rules, equity
+ * estimates and the limped-pot solve (which has EVs), and nothing else answers before the flop. */
 export function labelFault(d: Decision): Pick<CheckFailure, "rule" | "text"> | null {
   if (!d.grade) return null;
   const p = d.provenance;
@@ -182,7 +182,8 @@ export function labelFault(d: Decision): Pick<CheckFailure, "rule" | "text"> | n
     const who = p.source === "charts" ? "the preflop charts" : "the push/fold model";
     return { rule: "honesty", text: d.grade.byEv ? `${who} ${p.source === "charts" ? "have" : "has"} no EVs to grade by` : `${who} ${p.source === "charts" ? "aren't" : "isn't"} marked approximate` };
   }
-  return noEvs || fallback ? null : { rule: "honesty", text: `answered preflop by ${sourceLabel(p.source)}, which isn't the charts` };
+  if (p.source === "limped-solve") return p.approximate ? null : { rule: "honesty", text: "the limped-pot solve isn't marked approximate" };
+  return noEvs || fallback ? null : { rule: "honesty", text: `answered preflop by ${sourceLabel(p.source)}, which isn't the charts or the limped-pot solve` };
 }
 
 /** What's wrong with a finished hand's chips, if anything: every seat's have to come to what the table started with, none

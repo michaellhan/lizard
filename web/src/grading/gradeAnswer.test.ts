@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 import type { AdvisorResponse } from "@/solver/protocol";
 import { basisOf, roughOf } from "./basis";
-import { actionNoise, answerNoise, capReason, CHART_PARTS, CLEAR_PCT, gradeAnswer, lossBrief, lossWords, noiseTail, roughErrPct, scored, SCORE_LOSS_WORDS, whyText } from "./grade";
+import { actionNoise, answerNoise, capReason, CHART_PARTS, CLEAR_PCT, gradeAnswer, LIMPED_PF, lossBrief, lossWords, noiseTail, roughErrPct, scored, SCORE_LOSS_WORDS, whyText } from "./grade";
 
 describe("an answer's noise", () => {
   it("is half a percent of the pot at least, twice a solve's measured distance from equilibrium, and two stored EV steps of a library flop", () => {
@@ -15,6 +15,8 @@ describe("an answer's noise", () => {
     expect(answerNoise({ source: "library", flopPot: 5.5, exploitabilityPct: 4 }, 9.5)).toBeCloseTo(0.76, 9);
     // (the preflop solve's own, as measured against the published solves)
     expect(answerNoise({ source: "preflop-solve" }, 1.5)).toBeCloseTo(0.0767, 3);
+    // (the limped-pot solve's, as two runs of it part)
+    expect(answerNoise({ source: "limped-solve" }, 4.5)).toBeCloseTo(0.09, 9);
     // (a noise kept with a decision is the one it was graded with)
     expect(answerNoise({ source: "live", noise: 0.3 }, 20)).toBe(0.3);
     expect([answerNoise({}, 0), answerNoise({}, NaN), answerNoise({ exploitabilityPct: NaN }, 10)]).toEqual([0, 0, 0.05]);
@@ -150,6 +152,15 @@ describe("what an answer can't condemn", () => {
     expect(gradeAnswer(ajo, 0, { ...basis, players: 2 }).capWhy).toMatch(/^The heads-up preflop solve/);
     // the push/fold model's frequency is said as its own
     expect(gradeAnswer(ajo, 0, { ...basis, chartSource: "push-fold" }).capWhy).toMatch(/^The push\/fold model \(not a solve\) plays this 60\.0%/);
+  });
+
+  it("the limped-pot solve can't condemn a line short of a clear blunder, and stands beside the preflop solve as a solve", () => {
+    const over = { freqs: [0, 1, 0], evs: [0, 0.6, 0.35], pot: 4.5 };
+    const g = gradeAnswer(over, 2, { source: "limped-solve", players: 9 });
+    expect([g.verdict, g.capped]).toEqual(["Inaccuracy", true]);
+    expect(g.capWhy).toContain(LIMPED_PF);
+    expect(gradeAnswer({ ...over, evs: [0, 0.6, -1.5] }, 2, { source: "limped-solve", players: 9 }).verdict).toBe("Blunder");
+    expect(gradeAnswer({ freqs: [0, 1, 0], evs: [0.893, 1.357, 0], pot: 4 }, 0, { source: "preflop-solve", players: 6, chart: [0.6, 0.4, 0], chartSource: "limped-solve" }).capWhy).toMatch(/^The limped-pot solve plays this 60\.0%/);
   });
 
   it("a clear blunder is still a Blunder however often the charts play the move, and says so", () => {

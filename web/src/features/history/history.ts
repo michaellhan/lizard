@@ -284,7 +284,7 @@ const obj = (x: unknown) => (x && typeof x === "object" && !Array.isArray(x) ? (
 /** What answered a source's numbers, in words, the approximate ones said so. */
 export const sourceWords = (s: string) => {
   const label = s in SOURCE_SET ? sourceLabel(s as ResultSource) : s;
-  return s === "charts" || s === "library-turn" ? `${label} (approximate)` : label;
+  return s === "charts" || s === "limped-solve" || s === "library-turn" ? `${label} (approximate)` : label;
 };
 const SOURCE_SET: Record<ResultSource, true> = {
   library: true,
@@ -292,6 +292,7 @@ const SOURCE_SET: Record<ResultSource, true> = {
   instant: true,
   live: true,
   charts: true,
+  "limped-solve": true,
   "preflop-solve": true,
   "push-fold": true,
   "best-response": true,
@@ -434,7 +435,7 @@ export function rowOf(s: SessionRecord): SessionRow {
     acc: typeof m.acc === "number" ? m.acc : null,
     byCombo: m.graded === "combo",
     buildLoss: typeof m.evLossBb === "number" ? m.evLossBb : null,
-    ...said(src ? `${sourceWords(src)}${m.approximate && src !== "charts" && src !== "library-turn" ? " (approximate)" : ""}` : "Not kept"),
+    ...said(src ? `${sourceWords(src)}${m.approximate && src !== "charts" && src !== "limped-solve" && src !== "library-turn" ? " (approximate)" : ""}` : "Not kept"),
     ...(line ? { to: { href: `/study?${line}`, label: "Open the node in Study" } } : {}),
   };
 }

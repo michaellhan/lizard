@@ -6,9 +6,10 @@
 //               engine/*.py (pyodide/bundle_engine.py); both deterministic
 //   pf/*.bin    stored preflop solves the worker reads synchronously (siteFetch "pf/<key>.bin"): upstream's two and
 //               Lizard's grid from engine/pf/ (engine/pf_stored.py)
+//   limped/*.bin  the limped-pot solves from engine/limped/ (engine/pf_limped.py reads them the same way)
 //   pyodide/*   the Python runtime and numpy, each checked against its pinned SHA-256 (pyodide/stage.mjs); kept across
 //               runs, so only the first needs the network
-//   manifest.json  { version, upstream, pyodide, builtAt, files }: version = sha1(worker.js + solver.zip + the pins + pf/*.bin)[:10],
+//   manifest.json  { version, upstream, pyodide, builtAt, files }: version = sha1(worker.js + solver.zip + the pins + pf/*.bin + limped/*.bin)[:10],
 //               which the worker needs (10 hex digits) to keep its bundle in the Cache API, and which busts caches on
 //               every change (its cached bytecode is for one Python).
 import { createHash } from "node:crypto";
@@ -69,12 +70,19 @@ for (const dir of [join(SOLVER, "gto", "static", "pf"), join(ROOT, "engine", "pf
 const pf = [...pfFrom.keys()].sort();
 for (const f of pf) cpSync(join(pfFrom.get(f), f), join(OUT, "pf", f));
 
+// the limped pots' solves (engine/pf_limped.py, built by scripts/limped/)
+const limpedDir = join(ROOT, "engine", "limped");
+const limped = existsSync(limpedDir) ? readdirSync(limpedDir).filter((f) => f.endsWith(".bin")).sort() : [];
+mkdirSync(join(OUT, "limped"), { recursive: true });
+for (const f of limped) cpSync(join(limpedDir, f), join(OUT, "limped", f));
+
 const h = createHash("sha1");
 h.update(readFileSync(join(OUT, "worker.js")));
 h.update(readFileSync(join(OUT, "solver.zip")));
 h.update(readFileSync(FILES_JSON));
 // (a stored solve rebuilt is a new version, so a grade's stamp says which strategy graded it)
 for (const f of pf) h.update(readFileSync(join(OUT, "pf", f)));
+for (const f of limped) h.update(readFileSync(join(OUT, "limped", f)));
 const version = h.digest("hex").slice(0, 10);
 
 const manifest = {
@@ -84,7 +92,7 @@ const manifest = {
   // served from this origin, from these bytes; the source is only where the build got them
   pyodide: { version: pins.pyodide, path: "pyodide/", downloadedFrom: pins.source, pinned: "scripts/pyodide/files.json" },
   builtAt: new Date().toISOString(),
-  files: ["worker.js", "solver.zip", ...pf.map((f) => `pf/${f}`), ...pins.files.map((f) => `pyodide/${f.name}`)],
+  files: ["worker.js", "solver.zip", ...pf.map((f) => `pf/${f}`), ...limped.map((f) => `limped/${f}`), ...pins.files.map((f) => `pyodide/${f.name}`)],
 };
 writeFileSync(join(OUT, "manifest.json"), JSON.stringify(manifest, null, 2) + "\n");
-console.log(`solver assets: version ${version}, upstream ${manifest.upstream.commit.slice(0, 8)}, ${pf.length} preflop files, Pyodide ${pins.pyodide} (${staged.kept.length} verified, ${staged.downloaded.length} downloaded) -> web/public/solver/`);
+console.log(`solver assets: version ${version}, upstream ${manifest.upstream.commit.slice(0, 8)}, ${pf.length} preflop files, ${limped.length} limped, Pyodide ${pins.pyodide} (${staged.kept.length} verified, ${staged.downloaded.length} downloaded) -> web/public/solver/`);

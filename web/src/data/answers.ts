@@ -76,12 +76,12 @@ function isNode(d: Record<string, unknown>): d is AdvisorResponse {
 /** What can claim to be a solve; */
 const SOLVES: readonly ResultSource[] = ["library", "library-turn", "instant", "live", "preflop-solve"];
 /** and what never can. Anything else (a lock's, an assumed profile's, an unlabelled answer) isn't Study's answer to a line. */
-const NOT_SOLVES: readonly ResultSource[] = ["charts", "push-fold", "rules", "equity"];
+const NOT_SOLVES: readonly ResultSource[] = ["charts", "limped-solve", "push-fold", "rules", "equity"];
 
 /** Whether this source can answer this line. Preflop nothing is solved but the preflop solve, on a line that asked for it. */
 export function sourceFits(source: ResultSource, hand: StudyHand): boolean {
   if (!SOLVES.includes(source) && !NOT_SOLVES.includes(source)) return false;
-  if (streetOf(hand) !== "preflop") return source !== "preflop-solve" && source !== "push-fold";
+  if (streetOf(hand) !== "preflop") return source !== "preflop-solve" && source !== "push-fold" && source !== "limped-solve";
   return NOT_SOLVES.includes(source) || (source === "preflop-solve" && hand.pf === "solver");
 }
 

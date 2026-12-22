@@ -320,8 +320,8 @@ export function checkProvenance(res: AdvisorResponse, p: Provenance, basis: Answ
   const pre = ask.street === "preflop";
   if (src === "unknown") out.push(v("prov.source", `an answer with no source ("Unlabelled"): street ${res.street ?? "?"}, keys ${Object.keys(res).slice(0, 12).join(",")}`));
   if (ask.asked === "pf" && src !== "preflop-solve") out.push(v("prov.source", `the preflop solve was asked and ${src} answered`));
-  if (ask.asked === "advice" && pre && !["charts", "push-fold", "rules", "equity", "preflop-solve"].includes(src)) out.push(v("prov.source", `a preflop spot answered by ${src}`));
-  if (!pre && ["charts", "push-fold", "preflop-solve"].includes(src)) out.push(v("prov.source", `a ${ask.street} spot answered by ${src}`));
+  if (ask.asked === "advice" && pre && !["charts", "limped-solve", "push-fold", "rules", "equity", "preflop-solve"].includes(src)) out.push(v("prov.source", `a preflop spot answered by ${src}`));
+  if (!pre && ["charts", "push-fold", "preflop-solve", ...(res.mw_limped ? [] : ["limped-solve"])].includes(src)) out.push(v("prov.source", `a ${ask.street} spot answered by ${src}`));
   if (ask.asked === "advice" && typeof res.street === "string" && res.street !== ask.street) out.push(v("prov.source", `a ${ask.street} spot answered for the ${res.street}`));
   if (src === "library" && res.street && res.street !== "flop") out.push(v("prov.source", `a library answer on the ${res.street}`, "soft"));
   if (src === "live" && !(finite(p.iterations) && p.iterations > 0)) out.push(v("prov.source", "a live answer that says no iterations", "soft"));

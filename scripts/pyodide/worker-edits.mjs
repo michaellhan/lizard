@@ -119,12 +119,27 @@ const EDITS = [
     to: "import engine.tree_depth; import engine.pf_charts; import engine.bunching;",
   },
   {
+    // engine/pf_limped.py: preflop over limpers, 3- to 10-handed, from Lizard's own multiway solves (scripts/limped/;
+    // the files are served from limped/) instead of the hand-written charts, which know "one limper" and "two or more".
+    // Right after pf_charts (this edit runs on that one's output), whose wraps it wraps; a line without a limp goes on
+    // to them.
+    from: "import engine.pf_charts; import engine.bunching;",
+    to: "import engine.pf_charts; import engine.pf_limped; import engine.bunching;",
+  },
+  {
     // engine/single_size.py: a request's `single_size` (Study's single-size flop source) reads its flop from the
     // single-size library (the library base's ss_index.json) instead of index.json, its tree the flop's own one size;
     // a request without it is upstream's. Last, after size_match, so it wraps the chain's wrap of Advisor._advise_at
     // (bunching, mw_near, mw_quick; this edit runs on size_match's output).
     from: "import engine.size_match; from gto.advisor import Advisor;",
     to: "import engine.size_match; import engine.single_size; from gto.advisor import Advisor;",
+  },
+  {
+    // engine/mw_limped.py: after the flop in a limped pot with five players in or more (six or more on the river, which has
+    // a solve of its own to five), the limped-pot solve's own play (limped/post.bin) in place of the betting rules. Last:
+    // it wraps Advisor._postflop and Advisor._multiway, which nothing before it holds.
+    from: "import engine.single_size; from gto.advisor import Advisor;",
+    to: "import engine.single_size; import engine.mw_limped; from gto.advisor import Advisor;",
   },
   {
     // A request's `cache_mb` (web/src/features/reports/customRun.ts: a custom flop report's solves): the most the solves

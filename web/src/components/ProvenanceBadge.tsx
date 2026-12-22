@@ -9,6 +9,7 @@ const TONE: Record<Provenance["source"], string> = {
   live: "border-act-check/40 bg-act-check/10 text-act-check",
   charts: "border-act-bet1/40 bg-act-bet1/10 text-act-bet1",
   "preflop-solve": "border-act-bet1/40 bg-act-bet1/10 text-act-bet1",
+  "limped-solve": "border-act-bet1/40 bg-act-bet1/10 text-act-bet1",
   "push-fold": "border-act-bet1/40 bg-act-bet1/10 text-act-bet1",
   "best-response": "border-warn/45 bg-warn/10 text-warn",
   "node-lock": "border-warn/45 bg-warn/10 text-warn",

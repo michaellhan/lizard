@@ -252,9 +252,10 @@ describe("report", () => {
       cbet({ source: "instant", confidence: "low", verdict: "Mistake", evLossBb: null, lossPct: null, bestFreq: 0.9 }),
       d({ source: "push-fold", confidence: "high", evLossBb: null, lossPct: null, bestFreq: 0.9 }),
       d({ source: "preflop-solve", verdict: "Inaccuracy", evLossBb: 0.1, lossPct: 2, byEv: true }),
+      d({ source: "limped-solve", approximate: true, evLossBb: 0.05, lossPct: 2, byEv: true }),
       d({ source: "rules", verdict: "Not graded", why: "the rules" }),
     ];
-    expect(ds.slice(0, 11).map(basisOf)).toEqual([BASES[0], BASES[1], BASES[2], BASES[5], BASES[6], BASES[7], BASES[3], BASES[4], BASES[8], BASES[9], BASES[10]]);
+    expect(ds.slice(0, 12).map(basisOf)).toEqual([BASES[0], BASES[1], BASES[2], BASES[5], BASES[6], BASES[7], BASES[3], BASES[4], BASES[8], BASES[9], BASES[10], BASES[11]]);
     const rp = report(ds);
     // (the most solid first; the rules, not graded, stand on nothing)
     expect(rp.byBasis.map((g) => [g.key, g.graded])).toEqual(BASES.map((b) => [b, 1]));
@@ -263,6 +264,14 @@ describe("report", () => {
     expect(rp.offRead.map((x) => x.source)).toEqual(["instant"]);
     const L = leaks([...Array.from({ length: 15 }, () => cbet({ street: "turn", situation: "SRP · IP · checked to", confidence: "low" })), ...Array.from({ length: 15 }, () => cbet({ street: "turn" }))]);
     expect(L.map((l) => [l.kind, l.key, l.low])).toEqual([["spot", "Turn · SRP · IP · checked to", 15]]);
+  });
+
+  it("says whose frequencies a preflop row is read against: the charts, the limped-pot solve, or both", () => {
+    const its = (n: number, source: string) => Array.from({ length: n }, () => open({ source, situation: "iso", action: "fold", matched: "fold", mix: [["fold", 0.05, null], ["raise", 0.95, null]], freq: 0.05, best: "raise", bestFreq: 0.95, verdict: "Mistake" }));
+    const whose = (ds: DecisionRecord[]) => readLeaks(ds).leaks.find((l) => l.kind === "pf")?.against;
+    expect(whose(its(40, "charts"))).toBe("the charts");
+    expect(whose(its(40, "limped-solve"))).toBe("the limped-pot solve");
+    expect(whose([...its(20, "charts"), ...its(20, "limped-solve")])).toBe("the charts and the limped-pot solve");
   });
 
   it("a spot leak counts low reads among the decisions it's built on; a borrowed flop kept before `approximate` stays borrowed", () => {

@@ -53,6 +53,10 @@ const chartWithJam = (r: AdvisorResponse) => said(r, OWN_JAM) && actionNames(r).
 const isPushFold = (r: AdvisorResponse) =>
   (said(r, OWN_JAM) && !chartWithJam(r)) || (said(r, "facing an all-in, call when equity beats the pot odds") && said(r, "jam range: push/fold equilibrium"));
 
+/** The preflop sources that answer the advice itself, before any solve is asked for (Study's Charts, Practice's opponents,
+ * a grade's first reading): the charts, and over limpers the stored multiway solve that answers in their place. */
+export const chartLike = (s: string | null | undefined): boolean => s === "charts" || s === "limped-solve";
+
 export function sourceOf(r: AdvisorResponse): ResultSource {
   if (r.profile_solve || r.study === "profile_progress") return "profile-solve";
   if (r.node_lock || r.study === "nodelock_progress") return "node-lock";
@@ -60,13 +64,15 @@ export function sourceOf(r: AdvisorResponse): ResultSource {
   if (r.precomputed) return "library";
   if (isStoredTurn(r)) return "library-turn";
   if (typeof r.pf_solve === "object" || r.study === "pf_progress") return "preflop-solve";
-  if (r.street === "preflop") return isPushFold(r) ? "push-fold" : "charts";
+  if (r.street === "preflop") return r.pf_limped ? "limped-solve" : isPushFold(r) ? "push-fold" : "charts";
   // approximate {source}: "solve" with no solver.by is this street's own solve stopped at a look (advisor.py
   // _study_look) or one cut to fit Quick; "solve" with solver.by is a read of an earlier decision's solve on this
   // street (_study_mw_prev), and "near", "prev", "unraked", "offtree" are reads of other solutions: answers at once, as
   // is a triage read marked "approx" (Advisor.instant on the street's own solve: a mix and no EVs, nothing solved for it)
   const approx = approximateOf(r);
   if (approx) return approx.source === "solve" && !r.solver?.by && r.triage?.source !== "approx" ? "live" : "instant";
+  // 5+ players after the flop in a limped pot: the limped-pot solve's own play there
+  if (r.mw_limped) return "limped-solve";
   // 5+ players on the flop or turn: a Monte Carlo heuristic, not a solve (3-way and 4+ way rivers say solved: true)
   if (r.multiway && !r.solved && !r.solver) return "rules";
   if (r.solver && typeof r.solver.iterations === "number" && r.solver.iterations > 0) return "live";
@@ -207,7 +213,7 @@ export function provenanceOf(r: AdvisorResponse, ctx: ProvenanceContext): Proven
       Boolean(sv.approximate) ||
       Boolean(approx) ||
       borrowed !== null ||
-      source === "charts" ||
+      chartLike(source) ||
       source === "push-fold" ||
       source === "rules" ||
       source === "equity" ||
@@ -246,14 +252,14 @@ export function provenanceOf(r: AdvisorResponse, ctx: ProvenanceContext): Proven
   if (r.multiway) p.multiway = true;
   // ranges entering this street that are partly or wholly the betting rules: the answer stands on them, so it's approximate
   const off = rangesOffOf(r);
-  if (off && source !== "rules" && source !== "charts" && source !== "push-fold") {
+  if (off && source !== "rules" && !chartLike(source) && source !== "push-fold") {
     p.approximate = true;
     p.approximateLabel = p.approximateLabel ? `${p.approximateLabel}; ${off}` : off;
     // (kept on its own as well, said beside a grade)
     p.rangesOff = off;
   }
   // (a grade can't condemn a line on ranges the rules gave, short of a clear blunder: grading/basis.ts)
-  if (source !== "rules" && source !== "charts" && source !== "push-fold" && leansOnRules(r)) p.leansOnRules = true;
+  if (source !== "rules" && !chartLike(source) && source !== "push-fold" && leansOnRules(r)) p.leansOnRules = true;
   // a true node lock (engine/study_lock.py): the lock in words and what the tree it's solved on abstracts
   if (r.node_lock) {
     p.lock = [r.node_lock.words, ...(r.node_lock.also ?? []).map((x) => x.words)].join("; ");
@@ -300,6 +306,10 @@ export function provenanceOf(r: AdvisorResponse, ctx: ProvenanceContext): Proven
   const abs = abstractionWords(flopModelOf(r, source, p.mode, ctx.transport));
   if (abs) p.abstraction = abs;
   if (source === "preflop-solve") preflopSolveOf(r, p);
+  if (source === "limped-solve") {
+    p.approximateLabel = LIMPED_WHY;
+    p.view = r.mw_limped ? `${r.mw_limped.players} players in, read from its play after the flop${r.mw_limped.near ? ", at the nearest line it plays" : ""}` : limpedWords(r.pf_limped);
+  }
   const tm = tournamentModelOf(r, source);
   if (tm) {
     p.tournament = tm;
@@ -311,6 +321,15 @@ export function provenanceOf(r: AdvisorResponse, ctx: ProvenanceContext): Proven
   else if (source === "push-fold") p.view = said(r, OWN_JAM) ? "jam-or-fold equilibrium in chips, by hand class, one caller assumed" : "a call priced by equity against the jam's push/fold range";
   else if (source === "charts" && said(r, OWN_JAM)) p.view = "the chart, its all-in from the push/fold equilibrium in chips";
   return p;
+}
+
+/** Why the limped-pot solve is approximate, wherever it answers (engine/pf_limped.py, engine/mw_limped.py, docs/ACCURACY.md section 52). */
+export const LIMPED_WHY = "a sampled solve with hands grouped after the flop, against limpers holding the pool's limping range";
+
+/** What it solved, in words: the limpers, the depths read, the rake, and whether the line is the nearest one it plays. */
+function limpedWords(l: AdvisorResponse["pf_limped"]): string {
+  const at = (l?.depths ?? []).map((d) => `${d}bb`).join(" and ");
+  return [`${l?.limpers ?? "?"} limper${l?.limpers === 1 ? "" : "s"}, solved to the river${at ? ` at ${at}` : ""}`, l?.raked ? "5% rake capped at 3bb" : "no rake", l?.near ? "read from the nearest line it plays" : null].filter(Boolean).join(", ");
 }
 
 /** A preflop solve's distance a seat, mbb, per hand dealt. The solver adds it up with a deal where another player holds one
@@ -425,6 +444,7 @@ const LABELS: Record<ResultSource, string> = {
   instant: "Answer at once",
   live: "Live solve",
   charts: "Preflop charts",
+  "limped-solve": "Limped-pot solve",
   "preflop-solve": "Preflop solve (class-level model)",
   "push-fold": "Push/fold model (not a solve)",
   "best-response": "Exploiting an assumed profile (best response, not a solve)",

@@ -237,7 +237,7 @@ export function NodeTables({ ds, byId }: { ds: readonly DecisionRecord[]; byId: 
         answer or {MARK.under} under it: beyond chance at 95% for that cell alone, with {MIN_MARK} decisions or more, so about one marked cell in twenty is chance. The
         leaks are held to a stricter bar. A cell opens its decisions, your misses worst first.
       </p>
-      {charts.rows.length > 0 && <SeatGrid title="Preflop by seat, against the charts (by frequency, not a solve)" label="charts" solve={false} grid={charts} open={open?.id ?? null} onOpen={setOpen} />}
+      {charts.rows.length > 0 && <SeatGrid title={`Preflop by seat, against the charts (by frequency, not a solve)${ds.some((d) => d.source === "limped-solve") ? " and, over limpers, the limped-pot solve" : ""}`} label="charts" solve={false} grid={charts} open={open?.id ?? null} onOpen={setOpen} />}
       {solve.rows.length > 0 && <SeatGrid title="Preflop by seat, against the preflop solve (a class-level model, not a full solve)" label="preflop solve" solve grid={solve} open={open?.id ?? null} onOpen={setOpen} />}
       {spots.length > 0 && <SpotTable ds={ds} byId={byId} spots={spots} open={open?.id ?? null} onOpen={setOpen} />}
       {open && shown.length > 0 && <DecisionList title={open.title} ds={shown} byId={byId} />}

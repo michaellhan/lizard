@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bandOf, describe as describeProvenance, evUnit, ploRiverProvenance, PRIZE_UNIT, provenanceOf, sourceOf, tournamentModelOf } from "./provenance";
+import { bandOf, chartLike, describe as describeProvenance, evUnit, LIMPED_WHY, ploRiverProvenance, PRIZE_UNIT, provenanceOf, sourceOf, tournamentModelOf } from "./provenance";
 import type { AdvisorResponse } from "./protocol";
 
 const ctx = { mode: "fast" as const, transport: "worker" as const, solverVersion: "9b907bd6/abc", partial: false, now: 1 };
@@ -329,6 +329,39 @@ describe("a PLO4 river", () => {
     const words = describeProvenance(sampled);
     expect(words).toContain("solved on a sample of 12 of the 49 turn cards (chance weights within 3.0% of exact for every matchup, 0.40% on average) and 12 of the 48 river cards after each turn");
     expect(words).toContain("exploitability is measured in that smaller game, not the full one");
+  });
+});
+
+describe("the limped-pot solve (engine/pf_limped.py)", () => {
+  const over = (o: Partial<NonNullable<AdvisorResponse["pf_limped"]>> = {}): AdvisorResponse => ({
+    street: "preflop",
+    actions: [{ action: "fold", freq: 0.7, ev_bb: 0 }, { action: "call", freq: 0.3, ev_bb: 0.1 }],
+    pf_limped: { limpers: 3, depths: [75, 100], visits: 90000, near: false, raked: false, ...o },
+  });
+
+  it("is its own source: approximate, with why, and what was solved", () => {
+    const p = provenanceOf(over(), ctx);
+    expect(p).toMatchObject({ source: "limped-solve", approximate: true, approximateLabel: LIMPED_WHY, view: "3 limpers, solved to the river at 75bb and 100bb, no rake" });
+    expect(describeProvenance(p)).toMatch(/^Limped-pot solve/);
+    expect(provenanceOf(over({ limpers: 1, depths: [50], raked: true, near: true }), ctx).view).toBe("1 limper, solved to the river at 50bb, 5% rake capped at 3bb, read from the nearest line it plays");
+  });
+
+  it("answers in the charts' place, and only before the flop", () => {
+    expect(["charts", "limped-solve", "push-fold", "live", undefined].map(chartLike)).toEqual([true, true, false, false, false]);
+    expect(sourceOf({ ...over(), street: "flop", fallback: "rules" })).toBe("rules");
+    expect(sourceOf({ ...over(), pf_limped: undefined })).toBe("charts");
+  });
+
+  it("answers for five players or more after the flop where the betting rules did (engine/mw_limped.py)", () => {
+    const flop: AdvisorResponse = {
+      street: "flop",
+      multiway: true,
+      actions: [{ action: "check", freq: 0.7, ev_bb: 1.2 }, { action: "bet 33%", freq: 0.3, ev_bb: 1.1, amount_bb: 2 }],
+      mw_limped: { players: 6, near: false },
+    };
+    expect(provenanceOf(flop, ctx)).toMatchObject({ source: "limped-solve", approximate: true, approximateLabel: LIMPED_WHY, view: "6 players in, read from its play after the flop", multiway: true });
+    expect(provenanceOf({ ...flop, mw_limped: { players: 6, near: true } }, ctx).view).toMatch(/, at the nearest line it plays$/);
+    expect(sourceOf({ ...flop, mw_limped: undefined })).toBe("rules");
   });
 });
 

@@ -36,7 +36,7 @@ const spotNote = (spot: Spot, preflopOnly: boolean) =>
   preflopOnly
     ? "Preflop only: charts, not a solve."
     : spot === "any"
-      ? "Whole hands. Preflop: charts, not solved; 5+ way flops and turns: betting rules, not solved."
+      ? "Whole hands. Preflop: charts, not solved; 5+ way flops and turns: betting rules, not solved. Limped pots: a sampled solve, approximate."
       : spot === "lib"
         ? "Library flops. Preflop played from the charts, not solved."
         : `Deals ${POT_DRILLS[spot].one}. Preflop played from the charts, not solved.`;

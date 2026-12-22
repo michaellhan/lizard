@@ -24,6 +24,7 @@ const cardsOf = (s: string) => s.match(/../g) ?? [];
 /** What isn't a solve, said outright: the label alone could be read past. */
 export const NOT_SOLVED: Partial<Record<ResultSource, string>> = {
   charts: "The preflop charts are approximate tables. They are not a solved answer, and they have no EVs.",
+  "limped-solve": "The limped-pot solve is a sampled multiway solve with hands grouped after the flop, against limpers holding an assumed limping range. It is approximate, not an exact solved answer.",
   "push-fold": "The push/fold model is an equilibrium of a game with only all-in or fold, worked out by hand class, or a call priced against its range. It is not a solve of the full game, and it has no EVs.",
   "best-response": "This is the best response to an assumed opponent profile. It is not an equilibrium or a solved answer, and its EVs hold only if the opponent plays those assumed numbers, which are not population data.",
   "profile-solve": "This is a re-solve against an assumed opponent profile: the opponent is held to those numbers at every one of their decisions and this player's strategy is re-solved against it. It is not an equilibrium or a solved answer, and its EVs hold only if the opponent plays those assumed numbers, which are not population data.",
