@@ -165,7 +165,12 @@ The owner asked to get the remaining 22 non-WORKING rows working. Owner decision
   Result (2026-12-21, ACCURACY 47.9; $11.20 on Modal): 1 met (0.8 points at most, 3.6%), **2 missed (3.64 points)**, **3 missed
   (14 spots out; 11 facts)**, 4 met (0), 5 met (39.9 mbb/hand against 260). lz4 stays and nothing is refitted.
   A second run went on from that one on 2026-12-22 with three-way flops solved at each round's own ranges as well (the first kept
-  lz4's formula for them). Fixed before any round of it was in: the same five marks, on its last round.
+  lz4's formula for them). Fixed before any round of it was in: the same five marks, on its last round. Changed at its sixth
+  round: what the play can be beaten for grew (81 to 503 mbb/hand by the fifth), because the step had gone back to a half for
+  most of its 13 rounds, which leaves each round's flop noise in the play, and its last round didn't use the flops kept back
+  for mark 1. It goes on from there for 15 rounds at steps of 0.33 down to 0.15 on lz6's larger samples, the last on the
+  kept-back flops. The published spots had been read for rounds 39 to 43 by then (3.53 to 3.78 points, 10 to 14 out); the marks
+  are the same.
 - The arena stays private share-link tables only; its ranked ladder stays out of scope and the row keeps that reason.
 - No PLO preflop solver this run.
 - Screenshot import: the owner will add real poker-room screenshots to `screenshots/real/` (gitignored); test against

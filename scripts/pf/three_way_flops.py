@@ -37,7 +37,9 @@ EVERY = 5e-4                    # every hand is in every range with at least thi
 POTS = [f"{o} raise 2.5, {c} call, BB call" for o, c in (("UTG", "BTN"), ("UTG", "SB"), ("UTG", "CO"), ("UTG", "HJ"), ("HJ", "BTN"),
                                                         ("CO", "BTN"), ("BTN", "SB"), ("HJ", "SB"), ("CO", "SB"), ("HJ", "CO"))]
 PARTS = 4                       # a round solves one flop in this many of `measure`'s
-MORE = ",32-12-8/384x100+12-4-2x250,32-12-8/384x100*7,96-24-8/384x100+12-4-2x250,96-24-8/384x100*4"
+MORE = (",32-12-8/384x100+12-4-2x250,32-12-8/384x100*5"         # AT_HALF rounds, then the averaging ones
+        ",96-24-8/384x100*7,96-24-8/384x100+12-4-2x250,96-24-8/384x100*6,96-24-8/newx200+24-8-4x250")
+AT_HALF = 6
 
 
 # ---------------------------------------------------------------------------------------------------- one flop
@@ -195,7 +197,8 @@ def measure(g, s, d: str, n: int, pool=None, log=print) -> list:
 
 
 def go_on(run, first: int, base: str, n: int, pool, meter=None, log=print):
-    """P.iterate from round `first`, these pots solved at each round's ranges as well; the step starts again at a half."""
+    """P.iterate from round `first`, these pots solved at each round's ranges as well. The step starts again at a half, for AT_HALF
+    rounds, and then falls as 4 / (rounds + 6): at a half the rounds' own noise isn't averaged and what the play loses grows."""
     g, step, evaluate = three_game(run.g), P.F.step_size, P.evaluate
     path = lambda k: os.path.join(run.dir, f"three{k}.npz")                        # noqa: E731
 
@@ -216,7 +219,7 @@ def go_on(run, first: int, base: str, n: int, pool, meter=None, log=print):
         g_.set_three(add)
         return evaluate(g_, s, vals, last)
 
-    P.F.step_size = lambda k: step(k) if k < first else min(0.5, 4.0 / (k - first + 3))
+    P.F.step_size = lambda k: step(k) if k < first else 0.5 if k - first < AT_HALF else 4.0 / (k - first + 6)
     P.evaluate = with_three
     try:
         return P.iterate(run, pool, meter, log=log)
