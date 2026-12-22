@@ -221,7 +221,11 @@ class Solved(unittest.TestCase):
                          notes)
 
     def test_a_quick_3way_flop_answer_is_marked_approximate(self):
-        """BTN opens, SB and BB call; 9h8d3c, SB first: solved in the quick game, which says so."""
+        """BTN opens, SB and BB call; 9h8d3c, SB first: solved in the quick game, which says so (capped at 100
+        iterations, so its budget is raised to reach them: a slow machine's 1.8 s fell short and the rules answered)."""
+        saved = A.MW_QUICK_BUDGET
+        A.MW_QUICK_BUDGET = 60.0
+        self.addCleanup(setattr, A, "MW_QUICK_BUDGET", saved)
         a = worker_fast()
         pre = [{"pos": "UTG", "action": "fold"}, {"pos": "HJ", "action": "fold"}, {"pos": "CO", "action": "fold"},
                {"pos": "BTN", "action": "raise", "to": 2.5}, {"pos": "SB", "action": "call"},
