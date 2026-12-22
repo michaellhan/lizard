@@ -527,9 +527,10 @@ class Stored(unittest.TestCase):
             lz, new = out["scores"]["lz4"], out["scores"]["new"]
             self.assertEqual((lz["mae"], lz["miss"], lz["facts_off"]), (new["mae"], new["miss"], new["facts_off"]))
             self.assertEqual((lz["miss"], lz["facts_off"], round(lz["mae"], 2)), (11, 11, 2.92))        # (the stored file's)
-            self.assertEqual({k[0]: x["ok"] for k, x in out["bar"].items()}, {"1": True, "2": True, "3": False, "4": True, "5": True})
+            self.assertEqual({k[0]: x["ok"] for k, x in out["bar"].items()}, {"1": True, "2": True, "3": False, "4": False, "5": True})
             self.assertFalse(out["passes"])
-            with mock.patch.object(P, "SPOTS_OUT", 11):
+            self.assertEqual((out["bar"]["4 hands out of order facing a 3bet"]["mark"], lz["out_of_order"]), (3, 4))
+            with mock.patch.object(P, "SPOTS_OUT", 11), mock.patch.object(P, "ORDER_OFF", 4):
                 self.assertTrue(P.report(r, {"held_out_points": 3.0})["passes"])
                 self.assertFalse(P.report(r, {"held_out_points": 2.9})["passes"])
             self.assertGreater(out["grades_changed"]["all"]["spots"], 80)

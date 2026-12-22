@@ -56,7 +56,7 @@ FOLDS = 4                         # the regression's
 PRIOR_FLOPS = 16                  # what a pot's regression takes from the others of its kind, in flops' weight
 HELD = 8                          # the held-out test's folds
 STALL = 5400                      # seconds without a job finishing that stop the run
-SPOTS_OUT, FACTS_OFF = 10, 11     # lz4's on the charts' 6-max 100bb game, as docs/GAP_PLAN.md's bar has them
+SPOTS_OUT, FACTS_OFF, ORDER_OFF = 10, 11, 3     # lz4's on the charts' 6-max 100bb game, as docs/GAP_PLAN.md's bar has them
 COMMON = 1e-3                     # a spot: a decision this share of hands reaches
 CORE_H, GIB_H, GIB_CORE = 0.0473, 0.0080, 2.0     # Modal's prices a core and a GiB an hour, and GiB a core (scripts/cloud/app.py)
 # The pilot's 39 rounds, by tier
@@ -722,7 +722,7 @@ def report(run: Run, marks: dict) -> dict:
            "2 published spots": dict(new=sc["new"]["mae"], mark=marks["held_out_points"], ok=sc["new"]["mae"] <= marks["held_out_points"]),
            "3 spots out, facts off": dict(new=[sc["new"]["miss"], sc["new"]["facts_off"]], mark=[SPOTS_OUT, FACTS_OFF],
                                           ok=sc["new"]["miss"] <= SPOTS_OUT and sc["new"]["facts_off"] <= FACTS_OFF),
-           "4 hands out of order facing a 3bet": dict(new=off["new"], mark=off["lz4"], ok=off["new"] <= off["lz4"]),
+           "4 hands out of order facing a 3bet": dict(new=off["new"], mark=ORDER_OFF, lz4_stored=off["lz4"], ok=off["new"] <= ORDER_OFF),
            "5 beaten for, mbb/hand": dict(new=beat[1], se=se[1], lz4=beat[0], lz4_se=se[0], mark=beat[0] / 10, ok=beat[1] <= beat[0] / 10)}
     return dict(round=k, passes=all(x["ok"] for x in bar.values()), bar=bar, scores=sc, lz4_held_out=marks,
                 grades_changed=grade_changes(old, new), three_way=rnd["stats"]["three_way"], dollars=rnd["stats"].get("dollars"))

@@ -154,7 +154,8 @@ The owner asked to get the remaining 22 non-WORKING rows working. Owner decision
      the other half: the mean of ten random halvings, each scored both ways (`scripts/pf/lz4_held_out.py`): **3.317 points**
      (SD 0.446 across the ten halvings, 2.874 to 4.049; 8 to 13 spots out of tolerance; Modal `w20-6max/lz4-b`).
   3. no more spots out of tolerance than lz4 has there (10), and no more of the hand facts off (11);
-  4. no more hands out of order facing a 3bet than lz4 has on this game;
+  4. no more hands out of order facing a 3bet than lz4 has on this game: 3, solved for 700 iterations as the held-out
+     marks and this solve's rounds are (its stored file, run for longer, has 4; fixed at 3 while the solve was in round 15);
   5. its strategy can be beaten for at most a tenth of what lz4's can, each on flops solved at its own ranges, the reply
      picked on other flops than it is paid on.
   Where any of them is missed lz4 stays, and nothing is refitted afterwards. Reported beside them, not as marks: lz4's own
