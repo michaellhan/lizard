@@ -1,24 +1,29 @@
-"""Preflop over limpers, from a solve: 3- to 10-handed, one limper to eight.
+"""Preflop in a multiway pot, from a solve: over limpers, and over a raise that has been called; 3- to 10-handed, straddled or not.
 
-Upstream's limped pots are hand-written charts: one iso-raise range over one limper and one over two or more, whatever
-the table, the seats behind or the stacks, and one range for a limper facing a raise. Importing this module answers
-those decisions from scripts/limped/limped.c's solves instead (engine/limped/*.bin): what to raise, over-limp, complete
-or check over any number of limpers, with any number of players behind; what each player does facing the raise, a call
-of it or a 3-bet, and what the limpers do.
+Upstream's multiway pots are hand-written charts: one iso-raise range over one limper and one over two or more, whatever
+the table, the seats behind or the stacks, one range for a limper facing a raise; and over a raise and its callers, the
+heads-up chart against the raiser with the price put right. Importing this module answers those decisions from
+scripts/limped/limped.c's solves instead (engine/limped/*.bin): what to raise, over-limp, complete or check over any number
+of limpers, or call and squeeze over a raise with any number of callers, with any number of players behind; what each
+player does facing the next raise, and what the limpers, the opener and the callers do.
 
-What was solved. A seat that folded before the decision changes nothing, so any table is k limpers, j seats behind and
-the blinds; all 36 (k, j) with up to ten players were solved at once, preflop to river, by Monte Carlo CFR, at each
-depth in DEPTHS without rake and with 5% capped at 3bb. The seats that limped before anyone solved acts hold the pool's
-limping range (gto.preflop.LIMP; a later limper's less what the charts raise there) and then play the equilibrium like
-everyone else. It is close to a solve and not one: after the flop a hand is one of 100 kinds a street and texture and
-the pot's shape is rounded, sizes are the engine's (two bets and a raise after the flop), and it is a sample.
-docs/ACCURACY.md has the checks.
+What was solved. A seat that folded before the decision changes nothing, so any table is k players in, j seats behind and
+the blinds; every (k, j) with up to ten players was solved at once, preflop to river, by Monte Carlo CFR. Four families of
+games (family()): limped pots, and pots raised to 3 and to 6 big blinds and called at least once; each of them with two
+blinds and with a straddle, which counts everything in straddles. The seats in before anyone solved acts hold the pool's
+hands and then play the equilibrium like everyone else: a limper gto.preflop.LIMP (a later one that less what the charts
+raise there), an opener and its callers those of a loose live table (scripts/limped/raised_3x.txt and raised_6x.txt: about
+13% raise first in, and 27 to 38% call). It is close to a solve and not one: after the flop a hand is one of 100 kinds a
+street and texture and the pot's shape is rounded, sizes are the engine's (two bets and a raise after the flop), and it is
+a sample. docs/ACCURACY.md has the checks (sections 52 and 53).
 
-Where it answers. A line with a limp in it (not heads-up, whose limps the charts and a stored solve cover, and not a
-small blind who limps first in, with nobody else in), in chips, without an ante, a straddle or your locks, at 20bb or
-more. In exploit mode only before anyone raises: the limpers here are the pool's already, the rest of the pool's play
-isn't. Between two solved depths the two answers are blended. A line the solve hardly reaches is read from the nearest
-one it does; past NEAR_MAX it stays the chart's. A raise of another size than the solved one has its calls re-priced.
+Where it answers. A line with a limp in it, or a raise from outside the blinds with a cold call of it from outside them (not
+heads-up, whose limps the charts and a stored solve cover, and not a small blind who limps first in, with nobody else in),
+in chips, without an ante or your locks, at the depths solved. In exploit mode only where nobody has acted since the pool's
+part: over the limpers, or over the raise and its callers. Between two solved depths, and two solved raises, the answers
+are blended; a raise past 6 is read as 6 with the blinds and stacks that much smaller. A line the solve hardly reaches is
+read from the nearest one it does; past NEAR_MAX it stays the chart's. A later raise of another size than the solved one
+has its calls re-priced.
 
 It wraps Advisor._preflop_play, Advisor._study_preflop, advisor.preflop_strategy (so the ranges the flop starts from are the advice's) and
 advisor._jam_range; engine/pf_charts.py's wraps are beneath it. solver/ is untouched."""
@@ -39,11 +44,14 @@ from gto.cards import COMBO_INDEX, hand_class
 from gto.pf_classes import CLASS_INDEX, CLASS_OF
 from gto.ranges import N_COMBOS
 
+from .limped_seats import BB, LIMPER, SB, SEAT, Seats
 from .pf_dominance import repair
 
 MAGIC = 0x4C4D5033
-DEPTHS = (20.0, 30.0, 50.0, 75.0, 100.0, 150.0, 200.0)
+DEPTHS = (20.0, 30.0, 50.0, 75.0, 100.0, 150.0, 200.0, 300.0, 500.0)
 RAKED = "_r5c3"
+OPENS = (3.0, 6.0)      # the raises solved, in big blinds (or straddles)
+LEAST_RAISED = 40.0     # the least stack a raised or straddled pot is read at (its shallowest solve is 50)
 DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "limped")
 FOLD, CALL, RAISE, BIG, JAM = range(5)
 EV_STEP, NONE = 0.02, -32768
@@ -57,10 +65,9 @@ TO_FILE = np.array([NAMES.index(c) for c in sorted(CLASS_INDEX, key=CLASS_INDEX.
 
 # the key's fields (limped.c pre_key): (shift, bits)
 F = dict(level=(1, 3), role=(4, 2), acted=(6, 2), left=(8, 4), limpers=(12, 4), sbin=(16, 1), raiser=(17, 2), ip=(19, 1),
-         callers=(20, 3), mask=(24, 5), rj=(31, 3), first=(34, 2), fj=(36, 3), solved=(39, 1))
-SEAT, LIMPER, SB, BB = range(4)
+         callers=(20, 3), mask=(24, 5), rj=(31, 3), first=(34, 2), fj=(36, 3), solved=(39, 1), small=(40, 1))
 # how far apart two lines are, a step of each field; the fields not here have to match
-COST = dict(left=1.0, limpers=1.0, sbin=1.0, callers=1.5, rj=0.7, first=2.0, fj=0.5, solved=0.5, ip=2.5)
+COST = dict(left=1.0, limpers=1.0, sbin=1.0, callers=1.5, rj=0.7, first=2.0, fj=0.5, solved=0.5, ip=2.5, small=1.0)
 
 
 # ------------------------------------------------------------------------------------------------------- the files
@@ -112,8 +119,9 @@ class Solve:
         a = np.where(a == NONE, np.nan, a * EV_STEP)
         return dict(zip(self.codes(i), [np.zeros(169), *a]))
 
-    def find(self, want: dict, jam: bool):
-        """(decision, how far its line is from `want`): the line itself, else the nearest one solved (None past NEAR_MAX)."""
+    def find(self, want: dict, jam: bool, valued: bool = False):
+        """(decision, how far its line is from `want`): the line itself, else the nearest one solved (None past NEAR_MAX);
+        `valued`: of those with values to re-price another size by."""
         f = self.f
         ok = (f["level"] == want["level"]) & (f["role"] == want["role"]) & (f["acted"] == want["acted"])
         ok &= ((f["mask"] >> RAISE) == 0) == jam
@@ -125,6 +133,8 @@ class Solve:
         # a line the solve met too seldom to learn gives way to a near one it knows
         far = d + 0.75 * np.maximum(0, np.log2(SETTLED / np.maximum(self.visits, 1)))
         ok &= far <= NEAR_MAX
+        if valued:
+            ok &= self.ev_at >= 0
         if not ok.any():
             return None
         i = min(np.flatnonzero(ok), key=lambda i: (round(far[i], 3), -int(self.visits[i])))
@@ -134,8 +144,17 @@ class Solve:
 _SOLVES: Dict[str, Optional[Solve]] = {}
 
 
-def solve(depth: float, raked: bool) -> Optional[Solve]:
-    key = f"{depth:g}bb" + (RAKED if raked else "")
+def depths_of(open_: float, straddle: bool, raked: bool) -> tuple:
+    """The depths stored of a family, in big blinds (or straddles); () where it has none with rake."""
+    if straddle:
+        return () if raked else (50.0, 100.0, 200.0)
+    if open_:
+        return (50.0, 100.0, 200.0, 300.0) if raked else (50.0, 100.0, 200.0, 300.0, 500.0)
+    return tuple(d for d in DEPTHS if d <= 200) if raked else DEPTHS
+
+
+def solve(depth: float, raked: bool, open_: float = 0, straddle: bool = False) -> Optional[Solve]:
+    key = ("s_" if straddle else "") + (f"r{open_:g}_" if open_ else "") + f"{depth:g}bb" + (RAKED if raked else "")
     if key not in _SOLVES:
         raw = _read(key)
         _SOLVES[key] = Solve(raw) if raw else None
@@ -143,13 +162,15 @@ def solve(depth: float, raked: bool) -> Optional[Solve]:
 
 
 # -------------------------------------------------------------------------------------------------------- the line
-def spot(hero: str, preflop: List[dict], positions, st) -> Optional[dict]:
-    """The decision as limped.c's key has it, or None for a line without a limp (or one this doesn't answer)."""
-    seats = list(positions)
-    if len(seats) < 3 or getattr(positions, "straddle", False) or getattr(positions, "ante", 0.0) \
-            or getattr(positions, "icm", None) is not None or seats[-1] != "BB" or seats[-2] != "SB":
+def spot(hero: str, preflop: List[dict], positions, st, stack: float) -> Optional[dict]:
+    """The decision as limped.c's key has it, or None for a line without a limp or a called raise (or one this doesn't answer)."""
+    seats = Seats(positions)
+    if not seats.ok:
         return None
-    limped, called, folded, raisers = [], [], set(), []
+    before, raised, sbin = seats.joined(preflop)
+    if not before:
+        return None
+    called, folded, raisers = [], set(), []
     for a in preflop:
         p, act = a["pos"], a["action"]
         if act == "fold":
@@ -158,34 +179,31 @@ def spot(hero: str, preflop: List[dict], positions, st) -> Optional[dict]:
         elif act in ("raise", "all-in", "bet"):
             raisers.append(p)
             called = []
-        elif act == "call" and not raisers:
-            limped.append(p)
-        elif act == "call":
+        elif act == "call" and raisers:
             called.append(p)
-    before = [p for p in limped if p != "SB"]
-    if not before:
-        return None
-    n = len(seats)
-    role = lambda p: BB if p == "BB" else SB if p == "SB" else LIMPER if p in before else SEAT
-    behind = lambda p: 0 if role(p) != SEAT else min(7, n - 3 - seats.index(p))
-    order = lambda p: {"SB": 0, "BB": 1}.get(p, seats.index(p) + 2)
+    role = lambda p: seats.role(p, before)
     # who still has to act: everyone in who hasn't since the last raise
     since = max((i for i, a in enumerate(preflop) if a["action"] in ("raise", "all-in", "bet")), default=-1)
     done = {a["pos"] for a in preflop[since + 1:]} | ({raisers[-1]} if raisers else set())
-    left = [p for p in seats if p != hero and p not in folded and p not in done and p not in st.allin]
+    left = [p for p in seats.names if p != hero and p not in folded and p not in done and p not in st.allin]
     level = len(raisers)
     if level > 7:
         return None
+    small = seats.straddle and hero == "SB"
     acted = 0
     if raisers:
-        base = 1.0 if role(hero) in (BB, LIMPER) or hero in limped else 0.5 if role(hero) == SB else 0.0
-        acted = 1 if raisers[0] == hero and level > 1 else 2 if st.bets[hero] > base + 0.01 else 0
-    w = dict(level=level, role=role(hero), acted=acted, left=len(left), limpers=len(before), sbin=int("SB" in limped), solved=0)
+        base = 1.0 if role(hero) in (BB, LIMPER) or (role(hero) == SB and sbin) else 0.5 if role(hero) == SB else 0.25 if small else 0.0
+        acted = 1 if raisers[0] == hero and level > 1 else 2 if st.bets[hero] / seats.unit > base + 0.01 else 0
+    w = dict(level=level, role=role(hero), acted=acted, left=len(left), limpers=len(before), sbin=int(sbin), solved=0, small=int(small))
     if level:
         r = raisers[-1]
-        w.update(raiser=role(r), ip=int(order(hero) > order(r)), callers=min(3, len(called)), rj=behind(r))
+        w.update(raiser=role(r), ip=int(seats.order(hero) > seats.order(r)), callers=min(3, len(called)), rj=seats.behind(r, before))
     if level > 1:
-        w.update(first=role(raisers[0]), fj=behind(raisers[0]))
+        w.update(first=role(raisers[0]), fj=seats.behind(raisers[0], before))
+    w.update(open=0.0, straddle=seats.straddle, unit=seats.unit)
+    if raised:
+        first = next(i for i, a in enumerate(preflop) if a["action"] in ("raise", "all-in", "bet"))
+        w["open"] = A.replay_hand(positions, stack, {"preflop": preflop[:first + 1]}, 1)[0].cur_bet / seats.unit
     return w
 
 
@@ -200,10 +218,10 @@ def solved_to(st, hero: str, preflop: List[dict], stack: float) -> Optional[floa
 
 
 # ------------------------------------------------------------------------------------------------------ the answer
-def _depths(stack: float) -> List[tuple]:
+def _depths(stack: float, depths=DEPTHS) -> List[tuple]:
     """[(solved depth, weight)]: the depths either side, by the log of the stack."""
-    s = min(max(float(stack), DEPTHS[0]), DEPTHS[-1])
-    for lo, hi in zip(DEPTHS, DEPTHS[1:]):
+    s = min(max(float(stack), depths[0]), depths[-1])
+    for lo, hi in zip(depths, depths[1:]):
         if lo <= s <= hi:
             t = float(np.log(s / lo) / np.log(hi / lo))
             return [(d, w) for d, w in ((lo, 1 - t), (hi, t)) if w > 0.02]
@@ -236,45 +254,70 @@ def _reprice(f: Dict[int, np.ndarray], ev: dict, pot: float, call: float, more: 
     return out
 
 
+def games(w: dict, stack: float, raked: bool) -> tuple:
+    """([(solve, its share)], bb a chip of it is worth): the stored games either side of this one's raise and stack; ([], 1)
+    where none is near. A raise outside those solved is read as the nearest with the blinds and stacks scaled to it."""
+    scale, sizes = 1.0, [(0.0, 1.0)]
+    if w["open"]:
+        lo, hi = OPENS
+        scale = max(w["open"] / hi, 1.0) if w["open"] > hi else min(w["open"] / lo, 1.0)
+        t = float(np.clip(np.log(w["open"] / scale / lo) / np.log(hi / lo), 0, 1))
+        sizes = [(x, v) for x, v in ((lo, 1 - t), (hi, t)) if v > 0.02]
+    s = stack / w["unit"] / scale
+    if s < (LEAST_RAISED if w["open"] or w["straddle"] else DEPTHS[0]) - 1e-9:
+        return [], 1.0
+    raked = raked and bool(depths_of(w["open"], w["straddle"], True))
+    got = [(solve(d, raked, x, w["straddle"]), v * u) for x, v in sizes for d, u in _depths(s, depths_of(x, w["straddle"], raked))]
+    return [(g, v) for g, v in got if g], w["unit"] * scale
+
+
 def lookup(hero: str, preflop: List[dict], positions, stack: float, st=None) -> Optional[dict]:
-    """The solve's answer at a limped decision: {f: {code: [169]}, ev, spot, depths, visits, near, to}, or None."""
+    """The solve's answer at a multiway decision: {f: {code: [169]}, ev, spot, depths, visits, near, to}, or None."""
     if stack < DEPTHS[0] - 1e-9 or not any(a["action"] == "call" for a in preflop):
         return None
     st = st or A.replay_hand(positions, stack, {"preflop": preflop}, 1)[0]
     if st.closed or st.to_act != hero:
         return None
-    w = spot(hero, preflop, positions, st)
+    w = spot(hero, preflop, positions, st, stack)
     if w is None:
         return None
     raked = getattr(positions, "rake", None) is not None
     jam = st.cur_bet >= st.bets[hero] + stack - st.inv_start[hero] - st.bets[hero] - 1e-6
-    std = solved_to({"positions": positions}, hero, preflop, stack)
+    if jam and w["open"] and w["level"] == 1:
+        return None      # (an all-in first in, called: no solve of it)
+    std = st.cur_bet if w["open"] and w["level"] == 1 else solved_to({"positions": positions}, hero, preflop, stack)
     if jam and std is not None and std < 0.7 * st.cur_bet:
         return None      # a shove where the solve makes a normal raise: priced against the jam range, as the charts do
     f, ev, at, near, visits, tot = {}, {}, [], 0.0, [], 0.0
-    for d, share in _depths(stack):
-        s = solve(d, raked)
-        hit = s and (s.find(w, jam) or (s.find(w, not jam) if w["level"] else None))
+    stored, chip = games(w, stack, raked)
+    for s, share in stored:
+        hit = s.find(w, jam) or (s.find(w, not jam) if w["level"] else None)
         if not hit:
             continue
+        other = not jam and std is not None and abs(st.cur_bet / std - 1) > SIZE_TOL
+        if other and s.ev_at[hit[0]] < 0:
+            hit = s.find(w, jam, valued=True)
+            if not hit:
+                continue
         i, dist = hit
         g, e = s.freq(i), s.ev(i)
-        if not jam and std is not None and abs(st.cur_bet / std - 1) > SIZE_TOL:
-            if e is None:
-                continue
+        if e and chip != 1:
+            e = {c: v * chip for c, v in e.items()}
+        if other:
             pot = st.pot_start + sum(st.bets.values()) - (st.cur_bet - std)
             g, e = _reprice(g, e, pot, std - st.bets[hero], st.cur_bet - std), None      # (its values are the solved size's)
         for c, v in g.items():
             f[c] = f.get(c, 0) + share * v
         for c, v in (e if e and s.shown[i] else {}).items():
             ev.setdefault(c, []).append((share, v))
-        at.append(d); visits.append(int(s.visits[i])); near = max(near, dist); tot += share
+        at.append(s); visits.append(int(s.visits[i])); near = max(near, dist); tot += share
     if not at:
         return None
     f = {c: v / tot for c, v in f.items()}
     full = len(ev) and all(len(v) == len(at) for v in ev.values())
-    return dict(f=f, ev={c: sum(a * v for a, v in x) / tot for c, x in ev.items()} if full else None, spot=w, depths=at,
-                visits=min(visits), near=near, std=std, cur=st.cur_bet, raked=raked, stack=stack)
+    return dict(f=f, ev={c: sum(a * v for a, v in x) / tot for c, x in ev.items()} if full else None, spot=w,
+                depths=sorted({round(float(s.stack) * chip, 1) for s in at}),
+                visits=min(visits), near=near, std=std, cur=st.cur_bet, raked=at[0].rake > 0, table_raked=raked, stack=stack)
 
 
 def strategy(hit: dict, st, hero: str, arriving=None) -> Dict[str, np.ndarray]:
@@ -300,11 +343,17 @@ WORDS = ("one", "two", "three", "four", "five", "six", "seven", "eight")
 
 
 def note(hit: dict) -> str:
-    n = hit["spot"]["limpers"] + hit["spot"]["sbin"]
+    w = hit["spot"]
+    n = w["limpers"] + w["sbin"]
     at = " and ".join(f"{d:g}bb" for d in hit["depths"])
-    s = (f"preflop: a multiway solve over {WORDS[min(n, 8) - 1]} limper{'s' * (n > 1)} ({at}, "
-         f"{'5% rake capped at 3bb' if hit['raked'] else 'no rake'}; hands grouped after the flop, sampled; the limpers "
-         f"hold the pool's limping range)")
+    if w["open"]:
+        pot = f"a raise to {w['open'] * w['unit']:g}bb and {WORDS[min(n, 8) - 1]} caller{'s' * (n > 1)}"
+        whose = "the raiser and the callers hold a loose live table's hands"
+    else:
+        pot = f"{WORDS[min(n, 8) - 1]} limper{'s' * (n > 1)}"
+        whose = "the limpers hold the pool's limping range"
+    s = (f"preflop: a multiway solve over {pot}{', straddled' if w['straddle'] else ''} ({at}, "
+         f"{'5% rake capped at 3bb' if hit['raked'] else 'no rake'}; hands grouped after the flop, sampled; {whose})")
     if hit["near"] > 0:
         s += "; the solve hardly plays this exact line, so this is the nearest one it does"
     if hit["std"] and abs(hit["cur"] / hit["std"] - 1) > SIZE_TOL:
@@ -312,14 +361,22 @@ def note(hit: dict) -> str:
     return s
 
 
+def kept(hit: dict) -> dict:
+    """What the page says of it."""
+    w = hit["spot"]
+    return {"limpers": w["limpers"] + w["sbin"], "depths": hit["depths"], "visits": hit["visits"], "near": hit["near"] > 0,
+            "raked": hit["raked"], **({"open": round(w["open"] * w["unit"], 2)} if w["open"] else {}),
+            **({"straddle": True} if w["straddle"] else {})}
+
+
 _preflop_play = _study_preflop = _preflop_strategy = _jam_range = None    # what these wrap (install)
 
 
 def preflop_play(self, hero, hole, preflop, positions, stack, t0, pool=False, locks=()):
     st = A.replay_hand(positions, stack, {"preflop": preflop}, 1)[0]
-    hit = None if locks or st.closed or st.to_act != hero or (pool and st.n_raises) else \
+    hit = None if locks or st.closed or st.to_act != hero else \
         lookup(hero, preflop, positions, A._eff_stack(positions, hero, preflop, stack), st)
-    if hit is None:
+    if hit is None or (pool and st.n_raises > (1 if hit["spot"]["open"] else 0)):
         return _preflop_play(self, hero, hole, preflop, positions, stack, t0, pool, locks)
     arriving = A.preflop_ranges(preflop, positions, stack).get(hero, np.ones(N_COMBOS))
     full = strategy(hit, st, hero, arriving)
@@ -355,14 +412,13 @@ def preflop_play(self, hero, hole, preflop, positions, stack, t0, pool=False, lo
         "recommended": max(acts, key=lambda a: a["freq"])["action"], "sampled": self._sample(acts),
         "pot_bb": round(st.pot_start + sum(st.bets.values()), 2), "to_call_bb": round(to_call, 2),
         "grid": A.strategy_grid(list(full.values()), [a["action"] for a in acts], arriving),
-        "pf_limped": {"limpers": hit["spot"]["limpers"] + hit["spot"]["sbin"], "depths": hit["depths"], "visits": hit["visits"],
-                      "near": hit["near"] > 0, "raked": hit["raked"]},
+        "pf_limped": kept(hit),
         "notes": notes, "seconds": round(time.time() - t0, 3),
     }
 
 
 def preflop_strategy(p, before, positions, stack, pool=False):
-    """advisor.preflop_strategy: a limped line's decisions as the advice plays them, so the flop starts from its ranges."""
+    """advisor.preflop_strategy: a multiway line's decisions as the advice plays them, so the flop starts from its ranges."""
     if not any(a["action"] == "call" for a in before):
         return _preflop_strategy(p, before, positions, stack, pool)
     pos = P.at_depth(positions, stack)
@@ -392,7 +448,7 @@ def jam_range(actions, ji, positions, stack, pool_except=None, locks=None):
             rng = A.preflop_ranges(before, positions, stack).get(jammer, np.ones(N_COMBOS))
             jams = rng * hit["f"][JAM][TO_FILE]
             if jams.sum() >= P.MIN_LINE_COMBOS:
-                return jams, [f"{jammer}'s jam range: the hands the solve over limpers jams ({jams.sum() / max(rng.sum(), 1e-12):.0%} of theirs)"]
+                return jams, [f"{jammer}'s jam range: the hands the multiway solve jams ({jams.sum() / max(rng.sum(), 1e-12):.0%} of theirs)"]
     return _jam_range(actions, ji, positions, stack, pool_except, locks)
 
 

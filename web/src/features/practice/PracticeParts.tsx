@@ -110,7 +110,7 @@ export const tournamentNote = (t: Pick<HandTournament, "model">) =>
 export function byFrequency(p: Provenance | null | undefined): string {
   if (p?.source === "library-turn") return "Graded by frequency: no EV stored.";
   if (p?.source === "push-fold") return "Graded by push/fold frequency: no EVs.";
-  if (p?.source === "limped-solve") return "Graded by the limped-pot solve's frequency: an action here has no EV.";
+  if (p?.source === "limped-solve") return "Graded by the multiway solve's frequency: an action here has no EV.";
   if (p?.evIn === "chips") return "Graded by frequency: rule EVs are chips, not prize equity.";
   return "Graded by chart frequency: charts have no EVs.";
 }
@@ -636,8 +636,8 @@ export function DecisionView({ d, title = "Your last decision", spot, children }
           No best response to the profile here: not counted.
         </p>
       )}
-      {g && d.pfWhy && <p className="text-muted">Chart&rsquo;s grade, not the solve&rsquo;s: {d.pfWhy}</p>}
-      {!g && d.answered && d.pfWhy && <p className="text-muted">Scored against the chart, not the solve: {d.pfWhy}</p>}
+      {g && d.pfWhy && <p className="text-muted">{d.provenance?.source === "limped-solve" ? "Multiway solve’s grade, not the preflop solve’s" : "Chart’s grade, not the solve’s"}: {d.pfWhy}</p>}
+      {!g && d.answered && d.pfWhy && <p className="text-muted">Scored against the {d.provenance?.source === "limped-solve" ? "multiway solve, not the preflop solve" : "chart, not the solve"}: {d.pfWhy}</p>}
       {g && d.mix.length > 0 && (
         <p>
           {whyText(

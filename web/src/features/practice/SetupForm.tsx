@@ -35,6 +35,7 @@ import {
   isPotDrill,
   MAX_STACK,
   MIN_STACK,
+  PF_SOLVE_MAX,
   pfBlocked,
   pfSolvable,
   POT_DRILLS,
@@ -207,11 +208,12 @@ export function SetupForm({
     !handOn || fits === 0 || handFits(hand, boardOn ? board : null);
   const hard = handOn && isPotDrill(play) ? hardHand(play, hand) : null;
   const pfOk = !isPF || n <= PUSH_FOLD_MAX;
-  const tournament = isT ? readDraft(draft, p, n, MAX_STACK) : null;
+  const most = isT ? PF_SOLVE_MAX : MAX_STACK;
+  const tournament = isT ? readDraft(draft, p, n, most) : null;
   const ok =
     Number.isFinite(n) &&
     n >= MIN_STACK &&
-    n <= MAX_STACK &&
+    n <= most &&
     anteOk &&
     (isT || rakeOk) &&
     !sizeProblems.length &&
@@ -312,7 +314,7 @@ export function SetupForm({
           aria-label="Stack in big blinds"
           type="number"
           min={MIN_STACK}
-          max={MAX_STACK}
+          max={most}
           step={0.5}
           value={s}
           onChange={(e) => setS(e.target.value)}

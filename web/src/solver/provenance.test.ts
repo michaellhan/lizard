@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bandOf, chartLike, describe as describeProvenance, evUnit, LIMPED_WHY, ploRiverProvenance, PRIZE_UNIT, provenanceOf, sourceOf, tournamentModelOf } from "./provenance";
+import { bandOf, chartLike, describe as describeProvenance, evUnit, LIMPED_WHY, ploRiverProvenance, PRIZE_UNIT, provenanceOf, RAISED_WHY, sourceOf, tournamentModelOf } from "./provenance";
 import type { AdvisorResponse } from "./protocol";
 
 const ctx = { mode: "fast" as const, transport: "worker" as const, solverVersion: "9b907bd6/abc", partial: false, now: 1 };
@@ -347,7 +347,7 @@ describe("a PLO4 river", () => {
   });
 });
 
-describe("the limped-pot solve (engine/pf_limped.py)", () => {
+describe("the multiway solve (engine/pf_limped.py)", () => {
   const over = (o: Partial<NonNullable<AdvisorResponse["pf_limped"]>> = {}): AdvisorResponse => ({
     street: "preflop",
     actions: [{ action: "fold", freq: 0.7, ev_bb: 0 }, { action: "call", freq: 0.3, ev_bb: 0.1 }],
@@ -357,8 +357,14 @@ describe("the limped-pot solve (engine/pf_limped.py)", () => {
   it("is its own source: approximate, with why, and what was solved", () => {
     const p = provenanceOf(over(), ctx);
     expect(p).toMatchObject({ source: "limped-solve", approximate: true, approximateLabel: LIMPED_WHY, view: "3 limpers, solved to the river at 75bb and 100bb, no rake" });
-    expect(describeProvenance(p)).toMatch(/^Limped-pot solve/);
+    expect(describeProvenance(p)).toMatch(/^Multiway solve/);
     expect(provenanceOf(over({ limpers: 1, depths: [50], raked: true, near: true }), ctx).view).toBe("1 limper, solved to the river at 50bb, 5% rake capped at 3bb, read from the nearest line it plays");
+  });
+
+  it("says a raise and its callers, a straddle, and whose ranges they hold", () => {
+    expect(provenanceOf(over({ open: 5, depths: [200, 300], limpers: 4 }), ctx)).toMatchObject({ approximateLabel: RAISED_WHY, view: "a raise to 5bb and 4 callers, solved to the river at 200bb and 300bb, no rake" });
+    expect(provenanceOf(over({ limpers: 1, open: 3 }), ctx).view).toMatch(/^a raise to 3bb and 1 caller, solved/);
+    expect(provenanceOf(over({ straddle: true }), ctx)).toMatchObject({ approximateLabel: LIMPED_WHY, view: "3 limpers under a straddle, solved to the river at 75bb and 100bb, no rake" });
   });
 
   it("answers in the charts' place, and only before the flop", () => {
@@ -376,6 +382,7 @@ describe("the limped-pot solve (engine/pf_limped.py)", () => {
     };
     expect(provenanceOf(flop, ctx)).toMatchObject({ source: "limped-solve", approximate: true, approximateLabel: LIMPED_WHY, view: "6 players in, read from its play after the flop", multiway: true });
     expect(provenanceOf({ ...flop, mw_limped: { players: 6, near: true } }, ctx).view).toMatch(/, at the nearest line it plays$/);
+    expect(provenanceOf({ ...flop, mw_limped: { players: 6, near: false, raised: true } }, ctx).approximateLabel).toBe(RAISED_WHY);
     expect(sourceOf({ ...flop, mw_limped: undefined })).toBe("rules");
   });
 });

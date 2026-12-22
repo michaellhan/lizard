@@ -118,7 +118,7 @@ export const LIBRARY_EV_STEP = 0.01;
  * sits within one 65-86% and within two 80-93%, a fold 42-64% and 65-77% (docs/ACCURACY.md section 27). */
 export const LIBRARY_NOISE_STEPS = 2;
 
-/** The limped-pot solve's EV noise, % of the pot at the decision. Two 100bb runs of it from different random numbers put
+/** The multiway solve's EV noise, % of the pot at the decision. Two 100bb runs of it from different random numbers put
  * a move's loss 0.6% of the pot apart at the median over the limpers and 1.3% facing a raise (2.2% and 3.8% at the 90th
  * percentile), and of the losses past this that one run finds, the other has the move best 0.2 to 0.4% of the time
  * (docs/ACCURACY.md section 52). */
@@ -285,9 +285,9 @@ export interface AnswerBasis {
  * scripts/pf_practice_coverage.py, 2026-11-18; docs/ACCURACY.md section 18.10. */
 export const HEADS_UP_PF = "The heads-up preflop solve often parts from the published solves' charts, by more than its noise";
 
-/** Why the limped-pot solve can't condemn a line: two runs of it from different random numbers agree within its noise
+/** Why the multiway solve can't condemn a line: two runs of it from different random numbers agree within its noise
  * (LIMPED_NOISE_PCT), but what grouping the hands after the flop costs isn't measured (docs/ACCURACY.md section 52). */
-export const LIMPED_PF = "The limped-pot solve groups hands after the flop, and what that costs isn't measured";
+export const LIMPED_PF = "The multiway solve groups hands after the flop, and what that costs isn't measured";
 
 /** Why the preflop solve can't condemn a move the charts play MIX or more at the same spot (their Correct line). Where the
  * two part past the solve's noise, nothing at hand says which is right, and each is right some of the time: at the big
@@ -302,7 +302,7 @@ export const LIMPED_PF = "The limped-pot solve groups hands after the flop, and 
  * CLEAR_PCT of the pot or more past the noise is still a Blunder. */
 export const CHART_PARTS = "they part here by more than the solve's noise, and nothing here settles which is right";
 
-/** Whose frequencies can stand beside the preflop solve's (provenance.ts sources): the charts', the limped-pot solve's
+/** Whose frequencies can stand beside the preflop solve's (provenance.ts sources): the charts', the multiway solve's
  * that answers in their place over limpers, and the push/fold model's where it made a chart's raise an all-in. A rules or equity fallback's are no chart's. */
 export const CHART_SOURCES: ReadonlySet<string> = new Set(["charts", "limped-solve", "push-fold"]);
 
@@ -312,7 +312,7 @@ const UNSOLVED = new Set(["rules", "equity", "unknown"]);
 /** The EV gap, bb, an answer can't tell from none at a decision with this pot: the preflop solve's measured noise
  * (pfNoisePct); for any other answer with EVs, at least NOISE_FLOOR_PCT of the pot, NOISE_K times its measured distance
  * from equilibrium, and for a flop library answer two stored EV steps (LIBRARY_NOISE_STEPS of 1% of the flop's pot; of
- * the decision's where the flop's isn't known, which is never less), and LIMPED_NOISE_PCT for the limped-pot solve. */
+ * the decision's where the flop's isn't known, which is never less), and LIMPED_NOISE_PCT for the multiway solve. */
 export function answerNoise(b: AnswerBasis, pot: number): number {
   if (finite(b.noise) && b.noise >= 0) return b.noise;
   if (!(finite(pot) && pot > 0)) return 0;
@@ -406,7 +406,7 @@ export const GRADE_RULES: readonly { verdict: Verdict; rule: string }[] = [
   { verdict: "Best", rule: `the highest-EV action (within ${TOL}bb), or the most played of the actions within the answer's noise of it; without EVs, the hand's most frequent action (ties all Best)` },
   {
     verdict: "Correct",
-    rule: `an action the hand plays ${MIX * 100}% of the time or more, or one within the answer's noise of the best: ${NOISE_FLOOR_PCT}% of the pot at least, ${NOISE_K} times a solve's distance from equilibrium, two stored EV steps (2% of the flop's pot) for the flop library, ${LIMPED_NOISE_PCT}% of the pot for the limped-pot solve, and for the preflop solve about 5% of the pot first in, 8% facing an open, 11% facing a 3-bet; a move the range almost never takes, whose EV is rough, has that EV's measured error on top (6% of the pot at 100 iterations, 2.4% at 300, 0.6% at 1,000); past the noise only the excess is graded`,
+    rule: `an action the hand plays ${MIX * 100}% of the time or more, or one within the answer's noise of the best: ${NOISE_FLOOR_PCT}% of the pot at least, ${NOISE_K} times a solve's distance from equilibrium, two stored EV steps (2% of the flop's pot) for the flop library, ${LIMPED_NOISE_PCT}% of the pot for the multiway solve, and for the preflop solve about 5% of the pot first in, 8% facing an open, 11% facing a 3-bet; a move the range almost never takes, whose EV is rough, has that EV's measured error on top (6% of the pot at 100 iterations, 2.4% at 300, 0.6% at 1,000); past the noise only the excess is graded`,
   },
   { verdict: "Inaccuracy", rule: `gives up under ${INACCURACY_PCT}% of the pot past the noise; without EVs, played ${RARE * 100}–${MIX * 100}% of the time; the most an answer whose error can't be measured gives, or the heads-up preflop solve, or the preflop solve to a move the charts play ${MIX * 100}% of the time or more, short of a clear blunder; the most a rules or equity fallback gives, however much` },
   { verdict: "Mistake", rule: `gives up ${INACCURACY_PCT}–${MISTAKE_PCT}% of the pot past the noise; without EVs, played under ${RARE * 100}% of the time` },
@@ -416,7 +416,7 @@ export const GRADE_RULES: readonly { verdict: Verdict; rule: string }[] = [
 /** Whose numbers a grade is against, by the answer's source (provenance.ts): the solver, or what answered in its place
  * (the charts aren't a solve). */
 export function whoOf(source: string | undefined): string {
-  return source === "charts" ? "The chart" : source === "limped-solve" ? "The limped-pot solve" : source === "preflop-solve" ? "The preflop solve" : source === "push-fold" ? "The push/fold model" : source === "best-response" ? "The best response to the assumed profile" : source === "profile-solve" ? "The re-solve against the assumed profile" : source === "rules" ? "The rule-based model" : source === "equity" ? "The equity fallback" : source === "instant" ? "The read at once" : "The solver";
+  return source === "charts" ? "The chart" : source === "limped-solve" ? "The multiway solve" : source === "preflop-solve" ? "The preflop solve" : source === "push-fold" ? "The push/fold model" : source === "best-response" ? "The best response to the assumed profile" : source === "profile-solve" ? "The re-solve against the assumed profile" : source === "rules" ? "The rule-based model" : source === "equity" ? "The equity fallback" : source === "instant" ? "The read at once" : "The solver";
 }
 
 /** A frequency as the tables show it: one decimal. */

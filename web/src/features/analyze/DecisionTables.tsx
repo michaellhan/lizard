@@ -36,7 +36,7 @@ export function RangeCell({ k, n }: { k: number; n: number }) {
 const SHORT: Record<string, string> = {
   "Preflop charts (by frequency, not a solve)": "Charts, by frequency",
   "Push/fold model (by frequency, not a solve)": "Push/fold model",
-  "Limped-pot solve (sampled, approximate)": "Limped-pot solve",
+  "Multiway solve (sampled, approximate)": "Multiway solve",
 };
 /** What a row's answers stand on, each with its count, in the words a cell has room for. */
 export const basesText = (bases: readonly { basis: string; n: number }[]) => bases.map((b) => `${SHORT[b.basis] ?? b.basis} ${b.n.toLocaleString()}`).join(" · ");

@@ -441,7 +441,7 @@ describe("Study's form errors", () => {
     renderAt();
     const stack = await screen.findByRole("spinbutton", { name: "Stack in big blinds" });
     const limit = document.getElementById(stack.getAttribute("aria-describedby")!)!;
-    expect(limit).toHaveTextContent("bb (10 to 250)");
+    expect(limit).toHaveTextContent("bb (10 to 500)");
     expect(limit).toHaveClass("text-muted");
     fireEvent.change(stack, { target: { value: "5" } });
     expect(stack).toHaveAttribute("aria-invalid", "true");

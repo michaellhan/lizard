@@ -51,7 +51,7 @@ export type PfRead = { kind: "reply"; i: number; name: string } | { kind: "last"
 
 const NOT_A_SOLVE: Partial<Record<ResultSource, string>> = {
   charts: "this answer is the preflop charts: hand-written frequencies by hand class with no solve behind them, so card removal read off them would pass a chart off as an equilibrium's range. The Solver source (the class-level preflop solve) has blockers",
-  "limped-solve": "this answer is the limped-pot solve, whose ranges aren't read for blockers. The Solver source has them where its tree reaches",
+  "limped-solve": "this answer is the multiway solve, whose ranges aren't read for blockers. The Solver source has them where its tree reaches",
   "push-fold": "this answer is the push/fold model, an all-in range by hand class and not a solve of the game, so its ranges aren't read for blockers. The Solver source has them where its tree reaches",
   rules: "this answer came from the betting rules, not a solve",
   equity: "this answer is an equity estimate, not a solve",

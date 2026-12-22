@@ -867,7 +867,7 @@ function StreetRow({ r, street, graded, hand }: { r: ReplayedHand; street: Stree
                   <span role="group" className="ml-1 inline-flex items-center gap-1 font-normal" aria-label={`Grade of ${street} decision ${i + 1}`} title={decisionNote(d)}>
                     {isGraded(d) ? <VerdictTag v={d.verdict as Verdict} /> : <span className="text-xs text-muted">not graded</span>}
                     {d.evLossBb != null && d.evLossBb > 0 && <span className="text-xs text-muted">−{d.roughEv ? "≈" : ""}{fmt(d.evLossBb)}bb</span>}
-                    {street === "preflop" && isGraded(d) && (d.source === "preflop-solve" || d.source === "charts" || d.source === "limped-solve") && <span className="text-xs text-muted">{d.source === "charts" ? "charts" : d.source === "limped-solve" ? "limped-pot solve" : "preflop solve"}</span>}
+                    {street === "preflop" && isGraded(d) && (d.source === "preflop-solve" || d.source === "charts" || d.source === "limped-solve") && <span className="text-xs text-muted">{d.source === "charts" ? "charts" : d.source === "limped-solve" ? "multiway solve" : "preflop solve"}</span>}
                     {hand && isGraded(d) && !isOk(d) && <AddToReview d={d} hand={hand} r={r} name={`${street} decision ${i + 1}`} />}
                   </span>
                 )}

@@ -1,16 +1,18 @@
-"""After the flop in a limped pot with five players in or more: the limped-pot solve's own play.
+"""After the flop with five players in or more, in a limped pot or a raised one with callers: the multiway solves' own play.
 
 Upstream solves 3- and 4-way pots after the flop and rivers up to five-way. Past that its betting rules answer
 (Advisor._multiway): a Monte Carlo of simple rules, one action at 100%. The solves behind engine/pf_limped.py were played
-to the river with everyone who stayed in, so they hold a mix for these decisions too. Importing this module reads it
-(engine/limped/post.bin, packed by scripts/limped/packpost.py) in limped pots, raised or not, on flops and turns with five
-in or more and rivers with six or more.
+to the river with everyone who stayed in, so they hold a mix for these decisions too. Importing this module reads it on
+flops and turns with five in or more and rivers with six or more: engine/limped/post.bin where somebody limped, raised or
+not, and flops alone from post_raised.bin where a raise was called without a limp: on later streets the rules did better there
+(section 53; both packed by scripts/limped/packpost.py). A straddled pot is read from the same files: past the flop a third
+blind is one more player who called from out of position.
 
 What it is. The solve's strategy, coarse: a hand is one of 100 kinds a street and board texture (64 strengths on the
 river) by its chances against a typical range, and the pot is summarised: how many are in, before and behind you, the
 stack against the pot, who bet, how big, who called. Its values are averages over the hands of a kind. So the board's
 details (a blocker, which straight) are lost, and it is marked approximate, but the plan it reads was worked out against
-opponents who play back, which the rules' never was. docs/ACCURACY.md section 52 prices both.
+opponents who play back, which the rules' never was. docs/ACCURACY.md sections 52 and 53 price both.
 
 A decision is read from the lines nearest it (Rows.near), the closest and best-visited weighing most: a line's own samples
 are few for a rare hand kind, and its neighbours' play is nearly the same. Past NEAR_MAX, with a player all-in, or with a
@@ -35,6 +37,8 @@ from gto import advisor as A
 from gto.cards import ALL_COMBOS, COMBO_INDEX, cards_str, hand_class
 from gto.evaluator import _RANK, _SUIT_I, eval_boards
 from gto.ranges import N_COMBOS
+
+from .limped_seats import BB, LIMPER, SB, SEAT, Seats
 
 MAGIC = 0x4C4D5137
 DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "limped")
@@ -128,14 +132,15 @@ class Rows:
         return [(int(i), float(d[i])) for i in at]
 
 
-_ROWS: List[Optional[Rows]] = []
+_ROWS: dict = {}
 
 
-def rows() -> Optional[Rows]:
-    if not _ROWS:
-        raw = _read("post.bin")
-        _ROWS.append(Rows(raw) if raw else None)
-    return _ROWS[0]
+def rows(raised: bool = False) -> Optional[Rows]:
+    """The limped pots' decisions, or those of the pots raised and called without a limp."""
+    if raised not in _ROWS:
+        raw = _read("post_raised.bin" if raised else "post.bin")
+        _ROWS[raised] = Rows(raw) if raw else None
+    return _ROWS[raised]
 
 
 # ---------------------------------------------------------------------------------------------------- the hand's kind
@@ -207,18 +212,12 @@ def _raises(st, positions, stack, streets, i: int):
 
 
 def spot(hero: str, rep, cur, positions, stack, streets) -> Optional[dict]:
-    """The decision as limped.c's post_key has it, or None in a pot nobody limped into."""
-    seats = list(positions)
-    n = len(seats)
-    if n < 5 or seats[-1] != "BB" or seats[-2] != "SB" or getattr(positions, "straddle", False):
+    """The decision as limped.c's post_key has it, or None in a pot nobody limped into and nobody outside the blinds called."""
+    seats = Seats(positions)
+    if len(positions) < 5 or not seats.ok:
         return None
-    limps = []
-    for a in rep[0].actions:
-        if a["action"] in ("raise", "all-in", "bet"):
-            break
-        if a["action"] == "call" and a["pos"] != "SB":
-            limps.append(a["pos"])
-    if not limps:
+    joined, cold, _ = seats.joined(rep[0].actions)
+    if not joined:
         return None
     k = {name: i for i, name in enumerate(cur.order)}                # after the flop: SB, BB, then the rest
     live = [p for p in cur.order if p in cur.active]
@@ -230,12 +229,12 @@ def spot(hero: str, rep, cur, positions, stack, streets) -> Optional[dict]:
     ptype = min(len(pf), 2)
     last = pf[-1][0] if pf else None
     agg = 0 if last not in live else 1 if last == hero else 2 if k[last] < k[hero] else 3
-    role = lambda p: "blind" if p in seats[-2:] else "limper" if p in limps else "seat"
-    own = role(hero) == "limper" and hero != limps[0]                # (it over-limped as the solve does, not as the pool)
+    role = lambda p: LIMPER if p in joined else SB if seats.blind(p) else SEAT
+    own = role(hero) == LIMPER and (cold or hero != joined[0])     # (it came in as the solve does, not as the pool)
     if ptype == 0:
-        who = 0 if hero == "BB" else 1 if hero == "SB" else 3 if own else 2
+        who = 0 if seats.role(hero, joined) == BB else 1 if seats.role(hero, joined) == SB else 3 if own else 2
     else:
-        who = {"limper": 1, "blind": 2, "seat": 0}[role(hero)]
+        who = {LIMPER: 1, SB: 2, SEAT: 0}[role(hero)]
     hist = lambda i: 0 if i < 1 or not raised[i] else 1 if raised[i][-1][0] == hero else 2
     deep = min(cur.inv_start[hero] + _behind(positions, stack, cur, hero), 1e9)
     spr = (deep - base) / max(cur.pot_start, 1e-9)
@@ -255,8 +254,8 @@ def spot(hero: str, rep, cur, positions, stack, streets) -> Optional[dict]:
                 ptype=ptype, agg=agg, who=who, h1=hist(at - 1), h2=hist(at - 2), level=min(level, 3),
                 size=0 if not level else 3 if left_in <= 1e-6 else int(np.searchsorted(SIZE, now[-1][1], "right")),
                 callers=min(len(called), 2), left=min(len(left), 2), put=int(cur.bets[hero] > 1e-4), mask=mask,
-                early=int(first is not None and role(first) == "seat" and n - 3 - seats.index(first) >= 2), solved=int(own),
-                pot=pot, deep=left_in, players=len(live))
+                early=int(first is not None and seats.behind(first, joined) >= 2), solved=int(own),
+                pot=pot, deep=left_in, players=len(live), cold=cold)
 
 
 def _behind(positions, stack, cur, hero) -> float:
@@ -311,16 +310,16 @@ def multiway(self, hero, hole, board, ranges, remaining, cur, stack, t0, notes):
 
 def answer(self, hero, hole, board, ranges, remaining, cur, line, t0, notes) -> Optional[dict]:
     stack, streets, positions = line
-    s = rows()
-    if s is None:
-        return None
     stk = A._table_stacks(positions, stack)
     rest = {p: stk[p] - cur.inv_start[p] for p in remaining}
     if min(rest.values()) < SHORT * rest[hero]:
         return None
     rep = A.replay_hand(positions, stack, streets, len(board) - 1)
     w = spot(hero, rep, cur, positions, stack, streets)
-    hit = w and read(s, w, bucket(s, board, hole))
+    if w and w["cold"] and w["street"] > 1:
+        return None            # (the rules' later streets give up less here: section 53)
+    s = rows(w["cold"]) if w else None
+    hit = s and read(s, w, bucket(s, board, hole))
     if not hit:
         return None
     mix, ev, near = hit
@@ -363,7 +362,7 @@ def answer(self, hero, hole, board, ranges, remaining, cur, line, t0, notes) -> 
     out = {"street": cur.name, "hero": hero, "hand": hand_class(hole), "board": cards_str(board), "players": len(remaining),
            "multiway": True, "opponents": opps, "pot_bb": round(pot, 2), "to_call_bb": round(to_call, 2), "actions": acts,
            "recommended": max(acts, key=lambda a: a["freq"])["action"], "sampled": self._sample(acts),
-           "mw_limped": {"players": len(remaining), "near": near > 0.01}}
+           "mw_limped": {"players": len(remaining), "near": near > 0.01, **({"raised": True} if w["cold"] else {})}}
     eq = field_equity(hole, board, [ranges.get(p, np.ones(N_COMBOS)) for p in opps])
     # (the ranges the hand's earlier streets left only give the equity here: the mix and its values are the solve's)
     notes = [n for n in notes if not RULES_NOTE.search(n)]
@@ -372,7 +371,7 @@ def answer(self, hero, hole, board, ranges, remaining, cur, line, t0, notes) -> 
         if facing:
             notes.append(f"pot odds need {to_call / (pot + to_call) * 100:.0f}% equity, you have about {eq * 100:.0f}% against everyone's "
                          "whole range (their ranges estimated by simple rules)")
-    notes.append(f"{len(remaining)} players in the pot: read from the limped-pot solve's own play here (hands grouped by "
+    notes.append(f"{len(remaining)} players in the pot: read from the multiway solve's own play here (hands grouped by "
                  f"strength and potential, the pot's shape rounded, every value an average over the group)"
                  + ("; it hardly plays this exact line, so this is the nearest one it does" if near > 0.01 else ""))
     out["notes"] = notes

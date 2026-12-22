@@ -27,7 +27,7 @@ def unpack(k: int) -> dict:
     f = lambda sh, b: (k >> sh) & ((1 << b) - 1)
     return dict(level=f(1, 3), role=ROLES[f(4, 2)], acted=f(6, 2), left=f(8, 4), limpers=f(12, 4), sbin=f(16, 1),
                 raiser=ROLES[f(17, 2)], ip=f(19, 1), callers=f(20, 3), mask=f(24, 5), hu=f(30, 1),
-                rj=f(31, 3), first=ROLES[f(34, 2)], fj=f(36, 3), solved=f(39, 1))
+                rj=f(31, 3), first=ROLES[f(34, 2)], fj=f(36, 3), solved=f(39, 1), small=f(40, 1))
 
 
 def load(path) -> dict:

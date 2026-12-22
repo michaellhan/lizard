@@ -67,6 +67,7 @@ describe("where it can be set", () => {
       [9, 65, plain],
       [6, 65, plain],
       [2, 250, plain],
+      [9, 300, plain],
       [6, 12, plain],
       [6, 100, { ...plain, ante: 0.1 }],
       [6, 120, { ...plain, straddle: true }],
@@ -81,6 +82,11 @@ describe("where it can be set", () => {
       [6, 100, { ...plain, tournament: { model: "chips", stacks: { UTG: 60 } } }],
       [6, 100, { ...plain, tournament: { model: "icm", payouts: [50, 30, 20], stacks: {} } }],
     ] as const) expect(pfBlocked(p, s, o as never)).toMatch(/\w+ \w+/);
+  });
+  it("says when a stack is past what this browser solves, and offers no solve", () => {
+    expect(pfBlocked(9, 300, plain)).toMatch(/none can run in this browser: the solve takes stacks up to 250bb\.$/);
+    expect(pfSolvable(9, 300, plain)).toBe(false);
+    expect(pfSolvable(9, 240, plain)).toBe(true);
   });
   it("is the stored games with an ante or a straddle, as far as they're built", () => {
     // (pfStored.ts PF_FORCED_BUILT: a game is offered where its file at the charts' sizes is in engine/pf/)

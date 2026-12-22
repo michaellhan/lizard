@@ -330,11 +330,11 @@ describe("Tables (multitable.test.js:68)", () => {
     page();
     await ready();
     expect(screen.queryByText(/GTO opponents/)).toBeNull();
-    expect(screen.getAllByText(/^Opponents: charts preflop, then the solver.s mix \(rules with 5\+ in; if somebody limped, the limped-pot solve.s\)\./)[0]).toBeInTheDocument();
+    expect(screen.getAllByText(/^Opponents: charts preflop, then the solver.s mix \(the multiway solve.s over limpers or callers, rules with 5\+ in off its lines\)\./)[0]).toBeInTheDocument();
     fireEvent.click(screen.getByRole("radio", { name: "2" }));
     await screen.findByRole("region", { name: "Table 2" });
     expect(screen.queryByText(/GTO opponents/)).toBeNull();
-    expect(screen.getAllByText(/^Opponents: charts preflop, then the solver.s mix \(rules with 5\+ in; if somebody limped, the limped-pot solve.s\)\./)[0]).toBeInTheDocument();
+    expect(screen.getAllByText(/^Opponents: charts preflop, then the solver.s mix \(the multiway solve.s over limpers or callers, rules with 5\+ in off its lines\)\./)[0]).toBeInTheDocument();
   });
 
   it("says at one table what will answer your spot, not that a chart is being solved", async () => {

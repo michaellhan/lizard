@@ -5,7 +5,8 @@ now, in bb, the others holding what the line says they do and playing on as solv
 too. This asks the advisor for its answer at each and prices that. A solve's own play is priced beside it, by its
 mix. The yardstick is the solve's world, opponents included, so a gap says the rules lose to that play, not to every table.
 
-    postflop.py OUT.spots [-n 200] [--part I/N] [--off]     --off: without engine/mw_limped.py, the rules alone"""
+    postflop.py OUT.spots [-n 200] [--part I/N] [--off]     --off: without engine/mw_limped.py, the rules alone
+    --dir DIR: the packed play read from there (a table packed without the run the spots are from)"""
 from __future__ import annotations
 
 import argparse
@@ -26,20 +27,27 @@ from test_mw_narrowing import worker_fast  # noqa: E402
 STREET = ("preflop", "flop", "turn", "river")
 
 
+def unit(s: dict) -> float:
+    """What the spot counts in, bb: a straddled pot's is the straddle."""
+    return 2.0 if s.get("strad") else 1.0
+
+
 def state_of(s: dict) -> dict:
-    n = s["k"] + s["j"] + 2
-    seat = P.SEATS[n]
-    st = {"players": n, "hero": seat[s["hero"]], "hole": s["hand"], "board": s["board"], "stack": s["stack"],
-          "preflop": [{"pos": seat[p], "action": "call"} for p in range(s["k"])]}
-    base = {0: 0.0}
-    put = {p: 1.0 if p < s["k"] or p == n - 1 else 0.5 if p == n - 2 else 0.0 for p in range(n)}
-    cur, street = 1.0, 0
+    strad, opened = s.get("strad", 0), s.get("open", 0)
+    n, u = s["k"] + s["j"] + 2 + strad, unit(s)
+    seat = P.Table(P.SEATS[n], 0.0, bool(strad)).preflop_order()
+    st = {"players": n, "hero": seat[s["hero"]], "hole": s["hand"], "board": s["board"], "stack": s["stack"] * u,
+          "preflop": [{"pos": seat[p], "action": "call"} for p in range(s["k"])], **({"straddle": True} if strad else {})}
+    if opened:
+        st["preflop"][0] = {"pos": seat[0], "action": "raise", "to": opened * u}
+    base, cur, street = {0: 0.0}, opened or 1.0, 0
+    put = {p: cur if p < s["k"] else {n - 1: 1.0, n - 2: 0.5, n - 3: 0.25 * strad}.get(p, 0.0) for p in range(n)}
     for t, p, a, to in s["line"]:
         if t != street:
             base[t], street = cur, t
         x = {"pos": seat[p], "action": a}
         if a == "raise":
-            x["to"] = round(to - base[t], 3)
+            x["to"] = round((to - base[t]) * u, 3)
             if t and cur <= base[t] + 1e-6:
                 x["action"] = "bet"
             if to >= s["stack"] - 1e-3:
@@ -81,7 +89,7 @@ def price(s: dict, r: dict):
             ev = evs["call"]
         else:
             to = a.get("amount_bb")
-            to = s["stack"] - s["base"] if to is None else to
+            to = s["stack"] - s["base"] if to is None else to / unit(s)
             ev = min(raises, key=lambda x: abs(np.log(max(x[0], 0.1) / max(to, 0.1))))[1] if raises else evs["call"]
         tot += f * ev
         said.append(f"{name}{'' if a.get('amount_bb') is None else ' ' + format(a['amount_bb'], 'g')} {f:.2f} ({ev:+.2f})")
@@ -91,15 +99,17 @@ def price(s: dict, r: dict):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("spots"); ap.add_argument("-n", type=int, default=200); ap.add_argument("--part", default="0/1")
-    ap.add_argument("--off", action="store_true"); ap.add_argument("-v", action="store_true")
+    ap.add_argument("--off", action="store_true"); ap.add_argument("--dir"); ap.add_argument("-v", action="store_true")
     a = ap.parse_args()
     if not a.off:
         try:
-            import engine.mw_limped  # noqa: F401
+            import engine.mw_limped as M
+            M.DIR = a.dir or M.DIR
         except ImportError:
             pass
     i, m = map(int, a.part.split("/"))
-    rows = [json.loads(x) for x in open(a.spots)][:a.n][i::m]
+    rows = [json.loads(x) for x in open(a.spots)]
+    rows = [s for s in rows if s["k"] + s["j"] + 2 + s.get("strad", 0) in P.SEATS][:a.n][i::m]
     adv = worker_fast()
     for s in rows:
         t = time.time()

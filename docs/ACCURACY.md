@@ -98,7 +98,7 @@ The sources match LIZARD's `ResultSource` (`web/src/solver/types.ts:11-20`) and 
 | `live`: Live solve, Fast | Same, 8 s in the browser or 2.5 s + 2.5 s natively; stops early once settled | Rivers about 0.014% [M]; single-raised turns 0.93% median (0.61-2.72) natively, about 0.07-0.8% in the browser with the compiled core [M]; flops in a bucketed game | Near-exact to approximate |
 | `live`: Live solve, Quick | 1.5 s (river 0.8 s), smaller game | Rivers about 0.04%; turns about 6.4-6.9% in the browser [M] | Approximate |
 | `charts`: Preflop charts | Hand-written ranges (`gto/preflop.py`), plus rule-based adjustments for other formats, rake and ICM | About 0.96 points mean error over 26 published spots [M]; test bar is a mean under 2 points [V] | Heuristic, not a solve |
-| `limped-solve`: Limped-pot solve | One Monte Carlo solve, preflop to river, of 3- to 10-handed pots with one or more limpers (`engine/pf_limped.py`, `engine/mw_limped.py`, section 52); the limpers hold an assumed pool range | Before the flop two runs differ by 0.5-1.1 points of range and a losing move's loss by 0.6-1.3% of the pot; after it, five or more in, 3.0% of the pot given up in its own world against the betting rules' 4.0% [M] | Approximate |
+| `limped-solve`: Multiway solve | Monte Carlo solves, preflop to river, of 3- to 10-handed pots with limpers, or a raise and its callers, straddled or not (`engine/pf_limped.py`, `engine/mw_limped.py`, sections 52 and 53); the limpers, the raiser and the callers hold assumed ranges | Before the flop two runs differ by 0.5-1.1 points of range and a losing move's loss by 0.6-1.3% of the pot; after it, five or more in, 3.0% of the pot given up in its own world against the betting rules' 4.0% [M] | Approximate |
 | `preflop-solve`: Preflop solve | This solver's own equilibrium of an abstract preflop game (`pf_game.py`, `pf_study.py`) | Converges to about 1.5 mbb/hand in its own game [V]; 2.4-3.0 points from the published spots [M] | Solved in a simplified model |
 | `rules`: Heuristic rules | Monte Carlo betting rules for pots no solver takes (5+ players on the flop or turn), or a fallback | No equilibrium measure. Each answer reports its trial count and a ± between the top actions [V] | Heuristic, not a solve |
 | `equity`: Equity estimate | Hero's equity against random hands, priced against the pot (`advisor.py:3836-3838`) | A rough last resort [V] | Heuristic, not a solve |
@@ -303,7 +303,7 @@ approximate (section 3). Preflop rake is one re-pricing rule fitted to one publi
   Native Fast reaches 0.7-1.05% on a flop in 5 s (`native.py:107-112`) [M].
 - **4-way [V].** A smaller game: one bet per street, pairwise card removal, everyone at the shortest stack behind.
   Fast flop: 200 iterations, 0.03% [M]. In the browser a Quick 4-way flop goes to the rules.
-- **5+ players [V].** Flops and turns use the heuristic betting rules ("not a solve here", `advisor.py:6446`), except in limped pots, which the limped-pot solve answers (section 52.4).
+- **5+ players [V].** Flops and turns use the heuristic betting rules ("not a solve here", `advisor.py:6446`), except where somebody limped, or called a raise from outside the blinds, which the multiway solve answers (sections 52.4 and 53.4).
   Rivers are solved up to 5 players at Fast and 6 at Accurate (`worker.js:312`).
 - **Earlier 3-way streets [M]** are narrowed by the solve your advice there came from. Without one they are narrowed
   by the rules, which are about 0.44 (total variation) off a solve's ranges (`README.md:4613-4625`).
@@ -319,7 +319,7 @@ approximate (section 3). Preflop rake is one re-pricing rule fitted to one publi
 | ICM equity (`icm.py`) | Malmuth-Harville, exact by dynamic programming, O(2^n·n) [V] | Up to 12 players modelled (`icm.py:25`). Bigger fields become average-stack stand-ins with compressed payouts (`icm.py:166-195`). No future-game model (`README.md:4597`) [M] |
 | Heads-up postflop | Solved in prize equity (`HUPayoffs`, `advisor.py:8136-8150`) [V] | Every tournament flop is a live solve: the libraries are skipped under ICM (`advisor.py:4742, 4826-4827`) [V]. A split pays the mean of a win and a loss: 0.25% of the pot given up on a river built to chop (section 14.6) |
 | 3- and 4-way postflop | Solved with `MWPayoffs` [V] | Who wins when a player busts is averaged: 0.002-0.33% of the pot given up against the exact prize game on a 3-way river (`scripts/bench_mw_icm.py`) [M]. A chip-EV solve on a bubble gives up 3.3-5.5% [M] |
-| 5+ way pots | Flops and turns: betting rules, in chips [M] (the limped-pot solve of section 52 isn't used with prizes). Rivers: the N-player solve in prize equity, up to 5-way at Fast and 6-way at Accurate in the browser (section 44.4) [V] | The rules aren't ICM-aware, and say so. A session on a preflop solve's tree never reaches a 4+ way flop (section 44.4) |
+| 5+ way pots | Flops and turns: betting rules, in chips [M] (the multiway solve of sections 52 and 53 isn't used with prizes). Rivers: the N-player solve in prize equity, up to 5-way at Fast and 6-way at Accurate in the browser (section 44.4) [V] | The rules aren't ICM-aware, and say so. A session on a preflop solve's tree never reaches a 4+ way flop (section 44.4) |
 | Preflop | Push/fold solved in prize equity. Other spots: chip charts re-priced by a risk premium with `ICM_COMMIT = 1.0` (`advisor.py:226`), "judgment fit to the published shape" (`README.md:4599`) [V/M]. Lizard's Study (2026-11-11): a class-level preflop solve in prize equity on request, and six stored presets that Practice grades by, section 20 [M]. Since 2026-12-14, 3,595 stored spots (section 44.2) | The charts' risk premium is heuristic. Upstream's preflop solver refuses tournaments (`pf_study.py:187-188`); Lizard's `engine/pf_icm_study.py` takes them in Study, and in Practice and Analyze for the stored spots (section 20.5); since 2026-12-14 also for any other spot of 2 to 9 players restarting from its stacks, solved on demand in the browser where its box is ticked (section 44.5) [V]. A tournament played out, or a session with the box unticked, still plays the charts' risk premium away from the stored spots |
 | Bounties (KO, PKO, mystery) | Proportional model (`icm.py:13-17, 201`) [V] | A convention, not a derivation: exact if whoever busts a player is drawn in proportion to chips. Against random-pair dynamics (section 44.3) its strategies give up 0.1-6.8 mbb/hand a seat in KO and PKO, and 17-55 mbb/hand in mystery at 6 left [M]. Mystery bounties use the average envelope, with no variance [V] |
 
@@ -6894,7 +6894,7 @@ presets that aren't ordinary final tables (satellites, bubbles, real events):
 Until now a pot with limpers was played by hand-written charts (one raising range over one limper, one over two or more,
 whatever the seats behind or the stacks), and after the flop, with five or more in, by the betting rules. Both now come
 from a solve of the whole hand (`scripts/limped/limped.c`; read by `engine/pf_limped.py` before the flop and
-`engine/mw_limped.py` after it). The app names it "Limped-pot solve" and always marks it approximate.
+`engine/mw_limped.py` after it). The app names it "Multiway solve" ("Limped-pot solve" until section 53) and always marks it approximate.
 
 ### 52.1 What was solved [V]
 
@@ -6953,7 +6953,7 @@ one limper at 9-max the seat with seven players behind raises 5% and the button 
 - **Facing a raise of another size** the calls are re-priced from the solved raise, with no values shown.
 - **A hand the pool wouldn't have limped** (77 behind limpers, T8o first in) is read from the nearest line that does hold it.
 - **Between two depths** the two answers are blended by the log of the stack.
-- **Left to the charts:** antes, straddles, prizes (ICM), under 20bb, heads-up, the small blind alone first in, your locks.
+- **Left to the charts:** antes, prizes (ICM), under 20bb, heads-up, the small blind alone first in, your locks (and straddles, until section 53).
 
 ### 52.4 After the flop, five or more in
 
@@ -6964,7 +6964,7 @@ from up to 16 lines near it, the closest and best-visited weighing most, and a m
 Priced by the solver at 800 decisions of a second 100bb run, which the table was built without, each action played out against that run's
 strategies, % of the pot given up against the best action:
 
-| | Betting rules | Limped-pot solve | That run's own play |
+| | Betting rules | Multiway solve | That run's own play |
 |---|---:|---:|---:|
 | All 800 | 4.0 | **3.0** | 3.0 |
 | Flop (643) | 4.0 | **2.9** | 2.9 |
@@ -6993,6 +6993,110 @@ weren't used for that.
 - **What the grouping costs** against a finer game, and any distance from equilibrium.
 - **Study** can't show a whole range for a five-way or bigger flop, with or without limpers; Practice, Analyze and the
   advice for one hand use these answers.
-- **Raised pots with five or more in and no limper** stay on the betting rules.
+- **Raised pots with five or more in and no limper** stayed on the betting rules until section 53.
 - **Compute:** about $6 of Modal for the 17 runs (14 shipped, the second 100bb one, two 50bb ones done again without the shove), 14 to 33 minutes each on 16 cores. Rebuild: `limped prep`, `limped train` (one a depth), `pack.py`, `packpost.py`; compare two
   runs with `agree.py`, the published solves with `refs.py`, the rules after the flop with `postflop.py`.
+
+## 53. Raised pots with callers, straddles and deep stacks, 3- to 10-handed (2026-12-22)
+
+A loose table rarely folds round to one raiser and one caller. Section 52 covered pots somebody limped into. This adds the rest of
+what such a game deals: a raise and its callers, the same pots under a straddle, and 300 and 500bb. Before, a call or a squeeze over a raise and its callers was
+the heads-up chart against the raiser with the price put right, a straddled pot over limpers was the two hand-written ranges, and
+five or more on the flop of a raised pot was the betting rules. The app names both sections' answers "Multiway solve", approximate.
+
+### 53.1 What was solved [V]
+
+The solver, buckets, bet sizes and effort are section 52's (`scripts/limped/limped.c`, 240 million traversals a solve). 29 new solves:
+
+| Family | Games | Depths, no rake | 5% capped at 3bb |
+|---|---|---|---|
+| Limpers | the 36 of section 52 | 300, 500bb | |
+| A raise to 3bb, called at least once | 28: 2 to 8 in, 0 to 6 seats behind | 50, 100, 200, 300, 500bb | 50, 100, 200, 300bb |
+| A raise to 6bb, called at least once | the same 28 | the same | the same |
+| Limpers under a straddle | three blinds, the straddler last | 50, 100, 200 straddles | |
+| A raise to 3 or to 6 straddles and its callers | the same | 50, 100, 200 straddles | |
+
+- **The raiser and the callers hold assumed hands**: a loose live table's, about 13% of hands raised first in, and 27 to 38% calling a
+  raise to 3bb or 20 to 26% one to 6bb (`raised_3x.txt`, `raised_6x.txt`; the raiser's by early or late seat, a caller's by how many called before).
+  They come from a player model fitted to one table's hands, so they are that table's and not a pool's measured ranges. From the next
+  decision on they play the equilibrium.
+- **Between two raises and two depths** the answers are blended by the logs. A raise past 6 (or under 3) is read as 6 (or 3) with the
+  blinds and stacks that much smaller (or bigger).
+- **A straddled pot is counted in straddles**: 200bb with a 2bb straddle is read at 100.
+
+### 53.2 Is it converged? [M]
+
+| Check | Result |
+|---|---|
+| Two runs from different random numbers, facing the raise: an action's share of the range | 0.5 points at 3bb and 100bb deep, 0.3 at 6bb and 200bb |
+| ... a hand's own mix | 2.1% and 1.4% |
+| ... what playing the other run's mix gives up | under 0.0003bb; 0.002bb facing a squeeze, 0.04bb at most facing a 5bet |
+| ... a losing move's loss, how far apart, mean (90th percentile) | 0.040bb (0.12) and 0.062bb (0.17); facing a squeeze 0.65bb (1.9) and 1.37bb (4.0) |
+
+As in section 52 there is no exploitability number, and the two runs share every simplification. Values are shown on every first
+decision and on 75 to 90% of those facing the next raise, by how often they come up; past that the grade goes by frequency. A squeeze of
+another size than the solved one has its calls re-priced from the nearest line that has values.
+
+### 53.3 Before the flop: what changed from the charts
+
+By the solve's own values, on the first decision over a raise and its callers, every table and seat of 4 to 9 players:
+
+| Raise and stack | Seat | Calls: solve (charts) | Raises: solve (charts) | The charts gave up |
+|---|---|---:|---:|---:|
+| 3bb, 100bb | Behind, 1 caller | 10% (3%) | 6% (5%) | 0.029bb, 0.4% of the pot |
+| | Behind, 2 callers | 12% (3%) | 6% (4%) | 0.070bb, 0.7% |
+| | Behind, 4 or more | 15% (12%) | 6% (4%) | 0.100bb, 0.6% |
+| | Small blind, 2 callers | 12% (4%) | 6% (4%) | 0.110bb, 1.0% |
+| | Big blind, 1 caller | 26% (14%) | 6% (4%) | 0.069bb, 0.9% |
+| | Big blind, 2 callers | 30% (16%) | 6% (3%) | 0.143bb, 1.4% |
+| | Big blind, 4 or more | 33% (28%) | 7% (2%) | 0.203bb, 1.1% |
+| 5bb, 200bb | Behind, 2 callers | 11% (6%) | 6% (4%) | 0.077bb, 0.5% |
+| | Big blind, 2 callers | 18% (8%) | 6% (3%) | 0.137bb, 0.8% |
+| | Big blind, 4 or more | 19% (18%) | 6% (2%) | 0.242bb, 0.8% |
+
+- **More calls with one to three callers in**, where the charts folded hands that play well many ways: with three callers of a raise to 3bb at
+  100bb they folded 22 and most 77, which the solve always calls. Part of the difference is the looser table it was solved against.
+- **More squeezes from the big blind**: 6 to 7% of hands against 2 to 4%.
+- **Over limpers under a straddle** the charts gave up 0.1 to 1.4% of the pot, most in the straddler's seat over four or more limpers: it
+  raises 22% of hands where they raised 9%.
+
+### 53.4 After the flop, five or more in
+
+`engine/limped/post_raised.bin` pools the 18 raised runs' own play on the flop. Priced as in section 52.4, on decisions of runs the table was
+built without; % of the pot given up against the best action:
+
+| | Decisions | Betting rules | As shipped | That run's own play |
+|---|---:|---:|---:|---:|
+| Raise to 3bb, 100bb deep | 800 | 3.1 | **2.4** | 2.6 |
+| Raise to 6bb, 200bb | 400 | 3.2 | **2.4** | 2.5 |
+| Raise to 3bb, 300bb | 400 | 3.6 | **2.5** | 2.5 |
+| Raise to 3 straddles, 100 straddles | 400 | 3.3 | **2.7** | 2.7 |
+| Limpers under a straddle, 100 straddles (section 52's file) | 400 | 4.2 | **2.3** | 2.8 |
+| Limpers, 300bb (section 52's file) | 400 | 5.2 | **3.9** | 4.5 |
+| Raised pots' flops, all four | 1,650 | 3.3 | **2.4** | 2.5 |
+| Limped pots' flops, both | 639 | 4.9 | **2.9** | 3.5 |
+
+The gain is 0.8% of the pot in raised pots (standard error 0.1) and 1.6% in the limped ones (0.3), in 0.05 s an answer instead of 1.5.
+
+- **Flops only.** On raised pots' turns the betting rules gave up less than the solve's own play, by 0.6% of the pot (standard error 0.3) on 265 decisions, on a
+  yardstick that favours the solve. So past the flop they still answer in a raised pot, six-way rivers included; the limped pots' turns and six-way rivers stay as they were (section 52.4), where the two come out level
+  (3.9% each on 132 turns).
+- **Five-way rivers** keep the solver's own river solve. On 49 of them in these raised pots the solve's own play read from the runs did better by
+  2.9% of the pot (standard error 1.4), nearly half of it from one hand, against opponents who play that same game. Too few to change it on.
+- **300 and 500bb:** adding the deep limped runs to section 52's `post.bin` made no difference at 300bb (4.0% against 3.9%), so it wasn't
+  changed.
+
+### 53.5 Not established, and what's left
+
+- **Left to the charts and rules:** antes and bomb pots, prizes (ICM), a raised or straddled pot under 40bb (or straddles) once the raise is
+  scaled, an all-in first raise that was called, your locks, and a raise that only the blinds called (its heads-up and three-way solves are the
+  library's).
+- **Raked and straddled** together is read unraked. Unlike stacks are read at the hero's effective one before the flop; after it, a
+  much shorter opponent sends the hand back to the rules.
+- **The assumed ranges.** Against a tight raiser these answers would call too much. What the grouping costs against a finer game wasn't measured.
+- **Study** still shows no whole range for a five-way flop.
+- **Compute:** about $10 to $15 of Modal for 31 runs (29 shipped and a second seed of two), 8 to 35 minutes each on 16 cores. Rebuild: `limped train` with `open=`,
+  `ranges=` and `straddle=`, then `pack.py` and `packpost.py --flops`.
+- **Gates.** Every engine test file passed: 42 at once, `test_profile_solve.py` again alone (its solves run to a time limit, and one missed it on the
+  loaded machine). `check:changed`: typecheck, lint, 3,544 Vitest tests, 29 script tests. Browser tests on the build
+  (headless, desktop width, seven files): 105 of 107 passed, and the two that didn't know the new source's name passed once it was added.

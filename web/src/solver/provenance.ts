@@ -54,7 +54,7 @@ const isPushFold = (r: AdvisorResponse) =>
   (said(r, OWN_JAM) && !chartWithJam(r)) || (said(r, "facing an all-in, call when equity beats the pot odds") && said(r, "jam range: push/fold equilibrium"));
 
 /** The preflop sources that answer the advice itself, before any solve is asked for (Study's Charts, Practice's opponents,
- * a grade's first reading): the charts, and over limpers the stored multiway solve that answers in their place. */
+ * a grade's first reading): the charts, and over limpers or a raise and its callers the stored multiway solve that answers in their place. */
 export const chartLike = (s: string | null | undefined): boolean => s === "charts" || s === "limped-solve";
 
 export function sourceOf(r: AdvisorResponse): ResultSource {
@@ -71,7 +71,7 @@ export function sourceOf(r: AdvisorResponse): ResultSource {
   // is a triage read marked "approx" (Advisor.instant on the street's own solve: a mix and no EVs, nothing solved for it)
   const approx = approximateOf(r);
   if (approx) return approx.source === "solve" && !r.solver?.by && r.triage?.source !== "approx" ? "live" : "instant";
-  // 5+ players after the flop in a limped pot: the limped-pot solve's own play there
+  // 5+ players after the flop in a pot limped into, or raised and called: the multiway solve's own play there
   if (r.mw_limped) return "limped-solve";
   // 5+ players on the flop or turn: a Monte Carlo heuristic, not a solve (3-way and 4+ way rivers say solved: true)
   if (r.multiway && !r.solved && !r.solver) return "rules";
@@ -307,7 +307,7 @@ export function provenanceOf(r: AdvisorResponse, ctx: ProvenanceContext): Proven
   if (abs) p.abstraction = abs;
   if (source === "preflop-solve") preflopSolveOf(r, p);
   if (source === "limped-solve") {
-    p.approximateLabel = LIMPED_WHY;
+    p.approximateLabel = r.pf_limped?.open || r.mw_limped?.raised ? RAISED_WHY : LIMPED_WHY;
     p.view = r.mw_limped ? `${r.mw_limped.players} players in, read from its play after the flop${r.mw_limped.near ? ", at the nearest line it plays" : ""}` : limpedWords(r.pf_limped);
   }
   const tm = tournamentModelOf(r, source);
@@ -323,13 +323,16 @@ export function provenanceOf(r: AdvisorResponse, ctx: ProvenanceContext): Proven
   return p;
 }
 
-/** Why the limped-pot solve is approximate, wherever it answers (engine/pf_limped.py, engine/mw_limped.py, docs/ACCURACY.md section 52). */
+/** Why the multiway solve is approximate, wherever it answers (engine/pf_limped.py, engine/mw_limped.py, docs/ACCURACY.md sections 52 and 53). */
 export const LIMPED_WHY = "a sampled solve with hands grouped after the flop, against limpers holding the pool's limping range";
+export const RAISED_WHY = "a sampled solve with hands grouped after the flop, against a raiser and callers holding a loose live game's ranges";
 
-/** What it solved, in words: the limpers, the depths read, the rake, and whether the line is the nearest one it plays. */
+/** What it solved, in words: who came in and for how much, the depths read, the rake, and
+ * whether the line is the nearest one it plays. */
 function limpedWords(l: AdvisorResponse["pf_limped"]): string {
   const at = (l?.depths ?? []).map((d) => `${d}bb`).join(" and ");
-  return [`${l?.limpers ?? "?"} limper${l?.limpers === 1 ? "" : "s"}, solved to the river${at ? ` at ${at}` : ""}`, l?.raked ? "5% rake capped at 3bb" : "no rake", l?.near ? "read from the nearest line it plays" : null].filter(Boolean).join(", ");
+  const who = l?.open ? `a raise to ${l.open}bb and ${l.limpers} caller` : `${l?.limpers ?? "?"} limper`;
+  return [`${who}${l?.limpers === 1 ? "" : "s"}${l?.straddle ? " under a straddle" : ""}, solved to the river${at ? ` at ${at}` : ""}`, l?.raked ? "5% rake capped at 3bb" : "no rake", l?.near ? "read from the nearest line it plays" : null].filter(Boolean).join(", ");
 }
 
 /** A preflop solve's distance a seat, mbb, per hand dealt. The solver adds it up with a deal where another player holds one
@@ -445,7 +448,7 @@ const LABELS: Record<ResultSource, string> = {
   instant: "Answer at once",
   live: "Live solve",
   charts: "Preflop charts",
-  "limped-solve": "Limped-pot solve",
+  "limped-solve": "Multiway solve",
   "preflop-solve": "Preflop solve (class-level model)",
   "push-fold": "Push/fold model (not a solve)",
   "best-response": "Exploiting an assumed profile (best response, not a solve)",

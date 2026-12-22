@@ -185,7 +185,9 @@ export const PUSH_FOLD_MAX = 12;
 
 /** a Practice table's stack, bb */
 export const MIN_STACK = 10;
-export const MAX_STACK = 250;
+export const MAX_STACK = 500;
+/** ...the most a preflop solve run in this browser takes (engine/pf_solve.py STACK_RANGE), and a tournament's seat */
+export const PF_SOLVE_MAX = 250;
 
 /** A tournament session's game. "icm": every answer is asked in prize equity, with `payouts` and `field`. "chips": chip
  * EV, which is no prizes at all, so the engine's answer is the one it gives these stacks in a cash game. */
@@ -372,7 +374,13 @@ export function pfBlocked(players: number, stack: number, o: Pick<HandOptions, "
         : o.sizes && Object.keys(o.sizes).length
           ? "your own bet sizes"
           : null;
-  const refused = !notHere && o.tournament ? icmDemandRefusal(players, seatsOf(players).map((s) => o.tournament!.stacks[s] ?? stack), o.ante ?? 0, !!o.straddle) : null;
+  const refused = notHere
+    ? null
+    : o.tournament
+      ? icmDemandRefusal(players, seatsOf(players).map((s) => o.tournament!.stacks[s] ?? stack), o.ante ?? 0, !!o.straddle)
+      : stack > PF_SOLVE_MAX
+        ? `the solve takes stacks up to ${PF_SOLVE_MAX}bb`
+        : null;
   const solveFirst = notHere
     ? `This game would need a solve first, and Practice doesn't start one with ${notHere}: Study can.`
     : refused

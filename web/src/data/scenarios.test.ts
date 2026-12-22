@@ -74,7 +74,7 @@ describe("readScenario", () => {
       { ...scenario("a"), players: 10 },
       { ...scenario("a"), players: 2.5 },
       { ...scenario("a"), stack: 9 },
-      { ...scenario("a"), stack: 251 },
+      { ...scenario("a"), stack: 501 },
       { ...scenario("a"), stack: "100" },
       { ...scenario("a"), opts: null },
       { ...scenario("a"), opts: "x" },

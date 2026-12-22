@@ -32,7 +32,7 @@ function playOut(h: PracticeHand): { h: PracticeHand; states: { street: string; 
 describe("each Practice setting", () => {
   it("players and stack: dealt, asked, kept", () => {
     for (const players of [2, 3, 6, 9])
-      for (const stack of [10, 37, 100, 250]) {
+      for (const stack of [10, 37, 100, 250, 500]) {
         const h = newHand(players, stack, 0, 7, BASE);
         expect(h.players === players && seatsOf(players).every((p) => setupOf(h).stacks[p] === stack), `${players} players, ${stack}bb`).toBe(true);
         expect([stateFor(h).players, stateFor(h).stack]).toEqual([players, stack]);

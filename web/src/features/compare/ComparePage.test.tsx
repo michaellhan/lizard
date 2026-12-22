@@ -142,7 +142,7 @@ describe("the Compare page", () => {
 
   it("asks nothing for a setup that can't be solved", async () => {
     const { unmount } = renderAt(compareLink(B, { ...B, stack: 5 }));
-    expect(screen.getByRole("alert")).toHaveTextContent("These setups can't be solved: B: the table's stack must be 10–250bb.");
+    expect(screen.getByRole("alert")).toHaveTextContent("These setups can't be solved: B: the table's stack must be 10–500bb.");
     unmount();
     renderAt(compareLink(B, { ...B, setup: { rake: 40 } }));
     expect(screen.getByRole("alert")).toHaveTextContent("These setups can't be solved: B: the rake must be 0–25% of the pot.");

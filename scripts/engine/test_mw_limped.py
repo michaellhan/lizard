@@ -1,8 +1,8 @@
-"""After the flop with five or more in a limped pot, from the limped-pot solve's own play (engine/mw_limped.py,
-engine/limped/post.bin, scripts/limped/packpost.py):
+"""After the flop with five or more in a pot limped into, or raised and called, from the multiway solves' own play
+(engine/mw_limped.py, engine/limped/post.bin and post_raised.bin, scripts/limped/packpost.py):
 
 - the stored play reads back: every decision's mixes add up, and the usual ones are there for 5 to 9 players;
-- flops and turns five-way or more and rivers six-way or more are answered by it, and say so;
+- flops and turns five-way or more and rivers six-way or more are answered by it, and say so (after a raise and its callers, flops);
 - the answers are sane: legal, the nuts never fold and get money in, air doesn't call a big bet;
 - what it doesn't cover is left to the betting rules or the solves, unchanged.
 
@@ -50,6 +50,16 @@ def hand(n: int, k: int, board: str, hero: str, hole: str, stack=100, flop="", t
     return ADV.advise(dict(players=n, hero=hero, hole=hole, board=board, stack=stack, preflop=pre, flop=st(flop), turn=st(turn), river=st(river), **kw))
 
 
+def raised(n: int, k: int, board: str, hero: str, hole: str, to=5.0, flop="", turn="", stack=200, straddle=False, **kw):
+    """The first seat raises, the next k - 1 call, the rest fold to the blinds, who call too."""
+    seats, act = P.Table(P.SEATS[n], 0.0, straddle).preflop_order(), {"x": "check", "c": "call", "f": "fold", "b": "bet", "r": "raise"}
+    b = n - 2 - straddle
+    pre = [dict(pos=p, action="call" if i < k or i >= b else "fold") for i, p in enumerate(seats)]
+    pre[0] = dict(pos=seats[0], action="raise", to=to)
+    st = lambda s: [dict(pos=p, action=act[a[0]], **({"to": float(a[1:])} if a[1:] else {})) for p, a in (t.split(":") for t in s.split())]
+    return ADV.advise(dict(players=n, hero=hero, hole=hole, board=board, stack=stack, preflop=pre, flop=st(flop), turn=st(turn), straddle=straddle, **kw))
+
+
 def checks(n: int, k: int, but: str = "") -> str:
     return " ".join(f"{p}:x" for p in ["SB", "BB"] + P.SEATS[n][:k] if p != but)
 
@@ -60,7 +70,10 @@ def of(r, *names) -> float:
 
 class File(unittest.TestCase):
     def test_reads_back(self):
-        s = M.rows()
+        for raised in (False, True):
+            self.reads_back(M.rows(raised))
+
+    def reads_back(self, s):
         self.assertIsNotNone(s)
         self.assertEqual(len(set(s.key.tolist())), len(s.key))
         self.assertEqual(int(s.at[-1]), len(s.b))
@@ -86,7 +99,7 @@ class Answers(unittest.TestCase):
         self.assertEqual(r["mw_limped"]["players"], players)
         self.assertAlmostEqual(sum(a["freq"] for a in r["actions"]), 1.0, places=2)
         self.assertIn(r["recommended"], [a["action"] for a in r["actions"]])
-        self.assertTrue(any("limped-pot solve" in x for x in r["notes"]))
+        self.assertTrue(any("multiway solve" in x for x in r["notes"]))
         self.assertFalse(any("simple betting rules" in x for x in r["notes"]))
 
     def test_every_field_size(self):
@@ -99,6 +112,23 @@ class Answers(unittest.TestCase):
             self.assertLess(of(r, "fold"), 0.02)
             r = hand(n, n - 2, "Kh8c3d", "BB", "7s2s", flop=f"SB:b{n * .75:g}")
             self.assertGreater(of(r, "fold"), 0.95, f"{n}-way air")
+
+    def test_a_raise_and_its_callers(self):
+        for n in range(5, 10):
+            for strad in (False, True):
+                where = f"{n}-max{' straddled' if strad else ''}"
+                r = raised(n, n - 2 - strad, "Kh8c3d", "BB", "8h8d", flop="SB:x", straddle=strad, to=5 * (1 + strad))
+                self.ok(r, n)
+                self.assertTrue(r["mw_limped"]["raised"], where)
+                pot = r["pot_bb"]
+                r = raised(n, n - 2 - strad, "Kh8c3d", "BB", "8h8d", flop=f"SB:b{pot / 2:g}", straddle=strad, to=5 * (1 + strad))
+                self.ok(r, n)
+                self.assertLess(of(r, "fold"), 0.02, where)
+                r = raised(n, n - 2 - strad, "Kh8c3d", "BB", "7s2s", flop=f"SB:b{pot * .75:g}", straddle=strad, to=5 * (1 + strad))
+                self.assertGreater(of(r, "fold"), 0.95, f"{where} air")
+        r = raised(7, 5, "Kh8c3dTs", "BB", "8h8d", flop=checks(7, 5), turn="SB:x", to=5)
+        self.assertIn("actions", r)
+        self.assertNotIn("mw_limped", r)               # (the rules' turns did better there: section 53)
 
     def test_rivers(self):
         line = dict(flop=checks(7, 5), turn=checks(7, 5))
@@ -123,8 +153,9 @@ class LeftAlone(unittest.TestCase):
     def test_not_these(self):
         self.assertNotIn("mw_limped", hand(6, 2, "Kh8c3d", "BB", "8h8d", flop="SB:x"))                          # four-way: solved
         six = P.SEATS[6]
-        raised = [dict(pos=six[0], action="raise", to=2.5)] + [dict(pos=p, action="call") for p in six[1:]]
-        r = ADV.advise(dict(players=6, hero="SB", hole="8h8d", board="Kh8c3d", stack=100, preflop=raised))     # nobody limped
+        blind = [dict(pos=p, action="fold") for p in six[:1]] + [dict(pos=p, action="call") for p in six[1:4]]
+        blind += [dict(pos="SB", action="call"), dict(pos="BB", action="check")]
+        r = ADV.advise(dict(players=6, hero="SB", hole="8h8d", board="Kh8c3d", stack=100, preflop=blind, ante=0.5))   # antes
         self.assertNotIn("mw_limped", r)
         self.assertNotIn("mw_limped", hand(6, 4, "Kh8c3d", "UTG", "8h8d", flop="SB:a BB:c"))                    # a player all-in
         self.assertNotIn("mw_limped", hand(6, 4, "Kh8c3d", "BB", "8h8d", flop="SB:x", payouts=[50, 30, 20]))

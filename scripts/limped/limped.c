@@ -1,4 +1,4 @@
-/* Limped pots with 1 to 8 limpers at tables of up to 10 seats: the whole hand, preflop to river, by external-sampling
+/* Pots with 1 to 8 limpers, or a raise and its callers, at tables of up to 10 seats: the whole hand, preflop to river, by external-sampling
  * Monte Carlo CFR. One traversal samples the board, every opponent's hand and the opponents' actions, and updates all of
  * the traverser's hands at once.
  *
@@ -8,6 +8,8 @@
  * The game. Seats that folded before the decision change nothing, so a table is k limpers, j seats still to act before
  * the blinds, and the blinds: 36 games cover every pattern of limpers from 3- to 10-handed. The limpers hold the pool's
  * limping range (ranges file); from there on everyone, limpers included, plays the solved strategy. All stacks are equal.
+ * open=X: the first of the k raised to X and the others called, with the ranges file's opening and calling hands (28 games).
+ * straddle=1: a third blind, last to act, and everything counted in it; a table of ten then holds one seat fewer.
  *
  * The abstraction. Preflop keeps all 169 classes, and each decision is told apart by the raise level, the actor's and
  * raiser's roles, the limpers and callers in, and who is left to act. Postflop the hands are bucketed (texture x strength
@@ -397,9 +399,23 @@ static struct {
     float explore, xw; /* the share of traversals that force one preflop action, and the weight of what they teach */
     float own; /* floor on the weight of a hand the traverser doesn't bring to a postflop spot */
     int post; /* players in, from which postflop decisions are written too, with their values; 0 for none */
-} O = {100, 0, 0, 4, 60, 3, 10, 1, 0, 0, 0, 1000000, 1, 0.2f, 0.05f, 0.02f, 0};
+    float open; /* 0: the seats before the first solved one limped. Else the first of them raised to this and the rest called */
+    int strad; /* the big blind is a straddle: a third blind, last to act, with a half and a quarter of it posted before */
+} O = {100, 0, 0, 4, 60, 3, 10, 1, 0, 0, 0, 1000000, 1, 0.2f, 0.05f, 0.02f, 0, 0, 0};
 
-static float LIMPW[NH], OVERW[NH]; /* what a first limper and a later one hold */
+typedef struct { int k, j; } Game; /* seats that limped (or raised and called), seats behind them before the blinds */
+static Game GM[64]; static int NG;
+static inline int players(Game g) { return g.k + g.j + 2 + O.strad; }
+
+/* what the seats already in hold: a first limper and a later one; or whoever raised (early, middling, late) and a caller with
+ * 0, 1, 2, 3, 4 or more callers in */
+static float LIMPW[NH], OVERW[NH], OPENW[3][NH], CALLW[5][NH];
+static const float *pool(Game g, int p) {
+    if (O.open <= 0) return p ? OVERW : LIMPW;
+    int b = g.k + g.j - 1; /* seats behind the raiser, before the blinds */
+    return p ? CALLW[p > 5 ? 4 : p - 1] : OPENW[b >= 3 ? 0 : b == 2 ? 1 : 2];
+}
+static inline float posted(int n, int q) { return q == n - 1 ? 1 : q == n - 2 ? 0.5f : O.strad && q == n - 3 ? 0.25f : 0; }
 static Board *BD; static Cell *CELL; static int NB;
 static u16 HPERM[24][NH]; static u8 CPERM[24][52];
 
@@ -490,11 +506,11 @@ static void pre_acts(const T *t, const St *s, int p, Acts *a) {
     if (s->cur >= S - 1e-6f) return;
     /* the engine's sizes (gto/advisor.py _default_size): extra is what the others still in, not the raiser, put in past
      * their blinds, so a limper adds 1, a completed small blind a half and a caller the whole raise */
-    float to, extra = 0, by = sb || bb ? 4 : 3;
-    for (int q = 0; q < n; q++) if (q != p && q != s->raiser && s->live >> q & 1) extra += s->inv[q] - (q == n - 1 ? 1 : q == n - 2 ? 0.5f : 0);
+    float to, extra = 0, by = p >= n - 2 - O.strad ? 4 : 3;
+    for (int q = 0; q < n; q++) if (q != p && q != s->raiser && s->live >> q & 1) extra += s->inv[q] - posted(n, q);
     if (s->level == 0) to = extra > 0 ? by + extra : sb ? 3.0f : 2.5f;
     else if (s->level == 1) to = (bb && s->raiser == n - 2 && extra == 0 ? 10 / 3.0f : by) * s->cur + extra;
-    else if (s->level == 2) to = 2.3f * s->cur + extra;
+    else if (s->level == 2 || S > 200) to = 2.3f * s->cur + extra; /* (deeper, a fifth bet needn't be all-in) */
     else to = S;
     if (to > 0.4f * S) to = S;
     if (to < 2 * s->cur - 1 && to < S) to = 2 * s->cur;
@@ -536,14 +552,14 @@ static u64 pre_key(const T *t, const St *s, int p, u32 mask) {
     for (int q = 0; q < t->n; q++) if (q != p && s->need >> q & 1) left++;
     u64 k = 1; /* a preflop key ends in 1 */
     int r = role(t, s, p), acted = 0;
-    if (s->raiser >= 0) acted = s->pf0 == p && s->level > 1 ? 1 : s->inv[p] > (p == t->n - 1 || r == 1 || (r == 2 && s->sbin) ? 1.01f : r == 2 ? 0.51f : 0.01f) ? 2 : 0;
+    if (s->raiser >= 0) acted = s->pf0 == p && s->level > 1 ? 1 : s->inv[p] > (p == t->n - 1 || r == 1 || (r == 2 && s->sbin) ? 1.01f : r == 2 ? 0.51f : O.strad && p == t->n - 3 ? 0.26f : 0.01f) ? 2 : 0;
     int callers = pc(s->called & s->live);
     k |= (u64)s->level << 1 | (u64)r << 4 | (u64)acted << 6 | (u64)left << 8 | (u64)pc(s->limped) << 12 | (u64)s->sbin << 16
        | (u64)(s->limped >> t->k != 0) << 39; /* a solved seat limped too: not the pool's range */
     if (s->level) k |= (u64)role(t, s, s->raiser) << 17 | (u64)(t->pidx[p] > t->pidx[s->raiser]) << 19 | (u64)(callers > 3 ? 3 : callers) << 20
                      | (u64)behind(t, s, s->raiser) << 31;
     if (s->level > 1) k |= (u64)role(t, s, s->pf0) << 34 | (u64)behind(t, s, s->pf0) << 36;
-    k |= (u64)mask << 24 | (u64)(t->n == 2) << 30;
+    k |= (u64)mask << 24 | (u64)(t->n == 2) << 30 | (u64)(O.strad && p == t->n - 3) << 40; /* the small blind under a straddle */
     return k;
 }
 
@@ -560,7 +576,7 @@ static u64 post_key(const T *t, const St *s, int p, u32 mask) {
      * learned an answer the other never met, and the two blinds won 7bb between them. */
     int sb = spr < 0.7031f ? 0 : spr < 1.4037f ? 1 : spr < 2.6043f ? 2 : spr < 4.5059f ? 3 : spr < 8.0083f ? 4 : spr < 14.0117f ? 5 : spr < 26.0131f ? 6 : 7;
     int agg = s->pagg < 0 || !(s->live >> s->pagg & 1) ? 0 : s->pagg == p ? 1 : t->pidx[s->pagg] < t->pidx[p] ? 2 : 3;
-    int who = s->ptype == 0 ? (p == t->n - 1 ? 0 : p == t->n - 2 ? 1 : p < t->k ? 2 : 3) : (s->limped >> p & 1) ? 1 : p >= t->n - 2 ? 2 : 0;
+    int who = s->ptype == 0 ? (p == t->n - 1 ? 0 : p == t->n - 2 ? 1 : p < t->k ? 2 : 3) : (s->limped >> p & 1) ? 1 : p >= t->n - 2 - O.strad ? 2 : 0;
     int h1 = s->hist == 0 ? 0 : s->hist == p + 1 ? 1 : 2, h2 = s->hist2 == 0 ? 0 : s->hist2 == p + 1 ? 1 : 2;
     int callers = pc(s->called & s->live);
     int size = s->level == 0 ? 0 : s->cur >= O.stack - 1e-4f ? 3 : s->faced < 0.4237f ? 0 : s->faced < 0.8139f ? 1 : 2;
@@ -579,8 +595,9 @@ static void apply(const T *t, St *s, int p, int code, float to) {
     if (code == FOLD) { s->live &= ~(1u << p); s->called &= ~(1u << p); return; }
     float d = to - s->inv[p];
     if (code == CALL) {
-        if (s->street == 0 && s->level == 0) { if (p == t->n - 2) s->sbin = 1; else if (p < t->n - 2) s->limped |= 1u << p; }
-        else if (s->level) s->called |= 1u << p;
+        /* (in a raised game `limped` is who called the first raise, and sbin the small blind who did) */
+        if (s->street == 0 && s->level == (O.open > 0)) { if (p == t->n - 2) s->sbin = 1; else if (p < t->n - 2) s->limped |= 1u << p; }
+        if (s->level) s->called |= 1u << p;
         s->pot += d; s->inv[p] = to;
         return;
     }
@@ -728,18 +745,20 @@ static void walk(T *t, St *s, const float *reach, float *out) {
 }
 
 /* ------------------------------------------------------------------------------------------------ dealing a game */
-typedef struct { int k, j; } Game;
-static Game GM[64]; static int NG;
-
 static St sit(T *t, Game g, int tr) { /* the seats, and the pot as the first of them to be solved finds it */
-    int n = g.k + g.j + 2;
+    int n = players(g), b = 2 + O.strad;
     t->n = n; t->k = g.k; t->tr = tr;
-    if (n == 2) { t->pidx[0] = 1; t->pidx[1] = 0; } else for (int p = 0; p < n; p++) t->pidx[p] = p == n - 2 ? 0 : p == n - 1 ? 1 : p + 2;
+    if (n == 2) { t->pidx[0] = 1; t->pidx[1] = 0; } else for (int p = 0; p < n; p++) t->pidx[p] = p >= n - b ? p - (n - b) : p + b;
     for (int p = 0; p < n; p++) t->ord[(int)t->pidx[p]] = p;
     St s; memset(&s, 0, sizeof s);
-    for (int p = 0; p < g.k; p++) { s.inv[p] = 1; s.limped |= 1u << p; }
-    s.inv[n - 2] = 0.5f; s.inv[n - 1] = 1; s.pot = g.k + 1.5f; s.cur = 1; s.live = (1u << n) - 1; s.need = s.live & ~s.limped;
-    s.last = g.k - 1; s.raiser = s.pagg = s.pf0 = -1; s.spot = s.pot;
+    s.cur = 1; s.raiser = s.pagg = s.pf0 = -1; s.live = (1u << n) - 1; s.need = s.live & ~((1u << g.k) - 1); s.last = g.k - 1;
+    if (O.open > 0) { s.cur = O.open; s.raiser = s.pf0 = 0; s.level = 1; }
+    for (int p = 0; p < n; p++) {
+        s.inv[p] = p < g.k ? s.cur : posted(n, p); s.pot += s.inv[p];
+        if (p < g.k && !(s.level && !p)) s.limped |= 1u << p;
+    }
+    if (s.level) s.called = s.limped;
+    s.spot = s.pot;
     return s;
 }
 
@@ -752,7 +771,7 @@ static void deal_and_walk(T *t, int gi, int tr) {
         used = 0; int ok = 1;
         for (int p = 0; p < g.k && ok; p++) {
             if (p == tr) continue;
-            const float *w = p ? OVERW : LIMPW; int h;
+            const float *w = pool(g, p); int h;
             do h = below(&t->r, NH); while (unif(&t->r) >= w[h]);
             if (used & HM[h]) ok = 0;
             used |= HM[h]; hand[p] = h;
@@ -775,7 +794,7 @@ static void deal_and_walk(T *t, int gi, int tr) {
     used |= bm;
     int tx[4] = {0, texture(BD[bi].b, 3) * KPT, texture(BD[bi].b, 4) * KPT, rtexture(BD[bi].b) * RQ};
     for (int i = 0; i < 4; i++) { t->b0[i] = tx[i]; t->b1[i] = tx[i] + (i == 0 ? 169 : i == 3 ? RQ : KPT); }
-    const float *w = tr < g.k ? (tr ? OVERW : LIMPW) : 0;
+    const float *w = tr < g.k ? pool(g, tr) : 0;
     int N = 0;
     for (int h = 0; h < NH; h++) {
         if (HM[h] & used) continue;
@@ -809,7 +828,7 @@ static void *train_worker(void *x) {
         if (i >= GOAL) return 0;
         for (int q = 0; q < 16; q++) {
             int g = below(&t->r, NG);
-            deal_and_walk(t, g, below(&t->r, GM[g].k + GM[g].j + 2));
+            deal_and_walk(t, g, below(&t->r, players(GM[g])));
         }
     }
 }
@@ -833,12 +852,19 @@ static void par(void *(*f)(void *)) {
     for (int i = 0; i < O.threads; i++) pthread_join(th[i], 0);
 }
 
-static int load_ranges(const char *fn) { /* two lines of 169 weights, class_of() order: a first limper, a later one */
+/* lines of 169 weights, class_of() order: a first limper, a later one; or, in a raised game, who raised early and late, then
+ * a caller with 0 to 4 callers in before it */
+static int load_ranges(const char *fn) {
     FILE *f = fopen(fn, "r"); if (!f) { perror(fn); return 1; }
-    float a[2][169];
-    for (int i = 0; i < 338; i++) if (fscanf(f, "%f", &a[i / 169][i % 169]) != 1) { fprintf(stderr, "bad ranges\n"); return 1; }
+    float a[7][169]; int m = O.open > 0 ? 7 : 2;
+    for (int i = 0; i < m * 169; i++) if (fscanf(f, "%f", &a[i / 169][i % 169]) != 1) { fprintf(stderr, "bad ranges\n"); return 1; }
     fclose(f);
-    for (int h = 0; h < NH; h++) { LIMPW[h] = a[0][CLS[h]]; OVERW[h] = a[1][CLS[h]]; }
+    for (int h = 0; h < NH; h++) {
+        int c = CLS[h];
+        if (m == 2) { LIMPW[h] = a[0][c]; OVERW[h] = a[1][c]; continue; }
+        OPENW[0][h] = a[0][c]; OPENW[1][h] = (a[0][c] + a[1][c]) / 2; OPENW[2][h] = a[1][c];
+        for (int i = 0; i < 5; i++) CALLW[i][h] = a[2 + i][c];
+    }
     return 0;
 }
 
@@ -945,12 +971,12 @@ static void *spot_worker(void *x) {
     t->eval = t->quiet = 1; t->xp = t->dev = 0;
     for (int h = 0; h < NH; h++) bk->b[0][h] = CLS[h];
     while (atomic_load(&MADE) < SPOTS) {
-        Game g = GM[below(&t->r, NG)]; int n = g.k + g.j + 2;
+        Game g = GM[below(&t->r, NG)]; int n = players(g);
         if (n < O.post || n > 9) continue;
         St s = sit(t, g, -1);
         int hand[MAXP]; u64 used = 0; u8 bd[5];
         for (int p = 0; p < n; p++) {
-            int h; do { h = below(&t->r, NH); } while (used & HM[h] || (p < g.k && unif(&t->r) >= (p ? OVERW : LIMPW)[h]));
+            int h; do { h = below(&t->r, NH); } while (used & HM[h] || (p < g.k && unif(&t->r) >= pool(g, p)[h]));
             used |= HM[h]; hand[p] = h;
         }
         for (int i = 0; i < 5; i++) { int c; do c = below(&t->r, 52); while (used >> c & 1); used |= 1ull << c; bd[i] = c; }
@@ -979,7 +1005,7 @@ static void *spot_worker(void *x) {
         for (int q = 0; q < n; q++) if (q != hero && s.live >> q & 1) {
             float sum = 0;
             for (int h = 0; h < NH; h++) {
-                float w = HM[h] & dead ? 0 : q < g.k ? (q ? OVERW : LIMPW)[h] : 1;
+                float w = HM[h] & dead ? 0 : q < g.k ? pool(g, q)[h] : 1;
                 for (int i = 0; i < at && w > 0; i++) if (st[i].p == q && st[i].A) { float g4[MAXA]; sigma(st[i].A + bk->b[st[i].s.street][h] * st[i].na, st[i].na, g4); w *= g4[st[i].c]; }
                 cdf[q][h] = sum += w;
             }
@@ -1022,7 +1048,7 @@ static void *spot_worker(void *x) {
         static const char *CN[] = {"fold", "call", "raise", "raise", "raise"};
         #define CARD(c) "23456789TJQKA"[(c) >> 2], "cdhs"[(c) & 3]
         pthread_mutex_lock(&SFM);
-        fprintf(SF, "{\"k\":%d,\"j\":%d,\"stack\":%g,\"hero\":%d,\"hand\":\"%c%c%c%c\",\"board\":\"", g.k, g.j, O.stack, hero, CARD(HC[hh][1]), CARD(HC[hh][0]));
+        fprintf(SF, "{\"open\":%g,\"strad\":%d,\"k\":%d,\"j\":%d,\"stack\":%g,\"hero\":%d,\"hand\":\"%c%c%c%c\",\"board\":\"", O.open, O.strad, g.k, g.j, O.stack, hero, CARD(HC[hh][1]), CARD(HC[hh][0]));
         for (int i = 0; i < nc; i++) fprintf(SF, "%c%c", CARD(bd[i]));
         fprintf(SF, "\",\"in\":%d,\"pot\":%.3f,\"cur\":%.3f,\"put\":%.3f,\"base\":%.3f,\"line\":[", pc(s.live), s.pot, s.cur, s.inv[hero], s.base);
         for (int i = 0; i < at; i++) fprintf(SF, "%s[%d,%d,\"%s\",%.3f]", i ? "," : "", st[i].s.street, st[i].p, CN[st[i].a.code[st[i].c]], st[i].a.to[st[i].c]);
@@ -1036,6 +1062,7 @@ static void *spot_worker(void *x) {
 
 static void usage(void) {
     fprintf(stderr, "limped prep OUT BOARDS THREADS SEED | limped train BUCKETS OUT ranges=FILE stack= rake= cap= iters= epochs= eval=\n"
+        "  open= (0: they limped; else the first of the seats already in raised to this and the others called) straddle= (1: a third blind)\n"
         "  threads= seed= nmin= nmax= (players in the game) kmin= (0: also with no limper) openlimp= (0 none, 1 SB, 2 all) only=k,j least= (visits to keep a decision)\n  post=n (also the decisions after the flop with n or more in)\n  spots=N (with post=: N of those, each action priced, in OUT.spots) dump=FILE load=FILE (the rows)\n");
 }
 
@@ -1054,13 +1081,20 @@ int main(int argc, char **argv) {
         else if (!strcmp(k, "nmax")) O.nmax = atoi(v); else if (!strcmp(k, "kmin")) O.kmin = atoi(v);
         else if (!strcmp(k, "openlimp")) O.openlimp = atoi(v); else if (!strcmp(k, "own")) O.own = atof(v);
         else if (!strcmp(k, "explore")) O.explore = atof(v); else if (!strcmp(k, "raiseby")) RAISE_BY = atof(v);
+        else if (!strcmp(k, "open")) O.open = atof(v); else if (!strcmp(k, "straddle")) O.strad = atoi(v);
         else if (!strcmp(k, "bets")) sscanf(v, "%f,%f,%f,%f,%f,%f", BET1 + 1, BET2 + 1, BET1 + 2, BET2 + 2, BET1 + 3, BET2 + 3);
         else if (!strcmp(k, "only")) sscanf(v, "%d,%d", &ok_, &oj); else if (!strcmp(k, "ranges")) ranges = v;
         else if (!strcmp(k, "post")) O.post = atoi(v); else if (!strcmp(k, "spots")) SPOTS = atoi(v);
         else if (!strcmp(k, "tries")) TRIES = atoi(v); else if (!strcmp(k, "dump")) to = v; else if (!strcmp(k, "load")) from = v; else if (!strcmp(k, "least")) least = atoi(v); else { fprintf(stderr, "unknown option %s\n", k); return 2; }
     }
-    for (int h = 0; h < NH; h++) LIMPW[h] = OVERW[h] = 1;
+    for (int h = 0; h < NH; h++) {
+        LIMPW[h] = OVERW[h] = 1;
+        for (int i = 0; i < 3; i++) OPENW[i][h] = 1;
+        for (int i = 0; i < 5; i++) CALLW[i][h] = 1;
+    }
     if (ranges && load_ranges(ranges)) return 1;
+    if (O.open > 0 && O.kmin < 2) O.kmin = 2; /* (a raise and a call of it: a raise alone has solves of its own) */
+    int most = 8 - O.strad;
     FILE *f = fopen(argv[2], "rb"); Head hd; if (!f) { perror(argv[2]); return 1; }
     if (fread(&hd, sizeof hd, 1, f) != 1 || hd.magic != 0x4C4D5031) { fprintf(stderr, "not a bucket file\n"); return 1; }
     NB = hd.n; if (fread(CENT, sizeof CENT, 1, f) != 1) return 1;
@@ -1076,7 +1110,10 @@ int main(int argc, char **argv) {
         np++;
     }
     if (ok_ >= 0) { GM[NG].k = ok_; GM[NG++].j = oj; }
-    else for (int k = O.kmin; k <= 8; k++) for (int j = 0; k + j <= 8; j++) if (k + j + 2 >= O.nmin && k + j + 2 <= O.nmax) { GM[NG].k = k; GM[NG++].j = j; }
+    else for (int k = O.kmin; k <= most; k++) for (int j = 0; k + j <= most; j++) {
+        Game g = {k, j};
+        if (players(g) >= O.nmin && players(g) <= O.nmax) GM[NG++] = g;
+    }
     SL = calloc(SLOTS, sizeof(Slot)); TH = calloc(O.threads, sizeof(T));
     for (int i = 0; i < O.threads; i++) { seed(&TH[i].r, O.seed * 1000003 + i); TH[i].stk = malloc(sizeof(float) * (NH + 2) * 600); }
     double t0 = now();
@@ -1097,13 +1134,13 @@ int main(int argc, char **argv) {
     int broken = 0; double hi = -1e9, lo = 1e9;
     for (int g = 0; g < NG; g++) {
         double sum = 0, var = 0;
-        for (int p = 0; p < GM[g].k + GM[g].j + 2; p++) {
+        for (int p = 0; p < players(GM[g]); p++) {
             double a = 0, b = 0, c = 0, m = 0;
             for (int i = 0; i < O.threads; i++) { a += TH[i].won[g][p]; b += TH[i].wt[g][p]; c += TH[i].sq[g][p]; m += TH[i].cnt[g][p]; }
             sum += a / b; var += c / m / m;
         }
         double tol = 0.05 + 4 * sqrt(var);
-        if (sum > tol || sum < -O.cap - tol) { fprintf(stderr, "BROKEN: %d limpers, %d seats behind win %.3f together, give or take %.3f\n", GM[g].k, GM[g].j, sum, sqrt(var)); broken = 1; }
+        if (sum > tol || sum < -O.cap - tol) { fprintf(stderr, "BROKEN: %d in, %d seats behind win %.3f together, give or take %.3f\n", GM[g].k, GM[g].j, sum, sqrt(var)); broken = 1; }
         if (sum > hi) hi = sum;
         if (sum < lo) lo = sum;
     }
