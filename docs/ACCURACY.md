@@ -6069,6 +6069,9 @@ Research only: no model, stored game, `web/` or grade changed. **[M]** unless ma
 published solve where lz4 is 7.4 off. It took 39 rounds: at 23, the plan, it missed the settling bar. One clause of the bar
 is missed as written (47.7, item 2).
 
+**6-max 100bb (47.9, 2026-12-21).** The same method run on the charts' 6-max game settles and is beatable for a 65th of what
+lz4 is, but it misses two of the five marks set for it beforehand, both on the published spots. lz4 stays.
+
 ### 47.1 Method
 
 `scripts/pf/hu_fixed_point.py` (its header has the commands): take a preflop strategy, solve each of its flop pots on a
@@ -6228,6 +6231,76 @@ hours, under $10 on Modal at its listed price (an estimate: no 6-max solve has b
 
 **Runs:** `library-build/runs/w20-hu` on the mini (`ext/` all 39 rounds, `an2/` their analysis, `an2/sides3.txt` for 47.4,
 `an/` the 23-round analysis) and Modal `w20-hu` (`solvepoker2/`, `an2/solvepoker2-*` for the two-level SolvePoker check).
+
+### 47.9 The 6-max 100bb solve: it settles, and it isn't nearer the published solves (2026-12-21)
+
+**Answer.** Three of the five marks set before any 6-max number existed are met and two are missed, so lz4 stays, nothing is
+refitted and nothing users see changes. The new solve (`lz6`) is 3.64 points from the 26 certain published spots, where the
+mark was 3.32. **[M]** throughout.
+
+`scripts/pf/pot_fixed_point.py`: 47.1's iteration on the charts' 6-max 100bb game (their raise sizes, 5% rake capped at 3bb),
+from lz4's strategy. Each of the 274 heads-up flop pots is solved at its own ranges, on 32, 12 or 8 flops by how often it
+comes up (96, 24 and 8 from round 23), with the finer tree in five rounds and flops no other round used in the last. Three-way
+flops keep lz4's values. 39 rounds, as planned.
+
+| Mark (GAP_PLAN, 2026-12-15) | Needed | lz6 | |
+|---|---|---|---|
+| 1. Settles: largest move of a spot in each of the last three rounds; most of a seat's play past two errors | under 2 points; 5% | 0.8, 0.8, 0.7; 3.6% | met |
+| 2. Mean error on the 26 certain spots | 3.317 (lz4's held-out) | **3.64** | **missed** |
+| 3. Spots out of tolerance; hand facts off | 10; 11 | **14**; 11 | **missed** |
+| 4. Hands out of order facing a 3bet | 3 | 0 | met |
+| 5. What it can be beaten for, all six seats, held out | 260 (a tenth of lz4's 2,598 ± 86) | 39.9 ± 1.3 mbb/hand | met |
+
+Mark 4 had no figure in it: lz4 has 3 after the 700 iterations the marks were measured at and 4 in its stored file. It was
+fixed at 3 while round 15 was running.
+
+**Where it misses.** Mean error in points, and spots out. lz4 is its stored file here (2.92 points and 11 out in all; 2.85 and
+10 at 700 iterations):
+
+| Spots | lz4, fitted to them | lz4, held out | lz6, fitted to nothing |
+|---|---:|---:|---:|
+| First in (7) | 1.18, 3 out | 2.09 | **1.07**, 0 out |
+| Facing an open (12) | 1.67, 3 out | 1.47 | 2.12, 9 out |
+| Facing a 3bet (7) | 4.94, 5 out | 5.84 | 6.23, 5 out |
+| The three where a blind's 3bet is 12bb there and 10bb here | 6.51, 3 out | 6.83 | 10.65, 3 out |
+| The other 23 | 2.17, 8 out | 2.58 | 2.17, 11 out |
+
+- **The mean error is lost on one raise size.** CO against the BB's 3bet, and BTN against the SB's and the BB's, are 15 to 16
+  points off: lz6 folds 53 to 59% where the published solves fold 68 to 76%. They 3bet to 12bb and the charts' game to 10bb,
+  a cheaper call (18.5 found the same three on lz2). Without them the two models tie at 2.17 points. How much of the 15
+  points the size explains isn't measured.
+- **The spots out are not.** Without those three 11 are still out, over the mark of 10. Nine face an open. In five of them the
+  blinds and the BTN 3bet a CO, BTN or SB open 2.5 to 4.3 points too often. The other four are cold calls of a UTG open: the HJ,
+  CO and BTN make them 0.2, 0.6 and 1.6% of the time where the published solves have 2.1, 2.9 and 4.6%. Those aren't near ties:
+  on the last eight rounds' values the cheapest such call loses 0.05bb (SB) to 0.15bb (HJ). The cause isn't known. A cold call
+  is where the kept three-way values count most, which is one candidate.
+- Both splits were made after the result, so they change no mark.
+- **The flop sample doesn't decide it.** The preflop answers to each half of the last round's flops alone are 3.41 points
+  (12 out) and 3.84 (16 out), both past the mark, and every round looked at from the 23rd on is 3.56 to 3.68 with 13 to 15 out.
+- **The rake probably doesn't either.** 21 of the 26 are at a 4bb cap (5 state none); lz4 is 2.84 at that cap and 2.85 at this
+  one. lz6 wasn't run at it.
+
+**Hand by hand it is nearer.** Against PokerData's 6-max 100bb solve (15 spots of the opener facing a 3bet; rake capped at 0.5bb,
+the blinds' 3bets 11.5 and 12.5bb; local only) the share of a hand played differently is 20.5 points against lz4's 25.7,
+nearer on 13 of the 15, with the totals 7.4 points off against 8.8. This wasn't a mark.
+
+**What the two give up.** In place of lz6's own play at a table of lz6, lz4's loses 0.9 (UTG) to 8.3 (BB) mbb/hand a seat,
+22.8 ± 0.9 over the six. lz6's in lz4's place gains 23 to 45 a seat, 177 ± 3. So lz6 is the better strategy of this game as
+modelled here, and the published spots don't show it to be nearer the real one.
+
+**What a switch would have changed.** Of plays at common decisions, made half as each model plays, 6.9% would be graded
+differently and 0.4% cross between right and an error: first in 4.0 and 0.2%, facing an open 9.5 and 0.6%, facing a 3bet 12.7
+and 1.0%.
+
+**Cost.** $11.20 on Modal: 5.5 hours of a 32-core container, $0.6 of it on a first round thrown away. Modal's bill has the same
+$2.03 an hour. 47.8's estimate was under $10. At most 1,578 MB a process, on the finer tree.
+
+**Two faults found on the way**, both in new code: a range trimmed to exactly as many combos as the flop solver has buckets came
+back unsolved (it is now solved in numpy, and equals the core's to 1e-4), and a hand that blocks the whole other range had an
+infinite value (now none). A run stops at a value that isn't finite.
+
+**Runs:** Modal `w20-6max-run` (`run/round*.npz`, `run/cost.json`) and `w20-6max/lz4-b` (the held-out marks). `pot_fixed_point.py
+report --dir run --marks marks.json` prints the marks.
 
 ## 48. Real final tables (W23): what's in, what was left out, and the engine's blinds and antes against the ones posted (2026-12-15)
 

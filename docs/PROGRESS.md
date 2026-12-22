@@ -7724,3 +7724,18 @@ payouts. The Tournaments page now lists 17, each opening in Study or Practice wi
   4189; `qa`, `content`, `chains`, `checks` and `ways` by name): 25 passed on the last build. The rest of the e2e wasn't run.
 - **Left:** solve the stored games again with this solver (about $5 of Modal, files about twice the size); a rule for hands
   under about 35bb that are read at a stored depth; 3 to 5 and 7 to 8 players, antes and straddles on their own.
+
+## 2026-12-21 — W20: the 6-max 100bb preflop solve ran, settled, and isn't used
+
+- **Result (ACCURACY 47.9):** three of the five marks set beforehand are met and two missed. It settles, no hand is out of order
+  facing a 3bet, and it can be beaten for 39.9 mbb/hand where lz4 can for 2,598. But it is 3.64 points from the 26 certain
+  published spots (mark 3.317) with 14 out (mark 10). So lz4 stays, `POTS` in `engine/pf_solve.py` stays empty, no row of
+  `FEATURE_MATRIX.md` changes grade, and nothing was refitted.
+- **Where it misses:** three spots where the published solves 3bet to 12bb from the blinds and the charts' game to 10bb (without
+  them lz6 and lz4 tie at 2.17 points), and cold calls of an open, which it makes too rarely.
+- **New:** `scripts/pf/pot_fixed_point.py` (the iteration on any stored game, resumable, with `time`, `history`, `report` and
+  `pack`), `scripts/pf/lz4_held_out.py` (lz4's held-out mark), `engine/pf_potvals.py` (a stored solve on its own pots' values:
+  format and reader, used by no game), `scripts/engine/test_pot_fixed_point.py` (19 tests).
+- **Fixed in them:** a trimmed range with as many combos as the solver has buckets; a hand that blocks the whole other range.
+- **Compute:** $11.20 of Modal (`w20-6max-run`).
+- **Left:** a like-for-like test, on a game whose blinds 3bet to 12bb as the references' do, with its marks set first.
