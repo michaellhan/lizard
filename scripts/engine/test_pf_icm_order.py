@@ -12,9 +12,11 @@ this holds it there.
 The spots are read in child processes, a batch each (scripts/pf_icm/check_stored.py in_children): one process reading
 every spot holds each prize model's tables for its life (upstream gto/icm.py's caches), and reading the 767 spots of
 2026-11-22 grew to 1.39 GB (W18, ACCURACY 44.1). About 5 minutes for all 3,595 (through heavy), a child 0.84 GB at
-most. Run: .venv/bin/python -m unittest scripts/engine/test_pf_icm_order.py
+most. CI's machines take 15 to 30, so each reads a share: ICM_ORDER_PART=1/2 is the first half of the spots (unset: all).
+Run: .venv/bin/python -m unittest scripts/engine/test_pf_icm_order.py
 """
 import json
+import os
 import sys
 import unittest
 from pathlib import Path
@@ -71,6 +73,14 @@ def inversions(node) -> list:
     return out
 
 
+def share(names: list, part: str) -> list:
+    """The names `part` reads: "2/3" is the second third, in order (neighbours share their games' tables)."""
+    i, n = map(int, (part or "1/1").split("/"))
+    if not 1 <= i <= n:
+        raise ValueError(f"ICM_ORDER_PART={part}")
+    return names[len(names) * (i - 1) // n:len(names) * i // n]
+
+
 def scan(names: list) -> dict:
     """In this process: {"nodes": first-in nodes read, "backed": [[spot, hero, weaker, stronger]] EV-backed}."""
     adv = Advisor()
@@ -90,13 +100,18 @@ def scan(names: list) -> dict:
 
 
 class FirstIn(unittest.TestCase):
+    def test_the_shares_are_every_spot_once(self):
+        x = list(range(11))
+        self.assertEqual(share(x, ""), x)
+        self.assertEqual(share(x, "1/3") + share(x, "2/3") + share(x, "3/3"), x)
+
     def test_no_ev_backed_inversion_raising_first_in(self):
         man = json.loads(Path(ST.MANIFEST).read_text())
         # (every stored spot is one of the sets'; a build under way has some of them, every one once it's done)
         names = {x[0] for x in ST.ALL}
         self.assertEqual([e["name"] for e in man if e["name"] not in names], [])
         backed, nodes = [], 0
-        for b, res in CS.in_children(__file__, [e["name"] for e in man]):
+        for b, res in CS.in_children(__file__, share([e["name"] for e in man], os.environ.get("ICM_ORDER_PART", ""))):
             self.assertIsNotNone(res, f"the child reading {b} failed")
             nodes += res["nodes"]
             backed += res["backed"]

@@ -57,13 +57,13 @@ jobs:
   python:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
-    # (the engine contract tests took 32-34 minutes on one machine by 2026-12-22 and ran into its 35-minute limit: a third of
-    # the work a machine now; the slowest file is on the first with the short suites, the next four are on the second, and every
-    # other file, a new one too, is on the third)
+    # (the engine contract tests took 32-34 minutes on one machine by 2026-12-22 and ran into its 35-minute limit: split over
+    # four machines now, and some of those are half as fast as others. The slowest file alone takes 15 to 30 minutes, so the first
+    # two read half of its spots each; the next four files are on the third, and every other, a new one too, is on the fourth)
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3]
+        part: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
@@ -77,14 +77,14 @@ jobs:
       - name: Library assembler tests
         if: matrix.part == 1
         run: python -m unittest discover -s scripts/library
-      - name: Engine contract tests, a third of them (what Lizard reads from the engine's tournament answer; the prize model only)
+      - name: Engine contract tests, this machine's (what Lizard reads from the engine's tournament answer; the prize model only)
         run: |
-          one="test_pf_icm_order"
-          two="test_pot_fixed_point test_pf_icm_stored test_pf_forced test_hu_fixed_point"
+          half="test_pf_icm_order"
+          four="test_pot_fixed_point test_pf_icm_stored test_pf_forced test_hu_fixed_point"
           case ${{ matrix.part }} in
-            1) files=$one ;;
-            2) files=$two ;;
-            3) files=$(cd scripts/engine && ls test_*.py | sed 's/\.py$//' | grep -vxF "$(printf '%s\n' $one $two)") ;;
+            1|2) files=$half; export ICM_ORDER_PART=${{ matrix.part }}/2 ;;
+            3) files=$four ;;
+            4) files=$(cd scripts/engine && ls test_*.py | sed 's/\.py$//' | grep -vxF "$(printf '%s\n' $half $four)") ;;
           esac
           echo "$files"
           PYTHONPATH=scripts/engine python -m unittest $files
