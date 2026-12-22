@@ -6272,9 +6272,9 @@ fixed at 3 while round 15 was running.
   points the size explains isn't measured.
 - **The spots out are not.** Without those three 11 are still out, over the mark of 10. Nine face an open. In five of them the
   blinds and the BTN 3bet a CO, BTN or SB open 2.5 to 4.3 points too often. The other four are cold calls of a UTG open: the HJ,
-  CO and BTN make them 0.2, 0.6 and 1.6% of the time where the published solves have 2.1, 2.9 and 4.6%. Those aren't near ties:
-  on the last eight rounds' values the cheapest such call loses 0.05bb (SB) to 0.15bb (HJ). The cause isn't known. A cold call
-  is where the kept three-way values count most, which is one candidate.
+  CO and BTN make them 0.2, 0.6 and 1.6% of the time where the published solves have 2.1, 2.9 and 4.6%. On the
+  last eight rounds' values the cheapest such call loses 0.05bb (SB) to 0.15bb (HJ). A cold call is where the kept three-way values
+  count most, but they turned out not to be the cause (47.10).
 - Both splits were made after the result, so they change no mark.
 - **The flop sample doesn't decide it.** The preflop answers to each half of the last round's flops alone are 3.41 points
   (12 out) and 3.84 (16 out), both past the mark, and every round looked at from the 23rd on is 3.56 to 3.68 with 13 to 15 out.
@@ -6302,6 +6302,88 @@ infinite value (now none). A run stops at a value that isn't finite.
 
 **Runs:** Modal `w20-6max-run` (`run/round*.npz`, `run/cost.json`) and `w20-6max/lz4-b` (the held-out marks). `pot_fixed_point.py
 report --dir run --marks marks.json` prints the marks.
+
+### 47.10 Why lz6 calls an open so rarely: the calls are nearly worth it, and none of the suspects is the cause (2026-12-22)
+
+**Answer.** The published solves' calls lose very little in our game: playing them as often as they do would cost lz6's game about
+1.6 mbb a hand dealt over the five spots, and 0.2 mbb for the BTN facing a UTG open. A flop share about 1.5% of the pot higher for the
+caller would bring them back. That is a small systematic error in our flop values or in theirs, and nothing here says whose.
+Three-way flops, the candidate 47.9 named, are not it. They were paid wrongly, and solving them cures the big blind's calls
+behind, but the first caller's calls stay where they were. lz4 stays. **[M]** throughout.
+
+**Three-way flops solved** (`scripts/pf/three_way_flops.py`: the ten commonest pots, 87% of lz6's three-way flops, 192 flops each
+with the 3-player solver; 16 hand buckets on the turn and river). lz6 kept lz4's formula for them, which takes a hand's equity against each
+opponent and a fixed factor for the seat. Shares of the pot, each over its seat's range:
+
+| Pot | At | Opener: solved, formula | Caller | BB behind |
+|---|---|---|---|---|
+| UTG, BTN, BB | lz6's ranges | 0.327, 0.323 | 0.398, 0.373 | **0.160, 0.190** |
+| | the second run's last round | 0.311, 0.308 | 0.355, 0.355 | 0.236, 0.220 |
+| BTN, SB, BB | lz6's ranges | 0.349, 0.324 | 0.331, 0.332 | **0.180, 0.213** |
+| | the second run's last round | 0.319, 0.315 | 0.338, 0.324 | 0.235, 0.230 |
+
+The formula paid the BB for calls it shouldn't make, so it called behind twice as often as it should. Once it calls less, its range is
+stronger, its real share goes up and the formula is within 0.026 of the pot of it, for every seat of the ten pots.
+
+**A second run** went on from lz6 with these pots solved at each round's own ranges as well (21 rounds; the marks are 47.9's, set
+in `GAP_PLAN.md` before it). One preflop solve with the first set of three-way values had put the SB's calls of a BTN open right (5.8%).
+That didn't last: it paired a BB that had tightened with the shares it left when it was loose.
+
+| Calls, % of hands | Published | lz6 | One re-solve | Second run, 6 rounds in (steps of a half) | **Its last round** |
+|---|---:|---:|---:|---:|---:|
+| SB, BTN open | 4.7 | 0.4 | 5.8 | 3.0 | **0.6** |
+| HJ, UTG open | 2.1 | 0.2 | 0.6 | 2.1 | **0.4** |
+| CO, UTG open | 2.9 | 0.6 | 1.0 | 2.4 | **0.9** |
+| BTN, UTG open | 4.6 | 1.6 | 2.2 | 3.8 | **1.7** |
+| SB, UTG open | 4.1 | 2.5 | 1.9 | 2.9 | **2.3** |
+| BB behind a BTN open and SB call (reference uncertain) | 16.1 | 33.4 | 22.5 | 17.2 | **17.4** |
+| Mean error on the 26 spots, points; spots out; hand facts off | | 3.64; 14; 11 | 3.76; 13; 12 | 3.65; 11; 10 | **3.70; 13; 12** |
+
+Its marks: 1 missed by a hair (moves of 1.9, 1.4 and 1.2 points; 5.04% of play past two errors where 5% was the most allowed), 2 missed
+(3.70 points against 3.317), 3 missed (13 out against 10; 12 facts against 11), 4 met (0), 5 met (54.4 ± 1.1 mbb/hand against 260).
+
+**What the missing calls cost** (the second run's last round, values from its last five rounds' flops; the cheapest hands added until each
+spot calls as often as published):
+
+| Spot | Comes up, % of hands | Cost each time, mbb | Cost a hand dealt, mbb | Loss of the calls added, bb |
+|---|---:|---:|---:|---|
+| SB, BTN open | 20.1 | 4.3 | 0.87 | 0.08 to 0.12 |
+| HJ, UTG open | 17.6 | 2.0 | 0.35 | 0.11 to 0.13 |
+| CO, UTG open | 16.1 | 1.3 | 0.20 | 0.02 to 0.09 |
+| BTN, UTG open | 14.6 | 1.3 | 0.19 | 0.02 to 0.07 |
+| SB, UTG open | 13.0 | 0.2 | 0.03 | 0 to 0.05 |
+
+- With everyone else's play and the flop values held. The flop sample's error on one such call is 0.01 to 0.05bb: the cheapest calls of a UTG
+  open (the BTN's 99, TT, JJ, 88, AJs and ATs, the CO's AJs and AQs, all but one of the SB's) are within two errors of even. The rest lose, by our
+  values, and so do all of the HJ's and of the SB's facing a BTN open.
+- Of the hands nearest to a call, 72% of the SB's facing the BTN and 50% of the BTN's facing UTG lose to a 3bet, not to a fold: TT,
+  AQo, ATs, 99. So what a 3bet is paid matters as much as what a call is.
+- Paying every such caller more, on lz6's values with the three-way flops solved: with 0.10bb a call all four calls of a UTG
+  open are inside the published tolerance (1.3, 2.2, 4.0, 3.6%), and 0.15bb is too much (6.0% for the BTN). The mean error doesn't improve (3.85
+  and 4.10 points), so this isn't what keeps lz6 from its marks.
+
+**Noise makes calls.** Both runs call more while the step is a half (the BTN 2 to 5% facing UTG) and lose the calls as averaging takes each round's
+flop noise out. A published solve on a sample of flops, stopped at some distance from equilibrium, could hold such calls too.
+That is a guess: the sources give neither the hands' EVs nor their accuracy.
+
+**Not the cause**
+- Rake: the published solves are at a 4bb cap and this game at 3bb, which favours calling here.
+- 3bet sizes: the seats in position 3bet to 7.5bb in both. The blinds' is 10bb here and 12bb there. On lz4 that moves the SB's calls 0.3
+  to 0.9 points.
+- Squeezes: the BB squeezes a BTN open and an SB call 15.2% (lz6 17.1), the one uncertain reference 12.7%. That can cost the SB's
+  calls something and not the BTN's of a UTG open, which the BB squeezes 6.6%.
+- UTG's answer to the BTN's 3bet: fold, call, raise 55, 23, 22 at lz6 and 51, 28, 21 in the second run against 57, 24, 19 published. The
+  second folds less, which makes a 3bet worth less and a call relatively more, and the calls are as rare.
+- The small flop tree: the finer one gives the caller 0.7% of the pot less and the 3bettor 0.6% more, which would widen the gap.
+
+**What would settle it:** a published 6-max solve with its EVs, to compare what a call and a 3bet are worth hand by hand. Another run of ours wouldn't.
+
+**A mistake in the second run.** Its first plan went back to steps of a half for most of 13 rounds, and what its strategy could be beaten for grew
+from 27 to 464 mbb/hand by round 43. It was changed after round 44 to falling steps, with the published spots of rounds 39 to 43 already read (3.53 to 3.78
+points); the marks were not touched.
+
+**Cost.** $11.41 for the second run (5.6 hours of a 32-core container), about $2 for the 192 flops of each pot and $0.5 for the bonus solves.
+**Runs:** Modal `w20-tw` (`tw/out`, `run3/round*.npz`, `run3/three*.npz`, `run3/cost.json`).
 
 ## 48. Real final tables (W23): what's in, what was left out, and the engine's blinds and antes against the ones posted (2026-12-15)
 

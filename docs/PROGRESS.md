@@ -7758,3 +7758,17 @@ payouts. The Tournaments page now lists 17, each opening in Study or Practice wi
   isn't measured either, so a grade stops at Inaccuracy short of a clear blunder.
 - **Left:** antes, straddles, prizes, under 20bb and unlike stacks are as before; Study shows no range for a five-way flop;
   raised pots five ways stay on the rules.
+
+## 2026-12-22 — W20: why the 6-max solve on its own flops cold-calls so rarely (nothing users see changes)
+
+- **Answer (ACCURACY 47.10):** calling as often as the published solves would cost our game about 1.6 mbb a hand dealt over five spots. A
+  flop share 1.5% of the pot higher for the caller would bring the calls back, and nothing here says whether ours or theirs is off.
+- **Ruled out:** the three-way flops lz6 kept on lz4's formula (47.9's candidate). Solved at the play's own ranges they cure the big
+  blind's calls behind (33% to 17%, an uncertain reference has 16%), and the first caller's calls stay rare (BTN facing UTG 1.7%, lz6 1.6%,
+  published 4.6%). Rake, 3bet sizes, UTG's replies and the small flop tree aren't it either.
+- **A second run** with those pots solved each round misses marks 1 (by 0.04 points), 2 and 3, so lz4 stays.
+- **New:** `scripts/pf/three_way_flops.py`, `scripts/engine/test_three_way_flops.py` (4 tests).
+- **CI:** the Python tests run on four machines, sorted by how long they take; one timing-dependent test no longer depends on
+  the machine. Every job passed on `d97c1970`, the longest in 12 minutes.
+- **Compute:** about $14 of Modal (`w20-tw`).
+- **Left:** a published 6-max solve with its EVs would say whose values are off.
