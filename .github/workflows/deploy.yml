@@ -22,7 +22,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # Four kinds of check side by side: the unit tests, the Python ones, and the site built once and its browser tests split
+  # Four kinds of check side by side: the unit tests, the Python ones over three machines, and the site built once and its browser tests split
   # over four machines (each test runs on one; each machine still runs one test at a time, as each page boots a solver).
   # Only the build gates the deploy (owner's choice, 2026-11-15: a small change shouldn't wait ~8 minutes on the tests).
   # The build typechecks (tsc -b), so code that doesn't compile never ships; the other checks run alongside and turn the
@@ -56,7 +56,13 @@ jobs:
 
   python:
     runs-on: ubuntu-24.04
-    timeout-minutes: 35  # the engine contract tests take 12-14 minutes since the 767 stored tournament spots (2026-11-22), 17 by 2026-11-26 and 24 on a slow runner (2026-11-27)
+    timeout-minutes: 25
+    # (the engine contract tests took 32-34 minutes on one machine by 2026-12-22 and ran into its 35-minute limit: a third of
+    # their files a machine now, every third by name; the short suites run on the first)
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
@@ -68,12 +74,18 @@ jobs:
       - name: Python dependencies (the solver bundle and its quick tests)
         run: python -m pip install --disable-pip-version-check numpy==2.0.2 treys==0.1.8
       - name: Library assembler tests
+        if: matrix.part == 1
         run: python -m unittest discover -s scripts/library
-      - name: Engine contract tests (what Lizard reads from the engine's tournament answer; the prize model only)
-        run: python -m unittest discover -s scripts/engine
+      - name: Engine contract tests, a third of them (what Lizard reads from the engine's tournament answer; the prize model only)
+        run: |
+          files=$(cd scripts/engine && ls test_*.py | awk -v part=${{ matrix.part }} 'NR % 3 == part % 3 { sub(/\.py$/, ""); print }')
+          echo "$files"
+          PYTHONPATH=scripts/engine python -m unittest $files
       - name: Benchmark reference tests (the reference's own games and rules; the benchmark itself runs by hand)
+        if: matrix.part == 1
         run: python -m unittest discover -s scripts/benchmarks
       - name: Solver quick tests (the ones that need neither the library nor minutes of CPU)
+        if: matrix.part == 1
         working-directory: solver
         run: |
           PYTHONPATH=. python -m unittest tests.test_bundle tests.test_routes

@@ -346,7 +346,8 @@ function preflopSolveOf(r: AdvisorResponse, p: Provenance): void {
   if (typeof st.key === "string" && /^[\w.-]+$/.test(st.key)) p.pfGame = `${st.key}:${st.stored === true ? "stored" : "solved"}`;
   // Lizard's preflop solver (engine/pf_solve.py) names its model and, past 6 players, the tree's limits; upstream's names neither
   const view: string[] = [];
-  if (typeof r.pf_model === "string") view.push(`${r.pf_model}: flop values fitted to published 6-max 100bb solves, still approximate`);
+  // (a solve whose flop pots have values of their own says where they're from: engine/pf_potvals.py; lz4's are fitted)
+  if (typeof r.pf_model === "string") view.push(`${r.pf_model}: ${typeof r.pf_values === "string" ? r.pf_values : "flop values fitted to published 6-max 100bb solves"}, still approximate`);
   if (typeof r.pf_limits === "string") view.push(r.pf_limits);
   // what the game adds to the stored grid's kind (engine/pf_solve.py Spec.tree_notes): own stacks, limps from any seat,
   // opens by position, a fuller 7-9 handed tree, the charts' raise sizes; each in its own words

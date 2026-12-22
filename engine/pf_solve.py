@@ -26,7 +26,7 @@ import sys
 import time
 import zlib
 from dataclasses import dataclass
-from typing import Callable, Dict, List, Optional, Tuple
+from typing import Callable, Dict, FrozenSet, List, Optional, Tuple
 
 import numpy as np
 
@@ -556,24 +556,30 @@ from .pf_forced_built import BUILT as FORCED_BUILT   # noqa: E402  ({key: iterat
 STORED_KEYS = frozenset(s.key for s in stored_games()) | (frozenset(FORCED_BUILT) & FORCED_KEYS)
 
 
-def read_stored(key: str) -> Optional[bytes]:
-    """A stored solve's file: in the browser from the site's pf/ (the worker's siteFetch), natively from engine/pf/."""
-    if key not in STORED_KEYS:
-        return None
-    blob: Optional[bytes] = None
+# The games answered by a solve with each flop pot's own values (engine/pf_potvals.py), by the key they have here: each from a file
+# of its own under that model's tag, in place of the stored file above, which stays. None so far.
+POTS: FrozenSet[str] = frozenset()
+
+
+def read_file(name: str) -> Optional[bytes]:
+    """A file of the stored solves: in the browser from the site's pf/ (the worker's siteFetch), natively from engine/pf/."""
     if sys.platform == "emscripten":
         try:
             import js   # noqa: F401
-            r = js.siteFetch(f"pf/{key}.bin")
-            blob = None if r is None else r.to_bytes()
+            r = js.siteFetch(f"pf/{name}.bin")
+            return None if r is None else r.to_bytes()
         except Exception:   # noqa: BLE001
             return None
-    else:
-        try:
-            with open(os.path.join(STORE_DIR, key + ".bin"), "rb") as f:
-                blob = f.read()
-        except OSError:
-            return None
+    try:
+        with open(os.path.join(STORE_DIR, name + ".bin"), "rb") as f:
+            return f.read()
+    except OSError:
+        return None
+
+
+def read_stored(key: str) -> Optional[bytes]:
+    """A stored solve's file."""
+    blob = read_file(key) if key in STORED_KEYS else None
     # (only a packed solve: a server that answers a missing file with a page, as a dev server's fallback does, has none)
     return blob if blob is not None and blob[:4] == b"PFS1" else None
 
@@ -623,7 +629,15 @@ MAX_HELD = PS.MAX_HELD
 
 
 def held(spec: Spec, load: bool = True) -> Optional[Solve]:
-    s = _HELD.get(spec.key)
+    if spec.key in POTS:
+        from . import pf_potvals as V
+        s = _HELD.get(V.key_of(spec.key)) or _HELD.get(spec.key)
+        if s is None and load:
+            s = V.stored(spec)
+            if s is not None:
+                return _keep(s)
+    else:
+        s = _HELD.get(spec.key)
     if s is None and load:
         blob = read_stored(spec.key)
         if blob is not None:

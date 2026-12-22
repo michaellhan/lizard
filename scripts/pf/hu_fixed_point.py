@@ -132,6 +132,18 @@ def floor(r: np.ndarray, trace: float = TRACE) -> np.ndarray:
     return np.maximum(r / max(float(r.max()), 1e-300), trace)
 
 
+def by_numpy(sol) -> list:
+    """core.evaluate's answers where the core doesn't run the tree (it returns None: with as many combos as buckets, say, which
+    a trimmed range comes to now and then), from the numpy code it stands for."""
+    s, a, b = sol.solver, *(np.asarray(r, np.float32)[None, :] for r in (sol.r0, sol.r1))
+    s.sampling, was = False, s.sampling                                    # (every card, as Solver.exploitability has it)
+    try:
+        return [f(p) for p in (0, 1) for f in (lambda p: s._cfr(sol.root, p, a, b, update=False, use_avg=True),
+                                              lambda p: s._best_response(sol.root, p, a, b))]
+    finally:
+        s.sampling = was
+
+
 def solve_flop(job: dict) -> dict:
     """One pot on one flop: each player's (2, 1326) share of the pot with every combo, by preflop player (0 the small
     blind), on the average strategies (`avg`) and best-responding to the other's (`br`); 0 for a combo the flop blocks."""
@@ -141,13 +153,17 @@ def solve_flop(job: dict) -> dict:
     pot, stack = job["pot"], job["stack"]
     cfg = tree_config(job["tree"], pot, stack, job.get("rake"), job.get("menu"))
     full = [job["reach"][1][CLASS_OF], job["reach"][0][CLASS_OF]]          # out of position first: the big blind
-    sol = solve(list(job["flop"]), full[0], full[1], pot, stack, cfg=cfg, time_budget=1e9, max_iters=job["iters"])
-    u = core.evaluate(sol.solver, [(sol.root, p, sol.r0, sol.r1, m) for p in (0, 1) for m in (core.AVG, core.BR)])
     res = {k: np.zeros((2, 1326), np.float32) for k in ("avg", "br")}
+    if not all((FS.live_mask(job["flop"]) & (x > 0)).any() for x in full):  # (a trimmed range the flop leaves no combo of: no pair of
+        return dict(res, info=np.array([0.0, _cpu() - c0, time.time() - t0, _rss(), 0.0]))          # hands to weigh a value by)
+    sol = solve(list(job["flop"]), full[0], full[1], pot, stack, cfg=cfg, time_budget=1e9, max_iters=job["iters"])
+    u = core.evaluate(sol.solver, [(sol.root, p, sol.r0, sol.r1, m) for p in (0, 1) for m in (core.AVG, core.BR)]) or by_numpy(sol)
     for p in (0, 1):                                                       # the solver's player p is preflop's 1 - p
-        m = np.maximum(sol.solver.compat_sum((sol.r1, sol.r0)[p][None, :])[0].astype(float), 1e-300)
-        for k, x in (("avg", u[2 * p][0]), ("br", u[2 * p + 1][0])):
-            res[k][1 - p][sol.ctx.active] = (x.astype(float) / m + pot / 2) / pot
+        r = np.asarray((sol.r1, sol.r0)[p], float)
+        m = sol.solver.compat_sum(r[None, :])[0]
+        met = m > 1e-9 * r.sum()                                           # (a combo that blocks all the other's hands has no value: a
+        for k, x in (("avg", u[2 * p][0]), ("br", u[2 * p + 1][0])):       # rounding error over nothing, were it divided)
+            res[k][1 - p][sol.ctx.active] = np.where(met, (x.astype(float) / np.where(met, m, 1.0) + pot / 2) / pot, 0.0)
     res["info"] = np.array([sol.exploitability(), _cpu() - c0, time.time() - t0, _rss(), sol.cells / 1e6])
     return res
 
